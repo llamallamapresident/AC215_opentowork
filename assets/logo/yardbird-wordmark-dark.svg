@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 370 96" role="img" aria-labelledby="t">
+  <title id="t">Yardbird</title>
+  <!-- Dark-background variant of the wordmark -->
+  <g transform="translate(4 0)">
+    <path d="M44 78V54M44 54Q40 38 16 31M44 54Q48 36 74 27" fill="none" stroke="#F5F1E8" stroke-width="12" stroke-linecap="round"/>
+    <g transform="translate(-.8 -.7) scale(.36)" fill="#C9344A">
+      <path d="M34 52 4 62 10 80Z"/>
+      <ellipse cx="48" cy="58" rx="25" ry="16" transform="rotate(-15 48 58)"/>
+      <path fill-rule="evenodd" d="M55 38a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM69.4 34a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0z"/>
+      <path d="M79 33 95 39 79 43Z"/>
+      <path d="M44 73 42 88M54 72 54 88" fill="none" stroke="#C9344A" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </g>
+  <text x="92" y="84" font-family="'DM Sans', 'Avenir Next', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-weight="700" font-size="76" letter-spacing="-1.5" textLength="262" lengthAdjust="spacingAndGlyphs" fill="#F5F1E8">ardbird</text>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="t">
+  <title id="t">Yardbird</title>
+  <!-- Branch: the Y of "Yardbird" -->
+  <path d="M56 94V60M56 60Q52 42 26 30M56 60Q60 40 88 24" fill="none" stroke="#1E1B18" stroke-width="9" stroke-linecap="round"/>
+  <!-- Bird perched on the left arm; eye is a true hole so it works on any background -->
+  <g transform="translate(7.4 -7) scale(.42)" fill="#A51C30">
+    <path d="M34 52 4 62 10 80Z"/>
+    <ellipse cx="48" cy="58" rx="25" ry="16" transform="rotate(-15 48 58)"/>
+    <path fill-rule="evenodd" d="M55 38a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM69.4 34a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0z"/>
+    <path d="M79 33 95 39 79 43Z"/>
+    <path d="M44 73 42 88M54 72 54 88" fill="none" stroke="#A51C30" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

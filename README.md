@@ -1,8 +1,17 @@
-# opentowork
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/yardbird-mark-dark.svg">
+    <img src="assets/logo/yardbird-mark.svg" alt="Yardbird logo: a crimson bird perched on a Y-shaped branch" width="150">
+  </picture>
+</p>
 
-**One place for every Harvard event worth knowing about.**
+<h1 align="center">Yardbird</h1>
+
+<p align="center"><strong>One place for every Harvard event worth knowing about.</strong></p>
 
 AC215 course project: a platform that pulls in events from Harvard departments, student organizations, nearby schools and the Boston/Cambridge community, cleans them up with LLMs, and ranks them for each user.
+
+*Yardbird is the working product name; the repository keeps its original name, `opentowork`.*
 
 ---
 
@@ -157,6 +166,7 @@ opentowork/
 ├── frontend/         # Web app
 ├── notifier/         # WhatsApp / email notifications
 ├── infra/            # Helm charts, K8s manifests, Terraform, monitoring
+├── assets/logo/      # Brand assets: mark, wordmark, app icon
 └── .github/workflows # CI/CD pipelines
 ```
 

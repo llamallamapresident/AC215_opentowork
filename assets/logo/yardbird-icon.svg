@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="t">
+  <title id="t">Yardbird</title>
+  <!-- App icon / profile picture: the mark on an ink tile -->
+  <rect width="100" height="100" rx="22" fill="#1E1B18"/>
+  <g transform="translate(10.4 10.2) scale(.78)">
+    <path d="M56 94V60M56 60Q52 42 26 30M56 60Q60 40 88 24" fill="none" stroke="#F5F1E8" stroke-width="9" stroke-linecap="round"/>
+    <g transform="translate(7.4 -7) scale(.42)" fill="#C9344A">
+      <path d="M34 52 4 62 10 80Z"/>
+      <ellipse cx="48" cy="58" rx="25" ry="16" transform="rotate(-15 48 58)"/>
+      <path fill-rule="evenodd" d="M55 38a13 13 0 1 0 26 0a13 13 0 1 0-26 0zM69.4 34a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0z"/>
+      <path d="M79 33 95 39 79 43Z"/>
+      <path d="M44 73 42 88M54 72 54 88" fill="none" stroke="#C9344A" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
