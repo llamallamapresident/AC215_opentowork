@@ -1,0 +1,458 @@
+openapi: 3.1.0
+info:
+  title: Yardbird Backend API
+  version: 0.1.0
+  summary: Event feed, interactions, RSVPs, ingest, and question answering.
+  description: |
+    The full backend API for Yardbird. This spec is the contract between the
+    backend, the frontend, and the extractor. It deliberately includes endpoints
+    the walking skeleton does not implement yet (auth, RSVP, /ask) so that
+    everyone builds against the same shape.
+
+    **Implemented by the skeleton:** `GET /health`, `GET /feed`,
+    `POST /events/{id}/interaction`, `POST /api/v1/events/ingest`.
+    The skeleton has no auth: every request acts as user 1.
+
+    **Not implemented yet:** `/auth/*`, `/events/{id}/rsvp`, `/me/rsvps`, `/ask`.
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: http://localhost:8000
+    description: Local docker-compose
+
+tags:
+  - name: auth
+    description: Registration and login. Returns a JWT used as a bearer token.
+  - name: feed
+    description: The personalized event feed and the signals that shape it.
+  - name: rsvp
+    description: Marking events the user plans to attend.
+  - name: ingest
+    description: Internal endpoint the extractor calls to load events.
+  - name: ask
+    description: Retrieval-augmented question answering over events (post-MVP).
+  - name: ops
+    description: Health and readiness.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [ops]
+      operationId: getHealth
+      summary: Liveness check
+      description: Returns 200 when the service is up. Used by the docker-compose healthcheck.
+      security: []
+      responses:
+        "200":
+          description: Service is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Create an account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "201":
+          description: Account created. The token can be used immediately.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Token"
+        "409":
+          description: An account with this email already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: Logged in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Token"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /feed:
+    get:
+      tags: [feed]
+      operationId: getFeed
+      summary: Get the user's event feed
+      description: |
+        Returns events ordered for this user. The skeleton returns every event,
+        newest `start_time` first, ignores `limit` and `cursor`, and always
+        returns `next_cursor: null`. The real version pages with an opaque
+        cursor and ranks events using the user's interactions.
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of events to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          description: Opaque cursor from a previous response's `next_cursor`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of the feed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /events/{id}/interaction:
+    post:
+      tags: [feed]
+      operationId: recordInteraction
+      summary: Record a like, dislike, or skip
+      description: |
+        Stores one signal from the user about this event. Signals feed the
+        recommender. Posting again for the same event appends another row;
+        the recommender decides how to weigh repeats.
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Interaction"
+      responses:
+        "204":
+          description: Recorded.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /events/{id}/rsvp:
+    post:
+      tags: [rsvp]
+      operationId: createRsvp
+      summary: RSVP to an event
+      description: Marks the event as one the user is going to. Idempotent.
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "204":
+          description: RSVP recorded (or already existed).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [rsvp]
+      operationId: deleteRsvp
+      summary: Cancel an RSVP
+      description: Removes the user's RSVP. Succeeds even if there was none.
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "204":
+          description: RSVP removed (or did not exist).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /me/rsvps:
+    get:
+      tags: [rsvp]
+      operationId: listMyRsvps
+      summary: List the user's upcoming RSVPs
+      description: Events the user has RSVP'd to whose `start_time` is in the future, soonest first.
+      responses:
+        "200":
+          description: Upcoming RSVPs.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EventCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/events/ingest:
+    post:
+      tags: [ingest]
+      operationId: ingestEvents
+      summary: Upsert a batch of extracted events
+      description: |
+        Called by the extractor. Every item is validated against
+        `contracts/event.schema.json`; if any item is invalid the whole batch
+        is rejected with 422. Valid items are upserted on
+        `(source_id, external_id)`.
+
+        The skeleton accepts this call without authentication. The real version
+        should require a service credential (for example a shared API key),
+        not a user JWT.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "./event.schema.json"
+      responses:
+        "200":
+          description: Batch processed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestResult"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /ask:
+    post:
+      tags: [ask]
+      operationId: ask
+      summary: Ask a question about upcoming events (post-MVP)
+      description: |
+        Retrieves events relevant to the question by embedding similarity and
+        has the LLM answer from them. Not part of the MVP; the shape is fixed
+        now so the frontend can build against it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question:
+                  type: string
+                  minLength: 1
+                  examples: ["Any machine learning talks next week?"]
+      responses:
+        "200":
+          description: An answer and the events it was based on.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AskResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token from `/auth/register` or `/auth/login`. Not enforced by the skeleton.
+
+  parameters:
+    EventId:
+      name: id
+      in: path
+      required: true
+      description: The backend's integer event id (from `EventCard.id`), not `external_id`.
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid bearer token.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: No event with this id.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ValidationError:
+      description: The request body or parameters failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unavailable:
+      description: The service is not ready (for example the database is unreachable).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+
+    Token:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: "JWT to send as `Authorization: Bearer <token>`."
+
+    Interaction:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [like, dislike, skip]
+
+    EventCard:
+      type: object
+      description: |
+        What the frontend renders. A flattened view of a stored event plus
+        per-user state. Different from `event.schema.json` on purpose.
+      required:
+        - id
+        - title
+        - description
+        - category
+        - start_time
+        - end_time
+        - location_name
+        - image_url
+        - source_id
+        - rsvp_url
+        - rsvp_status
+      properties:
+        id:
+          type: integer
+          description: Backend event id. Use it for `/events/{id}/...` calls.
+        title:
+          type: string
+        description:
+          type: [string, "null"]
+        category:
+          type: [string, "null"]
+          enum: [career, social, academic, other, null]
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: [string, "null"]
+          format: date-time
+        location_name:
+          type: [string, "null"]
+        image_url:
+          type: [string, "null"]
+          format: uri
+        source_id:
+          type: string
+        rsvp_url:
+          type: [string, "null"]
+          format: uri
+        rsvp_status:
+          type: string
+          enum: [none, going]
+          description: Whether the current user has RSVP'd. Always `none` in the skeleton.
+
+    FeedPage:
+      type: object
+      required: [events, next_cursor]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/EventCard"
+        next_cursor:
+          type: [string, "null"]
+          description: Pass back as `?cursor=` to get the next page. `null` when there is no more.
+
+    IngestResult:
+      type: object
+      required: [inserted, updated]
+      properties:
+        inserted:
+          type: integer
+          description: Events that did not exist before.
+        updated:
+          type: integer
+          description: Events whose (source_id, external_id) already existed and were overwritten.
+
+    AskResult:
+      type: object
+      required: [answer, events]
+      properties:
+        answer:
+          type: string
+        events:
+          type: array
+          description: The events the answer was grounded in.
+          items:
+            $ref: "#/components/schemas/EventCard"
+
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          description: Human-readable message, or FastAPI's list of validation errors.
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: object

@@ -1,0 +1,9 @@
+# Root build context is used by backend/ and extractor/; keep it small.
+.git
+.github
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.venv
+**/.env
+assets

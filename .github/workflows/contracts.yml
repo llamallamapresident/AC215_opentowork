@@ -1,0 +1,28 @@
+name: contracts
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    name: Validate fixtures and lint OpenAPI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate fixtures/events.json against event.schema.json
+        run: |
+          pip install "jsonschema[format-nongpl]"
+          python contracts/validate_fixtures.py
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Lint openapi.yaml
+        run: npx --yes @redocly/cli@latest lint contracts/openapi.yaml

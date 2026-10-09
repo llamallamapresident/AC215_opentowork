@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/llamallamapresident/opentowork/contracts/event.schema.json",
+  "title": "Event",
+  "description": "One normalized event record. Produced by the extractor, accepted by POST /api/v1/events/ingest, stored in the backend's events table.",
+  "type": "object",
+  "properties": {
+    "source_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Which source the event came from. Matches a source_id in targets.json (for example career_center)."
+    },
+    "external_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable identifier of the event within its source. (source_id, external_id) is the upsert key."
+    },
+    "source_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "The page the event was extracted from."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string",
+      "enum": ["career", "social", "academic", "other"]
+    },
+    "start_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 with timezone offset."
+    },
+    "end_time": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "location": {
+      "type": ["object", "null"],
+      "properties": {
+        "name": { "type": ["string", "null"] },
+        "address": { "type": ["string", "null"] },
+        "lat": { "type": ["number", "null"], "minimum": -90, "maximum": 90 },
+        "lng": { "type": ["number", "null"], "minimum": -180, "maximum": 180 }
+      },
+      "additionalProperties": false
+    },
+    "image_url": {
+      "type": ["string", "null"],
+      "format": "uri"
+    },
+    "rsvp_url": {
+      "type": ["string", "null"],
+      "format": "uri"
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "extracted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the extractor produced this record."
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Extractor's confidence that the record is a correct reading of the source, 0 to 1."
+    }
+  },
+  "required": ["source_id", "external_id", "source_url", "title", "start_time", "extracted_at"],
+  "additionalProperties": false
+}

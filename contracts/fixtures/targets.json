@@ -1,0 +1,23 @@
+[
+  {
+    "source_id": "career_center",
+    "url": "https://careers.example.edu/events",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-10-09T12:00:00Z"
+  },
+  {
+    "source_id": "student_union",
+    "url": "https://union.example.edu/calendar",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-10-09T12:00:00Z"
+  },
+  {
+    "source_id": "cs_department",
+    "url": "https://cs.example.edu/events",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-10-09T12:00:00Z"
+  }
+]

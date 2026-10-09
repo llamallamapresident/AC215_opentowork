@@ -1,0 +1,8 @@
+# Config for `npx @redocly/cli lint contracts/openapi.yaml` (run from the repo root; CI does the same).
+extends:
+  - recommended
+rules:
+  # The only server we have is local docker-compose.
+  no-server-example.com: off
+  # /health has no meaningful 4xx response.
+  operation-4xx-response: off

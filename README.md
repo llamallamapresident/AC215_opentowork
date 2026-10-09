@@ -7,176 +7,132 @@
 
 <h1 align="center">Yardbird</h1>
 
-<p align="center"><strong>One place for every Harvard event worth knowing about.</strong></p>
+<p align="center"><strong>One feed for every campus event worth knowing about.</strong></p>
 
-AC215 course project: a platform that pulls in events from Harvard departments, student organizations, nearby schools and the Boston/Cambridge community, cleans them up with LLMs, and ranks them for each user.
+Yardbird scrapes event listings from websites, uses an LLM to turn the raw pages into clean event records, and shows each user a personalized feed they can like, dislike, skip, and RSVP to. AC215 course project; the repository keeps its original name, `opentowork`.
 
-*Yardbird is the working product name; the repository keeps its original name, `opentowork`.*
-
----
-
-## Table of Contents
-
-- [Problem](#problem)
-- [Motivation](#motivation)
-- [Solution Overview](#solution-overview)
-- [Features](#features)
-- [System Architecture](#system-architecture)
-- [Team Roles](#team-roles)
-- [Tech Stack](#tech-stack)
-- [Repository Structure](#repository-structure)
-- [Roadmap](#roadmap)
+**Current state: walking skeleton.** Every layer exists and one set of fixture events flows end to end, but every service is a deliberately minimal stub that a teammate will replace. See [What each stub does](#what-each-stub-does).
 
 ---
 
-## Problem
+## Quick start
 
-Events at Harvard are announced in too many places. To keep up, a student has to:
+You need Docker Desktop (or Docker Engine with the Compose plugin). Nothing else.
 
-- follow dozens of Instagram accounts,
-- join many departmental and club mailing lists,
-- check several department, school and city websites,
-
-and they still miss events that matter to them. There is no single place that collects these announcements, removes duplicates, and sorts them by relevance.
-
-## Motivation
-
-> *Why did I not know that Anthropic and the Prime Minister of Spain were coming to Harvard?*
-
-High-profile talks, recruiting events and community gatherings happen all the time, but whether you hear about one depends on whether you happened to follow the right account or subscribe to the right list. We want students to find events without having to track every source themselves, and to get fewer emails in the process.
-
-## Solution Overview
-
-opentowork has four stages:
-
-1. **Ingest** raw announcements from many sources: websites, mailing lists, social media and event platforms.
-2. **Enrich** them with LLMs: extract structured event data, remove duplicates, categorize, and score how notable each event is.
-3. **Rank** events for each user with a recommender trained on explicit feedback (likes and dislikes).
-4. **Deliver** them through a web app, notifications and calendar integrations.
-
-The main selling point is **source coverage**: integrating with as many sources as possible and turning them into one clean, chronological, categorized feed.
-
-## Features
-
-### Core (priority)
-
-- **Multi-source event extraction.** Collect events from many sources and normalize them into one schema (title, time, location, host, description, category).
-- **Chronological, categorized feed.** Events are listed by date and organized into sub-fields (e.g. tech, politics, arts, careers, local community).
-- **Source and sign-up links.** Every event links back to its original source and to its registration or RSVP page, when there is one.
-
-### Additional
-
-- **Source recommendations.** Suggest new sources to add, such as Instagram accounts, websites and mailing lists.
-- **Personalized recommendations.** Users like or dislike events, and a model learns their preferences over time.
-- **Event similarity.** Embedding-based model of how similar events are, used for "more like this" and deduplication.
-- **Priority surfacing.** High-priority and highly notable events are pushed to the top of the feed.
-- **Notifications.** WhatsApp (and/or email) alerts for high-priority events.
-- **Integrations.** Connect to Google Calendar, Gmail and WhatsApp, so event emails can be pulled out of the inbox and events added to the calendar automatically.
-- **Similar users.** Find and compare users with similar event preferences.
-- **Broad domain coverage.** Clubs and schools, politics and news (e.g. immigration policy), local community events, and more.
-
-## System Architecture
-
-Each component runs in its own Docker container and is deployed as a microservice on Kubernetes.
-
-```
-                ┌──────────────────────────────────────────────┐
-                │                  Ingestion                   │
-                │  Scrapers (K8s CronJobs) · Mailing-list      │
-                │  parser · Social/platform connectors         │
-                └───────────────────────┬──────────────────────┘
-                                        │ raw announcements
-                                        ▼
-                              ┌───────────────────┐
-                              │  Queue (Redis /   │
-                              │  RabbitMQ) + DLQ  │
-                              └─────────┬─────────┘
-                                        ▼
-                ┌──────────────────────────────────────────────┐
-                │        LLM Enrichment Workers (HPA)          │
-                │  Extraction · Dedup · Categorization ·       │
-                │  Notability scoring                          │
-                └───────────────────────┬──────────────────────┘
-                                        ▼
-                         ┌─────────────────────────────┐
-                         │   Postgres + pgvector       │
-                         │   events · users · feedback │
-                         └──────┬───────────────┬──────┘
-                                │               │
-                                ▼               ▼
-                   ┌────────────────────┐  ┌────────────────────┐
-                   │ Recommender / ML   │  │ API (FastAPI)      │
-                   │ Embeddings · User  │◄─┤ Auth · Feed ·      │
-                   │ vectors · Ranking  │  │ Feedback           │
-                   └────────────────────┘  └─────────┬──────────┘
-                                                     │
-                              ┌──────────────────────┼──────────────────────┐
-                              ▼                      ▼                      ▼
-                        Web Frontend        Notifier (WhatsApp /     Calendar links
-                                                 email)
+```bash
+git clone https://github.com/llamallamapresident/opentowork.git
+cd opentowork
+docker compose up --build
 ```
 
-**How it maps onto Kubernetes:**
+Then open **http://localhost:5173**. You should see 25 events; clicking **Like** on one turns the button into "liked".
 
-| Component | K8s resource | Notes |
+What happened behind the scenes:
+
+1. Postgres started and passed its healthcheck.
+2. The backend created the `events`, `users`, and `interactions` tables and seeded user 1 (`demo@example.com`).
+3. The extractor read `contracts/fixtures/targets.json`, printed the three URLs it would scrape, posted `contracts/fixtures/events.json` to the backend's ingest endpoint, printed `{"inserted": 25, "updated": 0}`, and exited.
+4. The frontend fetched `GET /feed` and rendered the events.
+
+Useful checks:
+
+```bash
+docker compose logs extractor                 # the ingest line above
+curl http://localhost:8000/feed               # 25 EventCards, newest start_time first
+curl http://localhost:8000/docs               # FastAPI's interactive docs
+docker compose exec postgres psql -U yardbird -c "select * from interactions"   # your Likes
+docker compose down -v                        # stop everything and wipe the database
+```
+
+| Service | URL | Notes |
 |---|---|---|
-| Scrapers / source connectors | `CronJob` | Scheduled per source, with retries and a dead-letter queue |
-| Message queue | `Deployment` / `StatefulSet` | Redis or RabbitMQ |
-| LLM enrichment workers | `Deployment` + `HorizontalPodAutoscaler` | Scales out when a large batch of emails or posts arrives |
-| API, recommender, notifier | `Deployment` | Exposed through an `Ingress` |
-| Database | Managed Postgres or `StatefulSet` | `pgvector` for embeddings |
+| frontend | http://localhost:5173 | Vite dev server |
+| backend | http://localhost:8000 | FastAPI, docs at `/docs` |
+| llm-service | http://localhost:8001 | OpenAI-compatible stub, nothing calls it yet |
+| postgres | `localhost:5432` | user, password, and database are all `yardbird` |
 
-## Team Roles
+## How it fits together
 
-Each of the five roles owns one part of the system and the MLOps/LLMOps practices for that part.
+```
+ contracts/fixtures/targets.json        contracts/fixtures/events.json
+            │                                       │
+            ▼                                       ▼
+      ┌───────────┐   (real version: fetch page, ask LLM)   ┌─────────────┐
+      │ extractor │ ──────────── POST /api/v1/events/ingest ─▶│   backend   │
+      └───────────┘                                          │  (FastAPI)  │
+                                                             └──────┬──────┘
+      ┌─────────────┐  POST /v1/chat/completions                    │ SQL
+      │ llm-service │◀─ POST /v1/embeddings  (not called yet)       ▼
+      └─────────────┘                                        ┌─────────────┐
+                                                             │  postgres   │
+      ┌───────────┐   GET /feed                              │ events      │
+      │ frontend  │ ─────────────────────────────────────────▶│ users       │
+      │  (React)  │   POST /events/{id}/interaction           │ interactions│
+      └───────────┘                                          └─────────────┘
+```
 
-| # | Role | Owns | MLOps / LLMOps story |
-|---|---|---|---|
-| 1 | **Ingestion** | Scrapers, mailing-list inbox parser, social/platform sources, queue producers | Scrapers as K8s CronJobs; retries and a dead-letter queue; per-source health alerts (e.g. *"Gazette scraper returned 0 events today"*) |
-| 2 | **LLM Enrichment** | Extraction prompts, deduplication, notability scoring, labeled eval set | Prompt versioning; eval suite in CI; Langfuse tracing; cost and latency per event; model comparison (cheap vs. strong model) |
-| 3 | **Platform / Infra** | Cluster, Helm charts or ArgoCD, CI/CD, Postgres + pgvector, secrets, monitoring stack | GitHub Actions pipeline; autoscaling workers; Prometheus/Grafana dashboards; staging vs. prod environments |
-| 4 | **Recommender / ML** | Embedding service, user vectors, ranking model, similar-users feature | MLflow experiment tracking; model registry; scheduled retraining pipeline; offline metrics and A/B testing |
-| 5 | **Product / Serving** | FastAPI backend, web frontend, auth, WhatsApp/email notifier, calendar links | API load testing; notification delivery tracking; collecting the like/dislike feedback the recommender depends on |
+Everything speaks through the files in [`contracts/`](contracts/): the event schema, the OpenAPI spec, and the fixtures. That is what lets five people replace five stubs at the same time.
 
-## Tech Stack
-
-| Layer | Technologies |
-|---|---|
-| Containers and orchestration | Docker, Kubernetes, Helm / ArgoCD |
-| Messaging | Redis or RabbitMQ |
-| Data | PostgreSQL, pgvector |
-| LLM | LLM APIs for extraction and scoring, Langfuse for tracing |
-| ML | Embedding models, MLflow |
-| Backend | Python, FastAPI |
-| Frontend | Web app (framework TBD) |
-| CI/CD | GitHub Actions |
-| Monitoring | Prometheus, Grafana |
-| Integrations | Google Calendar, Gmail, WhatsApp |
-
-## Repository Structure
-
-*Proposed layout, to be updated as the project develops.*
+## Folder layout
 
 ```
 opentowork/
-├── ingestion/        # Scrapers, mailing-list parser, source connectors
-├── enrichment/       # LLM extraction, dedup, scoring, prompts, evals
-├── recommender/      # Embeddings, ranking model, training pipelines
-├── api/              # FastAPI backend
-├── frontend/         # Web app
-├── notifier/         # WhatsApp / email notifications
-├── infra/            # Helm charts, K8s manifests, Terraform, monitoring
-├── assets/logo/      # Brand assets: mark, wordmark, app icon
-└── .github/workflows # CI/CD pipelines
+├── contracts/            shared agreements: event.schema.json, openapi.yaml, fixtures/, validate_fixtures.py
+├── backend/              FastAPI service (app/main.py routes, app/db.py SQL)
+├── extractor/            Python job: targets -> events -> POST ingest
+├── frontend/             React + Vite single page
+├── llm-service/          OpenAI-compatible model server stub
+├── crawler/              README only: will discover event pages and emit targets.json
+├── k8s/                  README only: Kubernetes manifests go here after the MVP
+├── assets/logo/          brand assets (mark, wordmark, icon)
+├── .github/workflows/    contracts.yml: validate fixtures + lint the OpenAPI spec
+├── docker-compose.yml    the whole stack for local development
+├── CLAUDE.md             project context, conventions, stub-vs-real list
+└── README.md             this file
 ```
+
+Each service folder has a `Dockerfile` and a `.env.example` listing the environment variables it reads.
+
+## What each stub does
+
+Every stub's entry file starts with a comment saying what it stubs, what it does now, and what the real version should do. In short:
+
+| Service | Entry file | Does now | Real version |
+|---|---|---|---|
+| **backend** | `backend/app/main.py` | Creates tables with plain SQL on startup and seeds user 1. `POST /api/v1/events/ingest` validates each event against `contracts/event.schema.json` and upserts on `(source_id, external_id)`. `GET /feed` returns every event as an `EventCard`, newest first, no paging. `POST /events/{id}/interaction` inserts a row for user 1. No auth; everyone is user 1. | JWT auth, cursor paging, per-user ranking (MVP: weight by liked sources), RSVP endpoints, `GET /me/rsvps`, `POST /ask` with pgvector. All already specified in `contracts/openapi.yaml`. |
+| **extractor** | `extractor/main.py` | Prints the three target URLs, then posts the fixture events file to the backend and exits. No fetching, no LLM. | Fetch each target page, send it to the LLM at `LLM_BASE_URL` with a prompt that returns schema-shaped records, validate, post. Later also images and emails. |
+| **frontend** | `frontend/src/App.jsx` | One page: fetch the feed, render a card per event (title, date, location, source), Like button. | Login, infinite scroll, like / dislike / skip, RSVP and "my RSVPs" page. |
+| **llm-service** | `llm-service/main.py` | `POST /v1/chat/completions` returns a fixed string; `POST /v1/embeddings` returns a fixed 768-dimension vector. OpenAI request and response shapes. | A real model behind the same two routes (for example vLLM on EC2/EKS). Until then, point `LLM_BASE_URL` at a hosted OpenAI-compatible API; no code changes needed. |
+| **crawler** | `crawler/README.md` | Nothing yet. | Discover event pages and emit them in the `targets.json` format. |
+| **k8s** | `k8s/README.md` | Nothing yet. | One manifest per service. |
+
+## Working on it
+
+**Replacing a stub.** Keep the contract, replace the implementation, delete the stub comment when nothing stubby is left. `docker compose up --build` must still end with the frontend showing the fixture events.
+
+**Changing a contract.** `contracts/event.schema.json` and `contracts/openapi.yaml` are agreements between services. Discuss changes with the team first, and update every consumer in the same pull request. CI validates the fixtures against the schema and lints the spec on every push:
+
+```bash
+pip install "jsonschema[format-nongpl]"
+python contracts/validate_fixtures.py
+npx --yes @redocly/cli@latest lint contracts/openapi.yaml
+```
+
+**Running one service outside Docker** (keep the rest in compose):
+
+```bash
+cd backend   && cp .env.example .env && pip install -r requirements.txt && uvicorn app.main:app --reload
+cd frontend  && cp .env.example .env && npm install && npm run dev
+cd extractor && cp .env.example .env && pip install -r requirements.txt && python main.py
+```
+
+**Conventions** and the full stub-vs-real list live in [`CLAUDE.md`](CLAUDE.md).
 
 ## Roadmap
 
-- [ ] **Milestone 1: MVP pipeline.** Ingest a handful of high-value sources (e.g. Harvard Gazette, department calendars, one mailing list), extract events with an LLM, and display a chronological feed.
-- [ ] **Milestone 2: Enrichment quality.** Labeled eval set, dedup, categorization, notability scoring, and the eval suite running in CI.
-- [ ] **Milestone 3: Personalization.** Like/dislike feedback, embeddings, a first ranking model, and MLflow tracking.
-- [ ] **Milestone 4: Delivery.** Notifications, calendar integration, and auth.
-- [ ] **Milestone 5: Production MLOps.** Autoscaling, monitoring dashboards, scheduled retraining, staging and prod environments, and A/B testing.
+1. **MVP.** Real extractor against the three target sites, auth, personalized feed (weight by liked sources), RSVPs.
+2. **RAG.** Embed events on ingest (pgvector), `POST /ask` retrieves by similarity and the LLM answers from the results.
+3. **Beyond.** Crawler that discovers sources, image and email inputs, self-hosted model on EC2/EKS, Google Calendar, WhatsApp reminders and chatbot, Kubernetes manifests in `k8s/`.
 
 ---
 

@@ -1,0 +1,77 @@
+# Local walking skeleton. `docker compose up --build` from a fresh clone ends with
+# the frontend at http://localhost:5173 showing the 25 fixture events.
+#
+#   postgres     database, credentials match the backend's DATABASE_URL default
+#   backend      FastAPI stub on :8000 (creates tables, seeds user 1)
+#   llm-service  OpenAI-compatible stub on :8001 (nothing calls it yet)
+#   extractor    one-shot job: posts the fixture events to the backend, then exits
+#   frontend     Vite dev server on :5173
+
+services:
+  postgres:
+    # pgvector image so the post-MVP `CREATE EXTENSION vector` needs no image change.
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: yardbird
+      POSTGRES_PASSWORD: yardbird
+      POSTGRES_DB: yardbird
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yardbird -d yardbird"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://yardbird:yardbird@postgres:5432/yardbird
+      LLM_BASE_URL: http://llm-service:8001/v1
+      JWT_SECRET: dev-only-not-a-secret
+      FRONTEND_ORIGIN: http://localhost:5173
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  llm-service:
+    build: ./llm-service
+    ports:
+      - "8001:8001"
+
+  extractor:
+    build:
+      context: .
+      dockerfile: extractor/Dockerfile
+    environment:
+      BACKEND_URL: http://backend:8000
+      LLM_BASE_URL: http://llm-service:8001/v1
+      LLM_API_KEY: stub
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: "no"
+
+  frontend:
+    build: ./frontend
+    environment:
+      # The browser calls this, so it is the host-visible backend URL, not the service name.
+      VITE_API_BASE_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
