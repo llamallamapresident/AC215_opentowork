@@ -22,7 +22,10 @@
   {
     "title": "Lilly Genetic Medicines Scholars Program Information Session [for Harvard & MIT PhD Students]",
     "start_time": "2026-10-13T12:00:00-04:00",
-    "location": "MIT Building E19, Room 202 (40 Ames Street)"
+    "location": {
+      "name": "MIT Building E19, Room 202",
+      "address": "40 Ames Street"
+    }
   },
   {
     "title": "Sample Syllabus Workshop [Bok Center Event]",
@@ -42,7 +45,10 @@
   {
     "title": "Careers in Global Health: Pathways, Challenges, and Opportunities",
     "start_time": "2026-10-13T16:00:00-04:00",
-    "location": "MCS (54 Dunster Street, Cambridge, MA 02138)"
+    "location": {
+      "name": "MCS",
+      "address": "54 Dunster Street, Cambridge, MA 02138"
+    }
   },
   {
     "title": "Demystifying Quant Trading, Research, and Development Recruitment: Learn from Upperclassmen",

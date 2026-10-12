@@ -1,0 +1,107 @@
+[
+  {
+    "source_id": "hbs",
+    "external_id": "41775723018740",
+    "source_url": "https://events.hbs.edu/event/harvard_business_school_campus_tours",
+    "title": "Harvard Business School Campus Tours",
+    "start_time": "2026-10-15T10:00:00-04:00",
+    "extracted_at": "2026-10-12T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Campus tours for the general public are available on Thursdays at 10:00 AM, departing from the North Lobby of Baker Library (see map). The tour lasts approximately one hour and registration is required. To register and view current tour date availability, please visit the tour website. If you have any questions, please e-mail tours@hbs.edu.",
+    "end_time": "2026-10-15T11:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/41775760229817/original/8c9fbae5af0718207c2a3d8fa23b8c4f37a79ab8.jpg",
+    "location": {
+      "address": "Soldiers Field Road, Boston, Ma 02163",
+      "lat": 42.3678,
+      "lng": -71.12179,
+      "name": "Baker Library | Bloomberg Center"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Tour"
+    ]
+  },
+  {
+    "source_id": "hbs",
+    "external_id": "54037225803218",
+    "source_url": "https://events.hbs.edu/event/energy-and-climate-conference-2026-powering-a-resilient-future",
+    "title": "Energy and Climate Conference 2026: Powering a Resilient Future",
+    "start_time": "2026-11-08T08:00:00-05:00",
+    "extracted_at": "2026-10-12T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Join the HBS Student Energy & Environment Club for a thoughtful and dynamic day of programming exploring the future of energy resilience and climate action. As the world confronts intensifying climate risks and evolving energy security challenges, this conference brings together leading voices from industry, policy, academia, and venture capital to examine how innovation and action intersect to build a more resilient future.\n\nEarly bird pricing is available through the end of September, or until early bird tickets sell out, whichever comes first.",
+    "end_time": "2026-11-08T17:00:00-05:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54037228875265/original/a72463286529cca616b9b31851aa4a7b87d0bf5a.png",
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "Harvard Business School"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Conference"
+    ]
+  },
+  {
+    "source_id": "hbs",
+    "external_id": "53814912860837",
+    "source_url": "https://events.hbs.edu/event/entrepreneurship-conference-2026-at-harvard-business-school",
+    "title": "Entrepreneurship Conference 2026 at Harvard Business School",
+    "start_time": "2026-11-22T08:00:00-05:00",
+    "extracted_at": "2026-10-12T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Overview\n\nJoin us at the HBS Entrepreneurship Conference for inspiring talks, networking, and startup vibes in person!\n\nGet Ready for the HBS Entrepreneurship Conference!\n\nJoin us in person to dive into the world of startups, innovation, and networking. Whether you're a budding entrepreneur or just love cool ideas, this is your spot to connect, learn, and get inspired by some of the brightest minds in the game. Don’t miss out on an energizing day packed with talks, workshops, and plenty of chances to meet fellow dreamers and doers!",
+    "end_time": "2026-11-22T19:00:00-05:00",
+    "image_url": "https://localist-images.azureedge.net/photos/53814921154870/original/ae9b796c79f944fa5fc3d0faea827dfe9d23967b.png",
+    "location": null,
+    "rsvp_url": null,
+    "tags": [
+      "Conference"
+    ]
+  },
+  {
+    "source_id": "hbs",
+    "external_id": "54161389252333",
+    "source_url": "https://events.hbs.edu/event/worldwide-week-at-harvard-october-1117-2026",
+    "title": "Worldwide Week at Harvard: October 11–17, 2026",
+    "start_time": "2026-10-12T00:00:00-04:00",
+    "extracted_at": "2026-10-12T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Worldwide Week at Harvard showcases the remarkable breadth of Harvard’s global engagement. During Worldwide Week, Harvard Schools, research centers, departments, and student organizations host academic and cultural events with global or international themes. This year’s Worldwide Week at Harvard will be held October 11–17, 2026. We encourage you to check back frequently for updated event information.",
+    "end_time": "2026-10-12T23:59:59-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54161394122642/original/fc069433872df8d6b96923a8ed1bb6135bfe837b.jpeg",
+    "location": null,
+    "rsvp_url": null,
+    "tags": [
+      "Other"
+    ]
+  },
+  {
+    "source_id": "hbs",
+    "external_id": "54186474305256",
+    "source_url": "https://events.hbs.edu/event/mba-program-open-house-9008",
+    "title": "MBA Program Open House",
+    "start_time": "2026-10-16T15:00:00-04:00",
+    "extracted_at": "2026-10-12T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Join the MBA Admissions team for an engaging campus tour and comprehensive MBA Program information session. We are excited about the opportunity to meet you and assist you in exploring our campus. We hope to see you there!",
+    "end_time": "2026-10-16T17:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/41240843443782/original/5ad278662fad2992320761726a936719956d34b4.jpg",
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "Harvard Business School"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "MBA Admissions"
+    ]
+  }
+]

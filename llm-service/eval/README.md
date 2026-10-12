@@ -13,9 +13,12 @@ told to the team or put in the writeup.
    ```bash
    curl -sL "https://example.edu/events" -o eval/pages/career_center.html
    ```
-3. **Hand-label a few.** For each page you label, write
-   `labels/<same-name>.json`: a JSON array of the events actually on that
-   page, with at least `title` and `start_time`.
+3. **Label a few.** For each page, write `labels/<same-name>.json`: a JSON
+   array of the events actually on that page, with at least `title` and
+   `start_time`. If the page publishes schema.org `Event` JSON-LD, extract
+   the labels from that instead of transcribing -- it is the publisher's own
+   data and cannot be misread. Record where each label came from in
+   `SOURCES.md`; not all provenance is equally strong evidence.
 
 ## Run
 
@@ -37,5 +40,8 @@ hallucinated date, and it will score 100% here. That is still the right
 headline number for this service — returning well-formed JSON is what the
 gateway is responsible for — but it is not evidence that extraction works.
 
-Field accuracy on the hand-labelled subset is what answers that, which is why
+Field accuracy on the labelled subset is what answers that, which is why
 labelling even three pages is worth the hour.
+
+The report also records the raw model output under `raw/`, so a mismatch can
+be attributed to the model or to the label without paying for another run.

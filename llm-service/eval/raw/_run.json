@@ -1,0 +1,134 @@
+{
+  "health": {
+    "status": "ok",
+    "mode": "proxy",
+    "chat_model": "gemini-3.5-flash-lite",
+    "embedding_model": "gemini-embedding-2",
+    "embedding_dim": 768,
+    "auth_required": false
+  },
+  "results": [
+    {
+      "page": "career_services.html",
+      "status": "valid_first_try",
+      "retries": 0,
+      "latency": 7.6466412912122905,
+      "events": 10,
+      "prompt_tokens": 66890,
+      "completion_tokens": 3240,
+      "accuracy": {
+        "expected": 10,
+        "found": 10,
+        "matched": 10,
+        "field_hits": {
+          "title": 10,
+          "start_time": 10,
+          "location_name": 9,
+          "location_address": 2,
+          "category": 0
+        },
+        "field_checked": {
+          "title": 10,
+          "start_time": 10,
+          "location_name": 9,
+          "location_address": 2,
+          "category": 0
+        },
+        "mismatches": [],
+        "missed_titles": []
+      }
+    },
+    {
+      "page": "hbs.html",
+      "status": "valid_first_try",
+      "retries": 0,
+      "latency": 7.119849750306457,
+      "events": 5,
+      "prompt_tokens": 49313,
+      "completion_tokens": 2127,
+      "accuracy": {
+        "expected": 5,
+        "found": 5,
+        "matched": 5,
+        "field_hits": {
+          "title": 5,
+          "start_time": 5,
+          "location_name": 3,
+          "location_address": 0,
+          "category": 0
+        },
+        "field_checked": {
+          "title": 5,
+          "start_time": 5,
+          "location_name": 3,
+          "location_address": 0,
+          "category": 0
+        },
+        "mismatches": [],
+        "missed_titles": []
+      }
+    },
+    {
+      "page": "hks.html",
+      "status": "valid_first_try",
+      "retries": 0,
+      "latency": 6.894507083110511,
+      "events": 10,
+      "prompt_tokens": 33238,
+      "completion_tokens": 3115,
+      "accuracy": {
+        "expected": 10,
+        "found": 10,
+        "matched": 10,
+        "field_hits": {
+          "title": 10,
+          "start_time": 10,
+          "location_name": 0,
+          "location_address": 0,
+          "category": 0
+        },
+        "field_checked": {
+          "title": 10,
+          "start_time": 10,
+          "location_name": 0,
+          "location_address": 0,
+          "category": 0
+        },
+        "mismatches": [],
+        "missed_titles": []
+      }
+    },
+    {
+      "page": "seas.html",
+      "status": "valid_first_try",
+      "retries": 0,
+      "latency": 32.69516212493181,
+      "events": 25,
+      "prompt_tokens": 169499,
+      "completion_tokens": 13796,
+      "accuracy": {
+        "expected": 25,
+        "found": 25,
+        "matched": 24,
+        "field_hits": {
+          "title": 24,
+          "start_time": 24,
+          "location_name": 20,
+          "location_address": 0,
+          "category": 0
+        },
+        "field_checked": {
+          "title": 24,
+          "start_time": 24,
+          "location_name": 20,
+          "location_address": 0,
+          "category": 0
+        },
+        "mismatches": [],
+        "missed_titles": [
+          "\u200b\u200b\u200b\u200b\u200b\u200b\u200b From Coordination to Collaboration in Multi-Robot Systems: Lessons from Ecology"
+        ]
+      }
+    }
+  ]
+}

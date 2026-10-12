@@ -3,15 +3,35 @@
 Byte-exact snapshots, fetched 2026-10-12. Saved rather than fetched live so the
 measurement is reproducible and so the Gemini and vLLM runs see identical input.
 
-| File | Source | Events | Ground truth |
+| File | Source | Events | Label provenance |
 |---|---|---|---|
-| `career_services.html` | https://careerservices.fas.harvard.edu/events/ | 10 | Hand-labelled |
-| `hks.html` | https://www.hks.harvard.edu/more/events | 10 | Hand-labelled |
-| `seas.html` | https://events.seas.harvard.edu/ | 25 | schema.org JSON-LD |
-| `hbs.html` | https://events.hbs.edu/ | 5 | schema.org JSON-LD |
+| `career_services.html` | https://careerservices.fas.harvard.edu/events/ | 10 | Transcribed from page text — **needs human verification** |
+| `hks.html` | https://www.hks.harvard.edu/more/events | 10 | Transcribed from page text — **needs human verification** |
+| `seas.html` | https://events.seas.harvard.edu/ | 25 | Publisher's own schema.org JSON-LD |
+| `hbs.html` | https://events.hbs.edu/ | 5 | Publisher's own schema.org JSON-LD |
 
 50 events across 4 pages. All are page 1 of a paginated listing; later pages
 are not included.
+
+## Where the labels came from, precisely
+
+This matters for how much the accuracy numbers are worth.
+
+**30 of the 50** (SEAS, HBS) were extracted by script from the pages' own
+schema.org `Event` markup. No model was involved and no transcription step
+could have introduced an error. These are as close to objective ground truth
+as this exercise gets.
+
+**20 of the 50** (Career Services, HKS) were transcribed by an assistant
+(Claude) reading the pages' stripped text and writing the records out. This is
+**not** the model under test — a different model, reading the raw text rather
+than running through the gateway — so the measurement is not circular. But it
+is still machine-produced ground truth: a misread time becomes "truth", and the
+model under test would then be marked wrong for being right.
+
+**They should be spot-checked against the live pages before the accuracy
+figures are quoted anywhere.** Describe them as model-transcribed and
+human-verified only once that has actually happened.
 
 ## Read the two groups separately
 
