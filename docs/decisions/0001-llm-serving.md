@@ -21,7 +21,7 @@ against `contracts/event.schema.json`.
 | | Decision |
 |---|---|
 | Cloud | **GCP.** Compute Engine for VMs, GKE for Kubernetes |
-| Credits | AC215 course credits, on a GCP project owned by Daniel |
+| Credits | **$50** AC215 course credit, expires 2027-09-02, no service restrictions |
 | Provider (now) | **Gemini, via the native API** (`generativelanguage.googleapis.com`) |
 | Chat model | `gemini-3.5-flash-lite` |
 | Embedding model | `gemini-embedding-2` at **768 dimensions** |
@@ -33,7 +33,17 @@ against `contracts/event.schema.json`.
 
 The course provides GCP credits. `CLAUDE.md` previously recorded "AWS EC2/EKS" as the
 target for self-hosting; that is superseded here. AWS credits are held only as a
-contingency if GPU quota on GCP is denied.
+contingency.
+
+The credit is **$50 per student**, not the $300 this plan was first drafted against,
+which materially changes how self-hosting is scoped — see Phase 2. It is valid until
+2027-09-02 and carries no service restrictions, so GPUs are permitted.
+
+Credits cannot be pooled: they belong to a billing account, and a project bills to one
+account at a time. If this project's credit runs low, the fix is to relink it to a
+teammate's billing account (`gcloud billing projects link`), which preserves the
+project's resources and its GPU quota. Teammates should redeem their coupons and leave
+them unspent so that fallback exists.
 
 ### Why not Bedrock
 
@@ -162,11 +172,20 @@ count is returned in a response header.
 
 ## What this means for you
 
-**Franco (extractor):** point `LLM_BASE_URL` at the gateway and use ordinary OpenAI
-chat-completions calls with `response_format`. You do not need a Gemini key; you get a
-gateway key instead. Please do not add retry logic — see above. Two things needed from
-you: agreement on retry ownership, and help choosing which pages go into the evaluation
-set, since you own `targets.json`.
+**Franco (extractor):** run `llm-service` locally alongside the rest of compose and make
+ordinary OpenAI chat-completions calls with `response_format`. Daniel will issue you a
+restricted Gemini key for your own `.env` — because Cloud Run is blocked there is no
+shared hosted endpoint, so each of us holds a separate revocable key rather than one
+being kept server-side.
+
+You can start before you have that key: with no upstream configured the gateway returns
+schema-valid records synthesised from whatever schema you send, so the whole extraction
+loop can be built offline and switched to the real model at the end.
+
+Please do not add retry logic — see above. Two things needed from you: agreement on
+retry ownership, and the real URLs you intend to fetch, so the evaluation set reflects
+pages that will actually be scraped. `targets.json` currently holds `example.edu`
+placeholders, so there is nothing real to measure against yet.
 
 **Simon (embeddings, `/ask`):** embedding vectors are **768 dimensions**, fixed. Size
 the pgvector column accordingly; it stays indexable with HNSW. Note that if the
@@ -191,24 +210,87 @@ Two cautions for whoever reads those numbers:
 - No reliability claim should be made to the team, or in the final writeup, before
   those numbers exist.
 
+## Deployment: GCE, not Cloud Run
+
+An earlier version of this plan deployed the gateway to Cloud Run, so that the Gemini
+key could live server-side and teammates would hold only a gateway key.
+
+**Harvard's Google Workspace organisation forbids it.** The org policy
+`constraints/iam.allowedPolicyMemberDomains` (domain-restricted sharing) blocks IAM
+bindings to `allUsers`, which is exactly what a public Cloud Run service requires. The
+Console greys the option out. The policy is inherited from the organisation, so it
+cannot be changed or even listed from inside the project.
+
+Two consequences:
+
+**Teammates run the gateway locally**, each with their own restricted Gemini API key,
+rather than sharing one hosted endpoint. Key isolation was one of four things the
+gateway provides; the other three — JSON enforcement, the pinned embedding dimension,
+and retry ownership — are unaffected by where it runs. Individually issued keys are
+restricted to the Generative Language API and separately revocable, which is an
+acceptable trade for a four-person team.
+
+**Self-hosting goes to Compute Engine.** Network access to a GCE VM is governed by VPC
+firewall rules rather than IAM bindings, so the same policy does not apply. Verified
+against the live project on 2026-10-12:
+
+| Constraint | Result |
+|---|---|
+| Public Cloud Run (`allUsers`) | **Blocked** |
+| `compute.vmExternalIpAccess` | Allowed |
+| `compute.trustedImageProjects` | Allowed — Deep Learning VM images usable |
+| `compute.requireShieldedVm` | Not enforced |
+| `compute.requireOsLogin` | Not enforced |
+| `iam.disableServiceAccountKeyCreation` | Not enforced |
+| `NVIDIA_L4_GPUS` quota, us-central1 | Granted, limit 1 |
+| `PREEMPTIBLE_NVIDIA_L4_GPUS` | Available |
+
+Org policies set above the project cannot be listed from within it, so these were
+established by testing each constraint individually. Future infrastructure work should
+assume the same: test empirically rather than trying to enumerate.
+
 ## Phase 2 — self-hosting
 
 Chat moves to vLLM on a GCE instance with an L4 GPU; embeddings stay on Gemini. vLLM
-exposes OpenAI-compatible routes and supports constrained decoding, so the JSON
-guarantee survives the move, and the gateway absorbs the split by routing chat and
-embeddings to different upstreams.
+supports constrained decoding, so the JSON guarantee survives the move, and the gateway
+absorbs the split by routing chat and embeddings to different upstreams.
 
-GPU quota must be requested well in advance — new projects start at zero and approval
-is not immediate. This is the longest lead item in the plan.
+One correction to an earlier claim in this plan: pointing chat at vLLM is **not** purely
+a configuration change. `upstream.py` speaks Gemini's native API; vLLM speaks the
+OpenAI-compatible one. The per-route configuration is the right groundwork, but a second
+upstream adapter has to be written. That is tracked as its own change.
+
+### Scoped as a bounded exercise, not as infrastructure
+
+At $300 it would have been reasonable to run a self-hosted model as the team's working
+LLM. At $50 it is not, and it would also block the extractor every time the VM is down.
+
+A `g2-standard-4` (1x L4) is roughly $0.71/hour on demand and $0.22-0.28/hour on Spot,
+so the credit is worth about 70 on-demand hours or 180-220 Spot hours. A persistent disk
+bills even while the VM is stopped, so the VM and its disk get deleted between sessions
+rather than merely stopped.
+
+Phase 2 is therefore: provision, serve the model, point the gateway at it, run the same
+evaluation used for Gemini, record the comparison, tear down. Roughly 5-10 GPU-hours,
+about $2-3 on Spot, leaving the credit substantially intact.
+
+Gemini remains the served model for day-to-day project work. Spot instances are used for
+development and on-demand for any live demonstration, since Spot can be reclaimed with
+about 30 seconds' notice.
+
+`Qwen2.5-7B-Instruct` is preferred over `Llama-3.1-8B-Instruct`: it fits comfortably in
+24GB at bf16 and is not gated behind a Hugging Face access request.
 
 ## Open items
 
 - Whether the course's definition of "serve an LLM" requires self-hosting, which would
   promote Phase 2 from stretch to required
-- Confirming the GPU quota request and whether the credit terms permit GPU SKUs
-- Confirming that Harvard's Workspace org policy permits a public Cloud Run service,
-  which the key-isolation handoff depends on
-- Credit expiry date, to be shared with the team
+- Whether each team member receives $50, and if so the agreed order for relinking the
+  project's billing account as each credit is exhausted
+
+Resolved since this was first written: GPU quota is granted, the credit permits GPU
+SKUs and expires 2027-09-02, and public Cloud Run is blocked by org policy (see
+*Deployment*).
 
 ## Superseded
 
