@@ -18,8 +18,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import statistics
 import time
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -46,7 +48,7 @@ def main() -> int:
     parser.add_argument("--gateway-key", default=None)
     parser.add_argument("--model", default=None)
     parser.add_argument("--out", default=str(HERE / "REPORT.md"))
-    parser.add_argument("--max-chars", type=int, default=200_000)
+    parser.add_argument("--max-chars", type=int, default=400_000)
     args = parser.parse_args()
 
     pages = sorted(PAGES_DIR.glob("*.html"))
@@ -144,21 +146,24 @@ def score_against_label(page: Path, events: list) -> dict | None:
         return None
 
     expected = json.loads(label_path.read_text(encoding="utf-8"))
-    by_title = {str(e.get("title", "")).strip().lower(): e for e in events}
+    by_title = {_normalise(e.get("title")): e for e in events}
 
     fields = ["title", "start_time", "location", "category"]
     hits = {f: 0 for f in fields}
     matched = 0
 
     for want in expected:
-        got = by_title.get(str(want.get("title", "")).strip().lower())
+        got = by_title.get(_normalise(want.get("title")))
         if got is None:
             continue
         matched += 1
         for field in fields:
             if field not in want:
                 continue
-            if _normalise(want[field]) == _normalise(got.get(field)):
+            if field == "start_time":
+                if _same_instant(want[field], got.get(field)):
+                    hits[field] += 1
+            elif _normalise(want[field]) == _normalise(got.get(field)):
                 hits[field] += 1
 
     return {
@@ -169,10 +174,41 @@ def score_against_label(page: Path, events: list) -> dict | None:
     }
 
 
+# Curly quotes, dashes and non-breaking spaces vary between what a page renders
+# and what a model emits. Counting those as extraction errors would measure
+# typography rather than comprehension.
+_PUNCT = str.maketrans({
+    "‘": "'", "’": "'", "“": '"', "”": '"',
+    "–": "-", "—": "-", " ": " ", "…": "...",
+})
+
+
 def _normalise(value):
     if isinstance(value, dict):
         value = value.get("name")
-    return str(value).strip().lower() if value is not None else None
+    if value is None:
+        return None
+    text = str(value).translate(_PUNCT).strip().lower()
+    return re.sub(r"\s+", " ", text)
+
+
+def _same_instant(want, got) -> bool:
+    """Compare timestamps as instants, not strings.
+
+    The same moment can be written several ways -- a Z suffix instead of an
+    offset, seconds present or absent. Only a genuine disagreement about when
+    the event starts should count against the model.
+    """
+    if want is None or got is None:
+        return want == got
+    try:
+        a = datetime.fromisoformat(str(want).replace("Z", "+00:00"))
+        b = datetime.fromisoformat(str(got).replace("Z", "+00:00"))
+    except ValueError:
+        return _normalise(want) == _normalise(got)
+    if (a.tzinfo is None) != (b.tzinfo is None):
+        return a.replace(tzinfo=None) == b.replace(tzinfo=None)
+    return a == b
 
 
 def summarise(results: list[dict]) -> str:
