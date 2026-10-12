@@ -20,10 +20,17 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 # Keywords Gemini's responseSchema understands. Anything else is dropped.
+#
+# `additionalProperties` is deliberately absent: Gemini rejects the whole
+# request with "Unknown name "additionalProperties" ... Cannot find field".
+# Dropping it means the model is free to invent extra properties, but the
+# original schema still forbids them and the response is validated against
+# that, so an invented field triggers the corrective retry rather than
+# reaching the caller.
 _SUPPORTED = {
     "type", "description", "enum", "properties", "required", "items",
     "anyOf", "minimum", "maximum", "minItems", "maxItems", "nullable",
-    "additionalProperties", "propertyOrdering",
+    "propertyOrdering",
 }
 
 # Gemini only accepts a `format` on strings, and only these two values.

@@ -237,6 +237,13 @@ def _post(url: str, body: dict, *, api_key, timeout: float, max_attempts: int) -
 
             detail = _error_detail(response)
             if response.status_code not in RETRYABLE_STATUS:
+                # Log before raising: the message only reaches the caller in
+                # the response body, which they may well discard, and this is
+                # usually the one line that explains the failure.
+                log.error(
+                    "upstream rejected the request with %d: %s",
+                    response.status_code, detail,
+                )
                 raise UpstreamError(
                     f"upstream returned {response.status_code}: {detail}",
                     status=502,
@@ -256,6 +263,7 @@ def _post(url: str, body: dict, *, api_key, timeout: float, max_attempts: int) -
             )
             time.sleep(delay)
 
+    log.error("upstream failed after %d attempts: %s", max_attempts, last_error)
     raise last_error
 
 

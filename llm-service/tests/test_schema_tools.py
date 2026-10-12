@@ -73,6 +73,24 @@ def test_sanitizer_reports_every_dropped_constraint():
     assert all(":" in entry for entry in dropped), "drops should name their path"
 
 
+def test_sanitizer_drops_additional_properties_everywhere():
+    """Gemini rejects the whole request with "Unknown name
+    "additionalProperties" ... Cannot find field", including on nested
+    objects. Confirmed against the live API on 2026-10-12.
+
+    Dropping it lets the model invent extra fields, but the original schema
+    still forbids them and responses are validated against that, so an
+    invented field triggers the retry instead of reaching the caller.
+    """
+    sanitized, dropped = schema_tools.sanitize_for_gemini(LIBRARY_SCHEMA)
+
+    assert "additionalProperties" not in sanitized
+    assert "additionalProperties" not in sanitized["properties"]["publisher"]
+    assert sum("additionalProperties" in d for d in dropped) == 2, (
+        "both the root and the nested object should be reported"
+    )
+
+
 def test_sanitizer_converts_nullable_unions():
     """["string", "null"] is JSON Schema's spelling; Gemini wants nullable."""
     sanitized, _ = schema_tools.sanitize_for_gemini(LIBRARY_SCHEMA)
@@ -195,6 +213,21 @@ def test_round_trip_on_the_real_event_schema():
     sanitized, dropped = schema_tools.sanitize_for_gemini(schema)
     assert "$schema" not in sanitized
     assert any("format=uri" in d for d in dropped)
+
+    # The real schema sets additionalProperties at the root and on `location`.
+    # Either one surviving fails the whole request upstream.
+    def has_additional_properties(node):
+        if not isinstance(node, dict):
+            return False
+        if "additionalProperties" in node:
+            return True
+        return any(
+            has_additional_properties(v)
+            for key, value in node.items()
+            for v in (value.values() if key == "properties" else [value])
+        )
+
+    assert not has_additional_properties(sanitized)
 
     instance = schema_tools.synthesize(schema)
     validator = Draft202012Validator(
