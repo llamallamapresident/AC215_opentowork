@@ -1,0 +1,27 @@
+name: llm-service
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Gateway tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        working-directory: llm-service
+        run: pip install -r requirements-dev.txt
+
+      # No API key and no network: the gateway's stub mode is exercised
+      # directly and proxy mode is exercised with the upstream monkeypatched.
+      # CI must never need a secret.
+      - name: Run tests
+        working-directory: llm-service
+        run: python -m pytest tests/ -q

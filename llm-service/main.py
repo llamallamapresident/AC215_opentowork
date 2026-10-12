@@ -1,69 +1,422 @@
-"""STUB: llm-service.
+"""Yardbird llm-service: an OpenAI-compatible gateway in front of Gemini.
 
-What it stubs: an OpenAI-compatible model server.
-What it does: POST /v1/chat/completions returns one fixed string in the
-OpenAI chat-completion response shape; POST /v1/embeddings returns one fixed
-768-dimension vector per input in the OpenAI embeddings response shape.
-Nothing calls it yet. It exists so that every LLM call in the project goes
-to LLM_BASE_URL and swapping in a real model is a URL change.
-What the real version should do: serve a real model behind these same two
-routes, for example vLLM or Ollama on EC2/EKS with a GPU node. Until then,
-point LLM_BASE_URL at a hosted OpenAI-compatible API instead of this stub.
+Callers (the extractor today, the backend's /ask later) speak the OpenAI shapes
+they already code against: POST /v1/chat/completions and POST /v1/embeddings.
+Everything provider-specific happens here, so switching models stays a URL
+change rather than a code change.
+
+What the gateway adds on top of being a proxy:
+
+  * Stub mode. With no upstream configured it synthesises responses from
+    whatever JSON Schema the caller sends, so `docker compose up` works from a
+    fresh clone with no API key and CI needs no secret. Stub responses are
+    built from the request's own schema, so they carry no hardcoded knowledge
+    of contracts/event.schema.json and cannot drift from it.
+  * JSON enforcement, validated against the ORIGINAL schema the caller sent.
+    The copy sent upstream has had unsupported constraints stripped, so
+    validating against that one would pass records the backend later rejects.
+  * A pinned embedding dimension, asserted on every response rather than
+    assumed, because a silently wrong dimension is unindexable in pgvector.
+  * Sole ownership of retries. Callers must not add their own: stacked retries
+    multiply rather than add. A 502 means the call was already retried.
+  * Key isolation. The upstream API key lives here and nowhere else.
+
+Still a stub in one respect: stub mode itself, which exists so the stack runs
+without credentials. Everything else is real.
+
+See docs/decisions/0001-llm-serving.md.
 """
+from __future__ import annotations
+
+import hmac
+import json
+import logging
+import math
 import time
+import uuid
+from collections import defaultdict, deque
 
-from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
+from jsonschema import Draft202012Validator
 
-EMBEDDING_DIM = 768
-STUB_EMBEDDING = [0.01] * EMBEDDING_DIM
-STUB_REPLY = "This is a canned reply from the Yardbird llm-service stub. Replace me with a real model."
+import schema_tools
+import upstream
+from config import config
 
-app = FastAPI(title="Yardbird llm-service (stub)", version="0.1.0")
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("llm-service")
+
+app = FastAPI(title="Yardbird llm-service", version="1.0.0")
+
+STUB_REPLY = (
+    "This is a canned reply from the Yardbird llm-service running in stub mode. "
+    "Configure UPSTREAM_BASE_URL and UPSTREAM_API_KEY to call a real model."
+)
 
 
-class ChatRequest(BaseModel):
-    model: str = "stub"
-    messages: list[dict]
+# --------------------------------------------------------------------------
+# Incoming auth and rate limiting
+# --------------------------------------------------------------------------
+
+_request_times: dict[str, deque] = defaultdict(deque)
 
 
-class EmbeddingsRequest(BaseModel):
-    model: str = "stub"
-    input: str | list[str]
+def _authenticate(authorization: str | None) -> str:
+    """Return the caller's identity, or raise 401.
 
+    With GATEWAY_API_KEY unset there is no check at all, which is what local
+    compose and CI depend on. It must be set before the gateway is exposed on
+    a public URL, or anyone who finds it can spend the project's credits.
+    """
+    if not config.gateway_api_key:
+        return "anonymous"
+
+    presented = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        presented = authorization[7:].strip()
+
+    if not hmac.compare_digest(presented, config.gateway_api_key):
+        raise HTTPException(status_code=401, detail="invalid or missing API key")
+    return "keyed"
+
+
+def _check_rate_limit(identity: str) -> None:
+    """Fixed-window limit per caller.
+
+    This counter is per process, so behind several Cloud Run instances the
+    effective ceiling is instances x limit. That is why max-instances is kept
+    low there; this is a guard rail against a leaked key, not a quota system.
+    """
+    limit = config.rate_limit_per_min
+    if limit <= 0:
+        return
+
+    now = time.monotonic()
+    window = _request_times[identity]
+    while window and now - window[0] > 60:
+        window.popleft()
+
+    if len(window) >= limit:
+        raise HTTPException(
+            status_code=429,
+            detail=f"rate limit of {limit} requests/minute exceeded",
+        )
+    window.append(now)
+
+
+# --------------------------------------------------------------------------
+# Health
+# --------------------------------------------------------------------------
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
-
-
-@app.post("/v1/chat/completions")
-def chat_completions(body: ChatRequest):
     return {
-        "id": "chatcmpl-stub",
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": body.model,
-        "choices": [
-            {
-                "index": 0,
-                "message": {"role": "assistant", "content": STUB_REPLY},
-                "finish_reason": "stop",
-            }
-        ],
-        "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+        "status": "ok",
+        "mode": config.mode,
+        "chat_model": config.chat_model if config.chat_is_live else None,
+        "embedding_model": (
+            config.embedding_model if config.embeddings_are_live else None
+        ),
+        "embedding_dim": config.embedding_dim,
+        "auth_required": bool(config.gateway_api_key),
     }
 
 
+# --------------------------------------------------------------------------
+# Chat completions
+# --------------------------------------------------------------------------
+
+@app.post("/v1/chat/completions")
+async def chat_completions(request: Request, authorization: str | None = Header(None)):
+    identity = _authenticate(authorization)
+    _check_rate_limit(identity)
+
+    body = await _json_body(request)
+    messages = body.get("messages") or []
+    if not isinstance(messages, list) or not messages:
+        raise HTTPException(status_code=400, detail="messages must be a non-empty list")
+
+    requested_schema = _requested_schema(body.get("response_format"))
+    wants_json = requested_schema is not None or _wants_json_object(
+        body.get("response_format")
+    )
+    model = body.get("model") or config.chat_model
+
+    if not config.chat_is_live:
+        content = _stub_content(requested_schema, wants_json)
+        return _chat_response(content, model, _empty_usage(), retries=0)
+
+    validator = (
+        Draft202012Validator(
+            requested_schema, format_checker=Draft202012Validator.FORMAT_CHECKER
+        )
+        if requested_schema is not None
+        else None
+    )
+
+    upstream_schema = None
+    if requested_schema is not None:
+        upstream_schema, dropped = schema_tools.sanitize_for_gemini(requested_schema)
+        if dropped:
+            # These constraints are no longer asked of the model -- which is
+            # precisely why the response is validated against the original.
+            log.info(
+                "schema simplified for upstream, %d constraint(s) dropped: %s",
+                len(dropped), "; ".join(dropped),
+            )
+
+    attempt_messages = list(messages)
+    retries = 0
+    last_errors: list[str] = []
+
+    for attempt in range(2):
+        try:
+            text, usage = upstream.chat(
+                attempt_messages,
+                base_url=config.chat_base_url,
+                api_key=config.chat_api_key,
+                model=model,
+                response_schema=upstream_schema,
+                thinking_level=config.thinking_level,
+                temperature=body.get("temperature"),
+                max_output_tokens=body.get("max_tokens") or body.get("max_completion_tokens"),
+                timeout=config.request_timeout,
+                max_attempts=config.max_backoff_attempts,
+            )
+        except upstream.UpstreamError as exc:
+            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+        if not wants_json:
+            return _chat_response(text, model, usage, retries)
+
+        parsed, errors = _parse_and_validate(text, validator)
+        if not errors:
+            return _chat_response(text, model, usage, retries, parsed=parsed)
+
+        last_errors = errors
+        if attempt == 0:
+            retries = 1
+            log.warning("model output failed validation, retrying once: %s", errors[:3])
+            attempt_messages = list(messages) + [
+                {"role": "assistant", "content": text},
+                {
+                    "role": "user",
+                    "content": (
+                        "That response was not valid. Problems:\n"
+                        + "\n".join(f"- {e}" for e in errors[:10])
+                        + "\n\nReturn only corrected JSON. No prose, no code fences."
+                    ),
+                },
+            ]
+
+    raise HTTPException(
+        status_code=502,
+        detail={
+            "message": (
+                "model did not return schema-valid JSON after one retry; "
+                "treat this as permanent for this input and do not retry"
+            ),
+            "errors": last_errors[:10],
+        },
+    )
+
+
+def _requested_schema(response_format) -> dict | None:
+    if not isinstance(response_format, dict):
+        return None
+    if response_format.get("type") != "json_schema":
+        return None
+    block = response_format.get("json_schema") or {}
+    schema = block.get("schema")
+    return schema if isinstance(schema, dict) else None
+
+
+def _wants_json_object(response_format) -> bool:
+    return (
+        isinstance(response_format, dict)
+        and response_format.get("type") == "json_object"
+    )
+
+
+def _parse_and_validate(text: str, validator) -> tuple[object, list[str]]:
+    try:
+        parsed = json.loads(_strip_code_fence(text))
+    except json.JSONDecodeError as exc:
+        return None, [f"response was not valid JSON: {exc}"]
+
+    if validator is None:
+        return parsed, []
+
+    errors = [
+        f"{'/'.join(str(p) for p in e.absolute_path) or '<root>'}: {e.message}"
+        for e in validator.iter_errors(parsed)
+    ]
+    return parsed, errors
+
+
+def _strip_code_fence(text: str) -> str:
+    """Models sometimes wrap JSON in ```json fences despite being told not to."""
+    stripped = text.strip()
+    if not stripped.startswith("```"):
+        return stripped
+    body = stripped.split("\n", 1)[1] if "\n" in stripped else ""
+    if body.rstrip().endswith("```"):
+        body = body.rstrip()[:-3]
+    return body.strip()
+
+
+def _stub_content(schema: dict | None, wants_json: bool) -> str:
+    """Stub mode's reply.
+
+    Built from the caller's own schema, so the gateway stays generic and the
+    stub cannot drift from a schema it does not know about.
+    """
+    if schema is not None:
+        return json.dumps(schema_tools.synthesize(schema), indent=2)
+    if wants_json:
+        return json.dumps({"note": STUB_REPLY})
+    return STUB_REPLY
+
+
+def _chat_response(content: str, model: str, usage: dict, retries: int, parsed=None):
+    return JSONResponse(
+        content={
+            "id": f"chatcmpl-{uuid.uuid4().hex[:24]}",
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": model,
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": content},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": usage,
+        },
+        headers={"X-Yardbird-Retries": str(retries)},
+    )
+
+
+def _empty_usage() -> dict:
+    return {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+
+
+# --------------------------------------------------------------------------
+# Embeddings
+# --------------------------------------------------------------------------
+
 @app.post("/v1/embeddings")
-def embeddings(body: EmbeddingsRequest):
-    inputs = [body.input] if isinstance(body.input, str) else body.input
+async def embeddings(request: Request, authorization: str | None = Header(None)):
+    identity = _authenticate(authorization)
+    _check_rate_limit(identity)
+
+    body = await _json_body(request)
+    raw_input = body.get("input")
+    if isinstance(raw_input, str):
+        inputs = [raw_input]
+    elif isinstance(raw_input, list) and all(isinstance(i, str) for i in raw_input):
+        inputs = raw_input
+    else:
+        raise HTTPException(
+            status_code=400, detail="input must be a string or a list of strings"
+        )
+    if not inputs:
+        raise HTTPException(status_code=400, detail="input must not be empty")
+
+    model = body.get("model") or config.embedding_model
+    dim = config.embedding_dim
+
+    if not config.embeddings_are_live:
+        vectors = [_stub_vector(text, dim) for text in inputs]
+        usage = {"prompt_tokens": 0, "total_tokens": 0}
+    else:
+        try:
+            vectors, usage = upstream.embed(
+                inputs,
+                base_url=config.embedding_base_url,
+                api_key=config.embedding_api_key,
+                model=model,
+                dimensions=dim,
+                timeout=config.request_timeout,
+                max_attempts=config.max_backoff_attempts,
+            )
+        except upstream.UpstreamError as exc:
+            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+        vectors = [_enforce_dimension(v, dim, i) for i, v in enumerate(vectors)]
+
     return {
         "object": "list",
         "data": [
-            {"object": "embedding", "index": i, "embedding": STUB_EMBEDDING}
-            for i, _ in enumerate(inputs)
+            {"object": "embedding", "index": i, "embedding": v}
+            for i, v in enumerate(vectors)
         ],
-        "model": body.model,
-        "usage": {"prompt_tokens": 0, "total_tokens": 0},
+        "model": model,
+        "usage": usage,
     }
+
+
+def _enforce_dimension(vector: list[float], dim: int, index: int) -> list[float]:
+    """Guarantee the pinned dimension, and unit norm.
+
+    A wrong dimension here is not a cosmetic problem: pgvector cannot build an
+    HNSW index above ~2000 dimensions, so a silently larger vector would turn
+    similarity search into a sequential scan. Fail loudly instead.
+
+    Renormalising matters whenever a vector has been truncated, because the
+    truncated prefix of a unit vector is not itself a unit vector.
+    """
+    if len(vector) < dim:
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                f"upstream returned {len(vector)} dimensions for input {index}, "
+                f"fewer than the required {dim}"
+            ),
+        )
+
+    if len(vector) > dim:
+        log.warning(
+            "upstream returned %d dimensions, truncating to %d and renormalising",
+            len(vector), dim,
+        )
+        vector = vector[:dim]
+
+    norm = math.sqrt(sum(x * x for x in vector))
+    if norm == 0:
+        raise HTTPException(status_code=502, detail="upstream returned a zero vector")
+    if abs(norm - 1.0) > 1e-3:
+        vector = [x / norm for x in vector]
+    return vector
+
+
+def _stub_vector(text: str, dim: int) -> list[float]:
+    """A deterministic unit vector, different for different inputs.
+
+    Returning the same vector for every input would make similarity ordering
+    meaningless, so anyone building retrieval against stub mode would see
+    nothing at all. This is cheap and distinguishes inputs.
+    """
+    seed = 0
+    for char in text:
+        seed = (seed * 31 + ord(char)) % 1_000_003
+    values = []
+    state = seed or 1
+    for _ in range(dim):
+        state = (1103515245 * state + 12345) % 2147483648
+        values.append(state / 2147483648 - 0.5)
+    norm = math.sqrt(sum(v * v for v in values)) or 1.0
+    return [v / norm for v in values]
+
+
+# --------------------------------------------------------------------------
+
+async def _json_body(request: Request) -> dict:
+    try:
+        body = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="body must be JSON") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+    return body
