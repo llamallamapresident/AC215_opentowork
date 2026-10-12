@@ -5,8 +5,8 @@ measurement is reproducible and so the Gemini and vLLM runs see identical input.
 
 | File | Source | Events | Label provenance |
 |---|---|---|---|
-| `career_services.html` | https://careerservices.fas.harvard.edu/events/ | 10 | Transcribed from page text — **needs human verification** |
-| `hks.html` | https://www.hks.harvard.edu/more/events | 10 | Transcribed from page text — **needs human verification** |
+| `career_services.html` | https://careerservices.fas.harvard.edu/events/ | 10 | Transcribed from page text, human-verified 2026-10-12 |
+| `hks.html` | https://www.hks.harvard.edu/more/events | 10 | Transcribed from page text, human-verified 2026-10-12 |
 | `seas.html` | https://events.seas.harvard.edu/ | 25 | Publisher's own schema.org JSON-LD |
 | `hbs.html` | https://events.hbs.edu/ | 5 | Publisher's own schema.org JSON-LD |
 
@@ -29,9 +29,13 @@ than running through the gateway — so the measurement is not circular. But it
 is still machine-produced ground truth: a misread time becomes "truth", and the
 model under test would then be marked wrong for being right.
 
-**They should be spot-checked against the live pages before the accuracy
-figures are quoted anywhere.** Describe them as model-transcribed and
-human-verified only once that has actually happened.
+Those 20 were **checked by hand against the saved pages on 2026-10-12** and
+found correct, which is what makes the accuracy figures quotable. The check was
+worth doing: two earlier scoring discrepancies both turned out to be errors in
+these labels rather than in the model.
+
+If these labels are ever regenerated or extended, repeat the check before
+citing the numbers again.
 
 ## Read the two groups separately
 
