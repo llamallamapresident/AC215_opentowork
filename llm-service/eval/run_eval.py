@@ -40,7 +40,7 @@ PRICE_IN_PER_M, PRICE_OUT_PER_M = f"${PRICE_IN}", f"${PRICE_OUT}"
 
 # Scored fields. location_name and location_address are read out of the
 # location object, which event.schema.json keeps separate.
-FIELDS = ["title", "start_time", "location_name", "location_address", "category"]
+FIELDS = ["title", "start_time", "end_time", "location_name", "location_address", "category"]
 
 PROMPT = """Extract every event listed on this page.
 
@@ -250,7 +250,7 @@ def score_against_label(page: Path, events: list) -> dict | None:
                 continue
             got_value = _field(got, field)
             checked[field] += 1
-            if field == "start_time":
+            if field in ("start_time", "end_time"):
                 ok = _same_instant(want_value, got_value)
             else:
                 ok = _normalise(want_value) == _normalise(got_value)
@@ -393,8 +393,8 @@ def render(results: list[dict], args, health: dict) -> str:
             "that field, so it was never checked -- which is not the same as the",
             "model getting it wrong.",
             "",
-            "| Page | Labelled | Found | Matched | Title | Start | Venue | Address | Category |",
-            "|---|---|---|---|---|---|---|---|---|",
+            "| Page | Labelled | Found | Matched | Title | Start | End | Venue | Address | Category |",
+            "|---|---|---|---|---|---|---|---|---|---|",
         ]
         for r in labelled:
             a = r["accuracy"]

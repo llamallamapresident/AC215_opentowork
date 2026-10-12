@@ -1,6 +1,6 @@
 # llm-service evaluation
 
-- Generated: 2026-10-12 11:15:33 EDT
+- Generated: 2026-10-12 11:20:24 EDT
 - Gateway: `http://localhost:8001` (mode: proxy)
 - Model: `gemini-3.5-flash-lite`
 - Pages: 4
@@ -38,12 +38,20 @@ Each cell is hits/checked. A dash means the labels carry no value for
 that field, so it was never checked -- which is not the same as the
 model getting it wrong.
 
-| Page | Labelled | Found | Matched | Title | Start | Venue | Address | Category |
-|---|---|---|---|---|---|---|---|---|
-| career_services.html | 10 | 10 | 10 | 10/10 | 10/10 | 9/9 | 2/2 | — |
-| hbs.html | 5 | 5 | 5 | 5/5 | 5/5 | 3/3 | — | — |
-| hks.html | 10 | 10 | 10 | 10/10 | 10/10 | — | — | — |
-| seas.html | 25 | 25 | 25 | 25/25 | 25/25 | 21/21 | — | — |
+| Page | Labelled | Found | Matched | Title | Start | End | Venue | Address | Category |
+|---|---|---|---|---|---|---|---|---|---|
+| career_services.html | 10 | 10 | 10 | 10/10 | 10/10 | 9/9 | 9/9 | 2/2 | — |
+| hbs.html | 5 | 5 | 5 | 5/5 | 5/5 | 4/5 | 3/3 | — | — |
+| hks.html | 10 | 10 | 10 | 10/10 | 10/10 | 9/10 | — | — | — |
+| seas.html | 25 | 25 | 25 | 25/25 | 25/25 | 25/25 | 21/21 | — | — |
 
-No mismatches on any checked field.
+### Field mismatches
 
+Worth reading individually rather than counting. Some are model
+errors; others are labelling judgement calls, and the raw model
+output in `eval/raw/` shows exactly what was returned.
+
+| Page | Event | Field | Label | Model |
+|---|---|---|---|---|
+| hbs.html | Worldwide Week at Harvard: October 11–17, 2026 | end_time | 2026-10-12 | 2026-10-12T23:59:59-04:00 |
+| hks.html | AI and the Future of Entrepreneurial Opportunity | end_time | 2026-11-04T18:00:00-05:00 | 2026-11-04T18:00:00-04:00 |
