@@ -31,7 +31,7 @@ Post-MVP: RAG (embed events on ingest, `POST /ask` retrieves by similarity and t
 contracts/      event.schema.json, openapi.yaml, fixtures/, validate_fixtures.py  (shared agreements)
 backend/        FastAPI app: app/main.py (routes), app/db.py (SQL)
 extractor/      main.py: targets -> events -> POST ingest
-frontend/       Vite + React, src/App.jsx is the whole UI
+frontend/       Vite + React app (see frontend/README.md); BACKEND_NEEDS.md lists what it needs from the backend
 llm-service/    main.py: OpenAI-compatible stub on :8001
 crawler/        README only (discovers event URLs, emits targets.json format)
 k8s/            README only (manifests later)
@@ -63,8 +63,9 @@ cd extractor && cp .env.example .env && pip install -r requirements.txt && pytho
 ## How to test
 
 - Contracts: `python contracts/validate_fixtures.py` and `npx --yes @redocly/cli@latest lint contracts/openapi.yaml` (both run in CI on every push).
-- End to end: `docker compose up --build`, then check the three things listed under "How to run". A Like in the UI should add a row: `docker compose exec postgres psql -U yardbird -c "select * from interactions"`.
-- There are no unit tests yet. Add `backend/tests/` (pytest + httpx) and `frontend` tests when replacing a stub.
+- Frontend: `cd frontend && npm test` (Vitest: formatters and the mock backend's behavior).
+- End to end: `docker compose up --build`, then check the three things listed under "How to run". The frontend builds with its mock on by default; with `VITE_USE_MOCK=false docker compose up --build`, a Like in the UI should add a row: `docker compose exec postgres psql -U yardbird -c "select * from interactions"`.
+- No backend tests yet. Add `backend/tests/` (pytest + httpx) when replacing a stub.
 
 ## Conventions
 
@@ -90,5 +91,5 @@ cd extractor && cp .env.example .env && pip install -r requirements.txt && pytho
 | `backend` auth, RSVP, `/ask` | Missing | Not implemented | Per `openapi.yaml` |
 | `extractor` | Stub | Prints target URLs, posts the fixture file | Fetch pages, call the LLM, validate, post |
 | `llm-service` | Stub | Canned string, fixed 768-dim vector | Gateway to Gemini: enforces JSON against the caller's schema, pins 768 dimensions, owns retries, holds the key. Stub mode stays, so compose works without credentials. Later, chat moves to self-hosted vLLM |
-| `frontend` | Stub | One page, feed + Like button | Login, like/dislike/skip, RSVP list, paging |
+| `frontend` | **Real**, on a mock backend | Every screen works against `src/mock.js` (fixture events, per-user saves in localStorage). Compose builds it in mock mode by default | Build with `VITE_USE_MOCK=false` once the backend implements `frontend/BACKEND_NEEDS.md`; later paging and `/ask` |
 | `crawler`, `k8s` | Placeholder | README only | See each README |
