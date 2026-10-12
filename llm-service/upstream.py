@@ -12,23 +12,30 @@ that layer silently ignores parameters it does not recognise. We would request
 from __future__ import annotations
 
 import logging
-import random
-import time
 
-import httpx
+import schema_tools
+from transport import UpstreamError, post_json
 
 log = logging.getLogger("llm-service.upstream")
 
-RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+NAME = "gemini"
+
+# Re-exported so callers can catch upstream failures without importing the
+# transport module directly.
+__all__ = ["NAME", "UpstreamError", "prepare_schema", "chat", "embed"]
 
 
-class UpstreamError(RuntimeError):
-    """An upstream call failed in a way the caller should surface, not retry."""
+def prepare_schema(schema: dict) -> tuple[dict, list[str]]:
+    """Rewrite a caller's JSON Schema into the subset this upstream accepts.
 
-    def __init__(self, message: str, status: int = 502, detail=None):
-        super().__init__(message)
-        self.status = status
-        self.detail = detail
+    Each adapter owns this, because what has to be stripped differs by
+    provider: Gemini rejects `additionalProperties` outright and accepts
+    `format` only on a couple of values, where an OpenAI-compatible server
+    takes a wider subset. Whatever is dropped here is still enforced, because
+    responses are validated against the caller's original schema.
+    """
+    return schema_tools.sanitize_for_gemini(schema)
+
 
 
 def chat(
@@ -64,7 +71,7 @@ def chat(
     if generation_config:
         body["generationConfig"] = generation_config
 
-    payload = _post(
+    payload = post_json(
         f"{base_url.rstrip('/')}/models/{model}:generateContent",
         body,
         api_key=api_key,
@@ -88,7 +95,7 @@ def embed(
     root = base_url.rstrip("/")
 
     if len(inputs) == 1:
-        payload = _post(
+        payload = post_json(
             f"{root}/models/{model}:embedContent",
             {
                 "content": {"parts": [{"text": inputs[0]}]},
@@ -100,7 +107,7 @@ def embed(
         )
         vectors = [payload.get("embedding", {}).get("values") or []]
     else:
-        payload = _post(
+        payload = post_json(
             f"{root}/models/{model}:batchEmbedContents",
             {
                 "requests": [
@@ -213,62 +220,3 @@ def _usage_from(payload: dict) -> dict:
     }
 
 
-def _post(url: str, body: dict, *, api_key, timeout: float, max_attempts: int) -> dict:
-    """POST with exponential backoff on rate limits and transient failures.
-
-    Backoff lives here rather than in callers so that retries have exactly one
-    owner across the whole system -- callers of the gateway must not add their
-    own, because stacked retries multiply rather than add.
-    """
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["x-goog-api-key"] = api_key
-
-    last_error = None
-    for attempt in range(max_attempts):
-        try:
-            with httpx.Client(timeout=timeout) as client:
-                response = client.post(url, json=body, headers=headers)
-        except httpx.RequestError as exc:
-            last_error = UpstreamError(f"could not reach upstream: {exc}", status=502)
-        else:
-            if response.status_code < 400:
-                return response.json()
-
-            detail = _error_detail(response)
-            if response.status_code not in RETRYABLE_STATUS:
-                # Log before raising: the message only reaches the caller in
-                # the response body, which they may well discard, and this is
-                # usually the one line that explains the failure.
-                log.error(
-                    "upstream rejected the request with %d: %s",
-                    response.status_code, detail,
-                )
-                raise UpstreamError(
-                    f"upstream returned {response.status_code}: {detail}",
-                    status=502,
-                    detail=detail,
-                )
-            last_error = UpstreamError(
-                f"upstream returned {response.status_code}: {detail}",
-                status=502,
-                detail=detail,
-            )
-
-        if attempt < max_attempts - 1:
-            delay = (2**attempt) + random.uniform(0, 0.5)
-            log.warning(
-                "upstream attempt %d/%d failed, retrying in %.1fs: %s",
-                attempt + 1, max_attempts, delay, last_error,
-            )
-            time.sleep(delay)
-
-    log.error("upstream failed after %d attempts: %s", max_attempts, last_error)
-    raise last_error
-
-
-def _error_detail(response: httpx.Response):
-    try:
-        return response.json().get("error", response.json())
-    except ValueError:
-        return response.text[:500]

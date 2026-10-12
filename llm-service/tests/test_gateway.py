@@ -16,6 +16,8 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
+
 TICKET_SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "SupportTicket",
@@ -47,6 +49,7 @@ def build_client(monkeypatch, **env):
         "CHAT_UPSTREAM_BASE_URL", "CHAT_UPSTREAM_API_KEY",
         "EMBEDDING_UPSTREAM_BASE_URL", "EMBEDDING_UPSTREAM_API_KEY",
         "GATEWAY_API_KEY", "RATE_LIMIT_PER_MIN", "EMBEDDING_DIM", "THINKING_LEVEL",
+        "CHAT_UPSTREAM_KIND", "EMBEDDING_UPSTREAM_KIND",
     ):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
@@ -79,7 +82,7 @@ def test_health_reports_stub_mode_without_an_upstream(stub_client):
 
 def test_health_reports_proxy_mode_with_an_upstream(monkeypatch):
     client, _ = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     assert client.get("/health").json()["mode"] == "proxy"
 
@@ -199,7 +202,7 @@ def test_oversized_vectors_are_truncated_and_renormalised(monkeypatch):
     """A truncated prefix of a unit vector is not itself a unit vector, so
     renormalising is required, not cosmetic."""
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     oversized = [0.05] * 3072
     monkeypatch.setattr(
@@ -215,7 +218,7 @@ def test_undersized_vectors_fail_loudly(monkeypatch):
     """Silently accepting the wrong dimension would break pgvector indexing
     only much later, in someone else's code."""
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     monkeypatch.setattr(
         main.upstream, "embed", lambda *a, **k: ([[0.1] * 384], {"prompt_tokens": 0, "total_tokens": 0})
@@ -232,7 +235,7 @@ def test_undersized_vectors_fail_loudly(monkeypatch):
 
 def test_valid_model_output_passes_through(monkeypatch):
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     good = json.dumps(
         {"ticket_id": "abc", "severity": "low", "opened_at": "2026-10-12T09:00:00+00:00"}
@@ -246,7 +249,7 @@ def test_valid_model_output_passes_through(monkeypatch):
 
 def test_invalid_output_is_retried_once_then_accepted(monkeypatch):
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     good = json.dumps(
         {"ticket_id": "abc", "severity": "low", "opened_at": "2026-10-12T09:00:00+00:00"}
@@ -269,7 +272,7 @@ def test_invalid_output_is_retried_once_then_accepted(monkeypatch):
 
 def test_retry_tells_the_model_what_was_wrong(monkeypatch):
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     seen = []
 
@@ -288,7 +291,7 @@ def test_retry_tells_the_model_what_was_wrong(monkeypatch):
 def test_persistent_failure_returns_502_and_says_not_to_retry(monkeypatch):
     """Callers must not add their own retries, so the error has to say so."""
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     monkeypatch.setattr(main.upstream, "chat", lambda *a, **k: ("{}", _usage()))
 
@@ -304,7 +307,7 @@ def test_validation_uses_the_original_schema_not_the_simplified_one(monkeypatch)
     validated against the sanitized copy, a bad URL would pass here and fail
     later in the backend's ingest instead."""
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     bad_url = json.dumps(
         {
@@ -322,7 +325,7 @@ def test_validation_uses_the_original_schema_not_the_simplified_one(monkeypatch)
 
 def test_minlength_is_enforced_although_it_is_dropped_upstream(monkeypatch):
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     too_short = json.dumps(
         {"ticket_id": "a", "severity": "low", "opened_at": "2026-10-12T09:00:00+00:00"}
@@ -336,7 +339,7 @@ def test_code_fenced_json_is_accepted(monkeypatch):
     """Models wrap JSON in fences despite instructions; that is a formatting
     quirk, not a schema failure, and should not burn the retry."""
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     fenced = (
         "```json\n"
@@ -354,7 +357,7 @@ def test_code_fenced_json_is_accepted(monkeypatch):
 
 def test_upstream_receives_the_sanitized_schema(monkeypatch):
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     captured = {}
 
@@ -377,7 +380,7 @@ def test_thinking_level_is_sent_and_never_a_zero_budget(monkeypatch):
     """gemini-3.5-flash-lite rejects thinkingBudget: 0 with a 400. Thinking
     cannot be disabled on Gemini 3.x; MINIMAL is the closest available."""
     client, main = build_client(
-        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+        monkeypatch, UPSTREAM_BASE_URL=GEMINI_URL, UPSTREAM_API_KEY="k"
     )
     captured = {}
 

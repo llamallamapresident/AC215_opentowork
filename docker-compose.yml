@@ -61,6 +61,10 @@ services:
       CHAT_UPSTREAM_API_KEY: ${CHAT_UPSTREAM_API_KEY:-}
       EMBEDDING_UPSTREAM_BASE_URL: ${EMBEDDING_UPSTREAM_BASE_URL:-}
       EMBEDDING_UPSTREAM_API_KEY: ${EMBEDDING_UPSTREAM_API_KEY:-}
+      # gemini | openai. Inferred from the hostname when unset, so pointing
+      # chat at a self-hosted vLLM server stays a URL change.
+      CHAT_UPSTREAM_KIND: ${CHAT_UPSTREAM_KIND:-}
+      EMBEDDING_UPSTREAM_KIND: ${EMBEDDING_UPSTREAM_KIND:-}
       CHAT_MODEL: ${CHAT_MODEL:-gemini-3.5-flash-lite}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-2}
       # Fixed by team decision: pgvector cannot index above ~2000 dimensions.
