@@ -85,6 +85,7 @@ opentowork/
 ├── crawler/              README only: will discover event pages and emit targets.json
 ├── k8s/                  README only: Kubernetes manifests go here after the MVP
 ├── assets/logo/          brand assets (mark, wordmark, icon)
+├── docs/decisions/       numbered decision records (cloud, models, architecture)
 ├── .github/workflows/    contracts.yml: validate fixtures + lint the OpenAPI spec
 ├── docker-compose.yml    the whole stack for local development
 ├── CLAUDE.md             project context, conventions, stub-vs-real list
@@ -102,7 +103,7 @@ Every stub's entry file starts with a comment saying what it stubs, what it does
 | **backend** | `backend/app/main.py` | Creates tables with plain SQL on startup and seeds user 1. `POST /api/v1/events/ingest` validates each event against `contracts/event.schema.json` and upserts on `(source_id, external_id)`. `GET /feed` returns every event as an `EventCard`, newest first, no paging. `POST /events/{id}/interaction` inserts a row for user 1. No auth; everyone is user 1. | JWT auth, cursor paging, per-user ranking (MVP: weight by liked sources), RSVP endpoints, `GET /me/rsvps`, `POST /ask` with pgvector. All already specified in `contracts/openapi.yaml`. |
 | **extractor** | `extractor/main.py` | Prints the three target URLs, then posts the fixture events file to the backend and exits. No fetching, no LLM. | Fetch each target page, send it to the LLM at `LLM_BASE_URL` with a prompt that returns schema-shaped records, validate, post. Later also images and emails. |
 | **frontend** | `frontend/src/App.jsx` | One page: fetch the feed, render a card per event (title, date, location, source), Like button. | Login, infinite scroll, like / dislike / skip, RSVP and "my RSVPs" page. |
-| **llm-service** | `llm-service/main.py` | `POST /v1/chat/completions` returns a fixed string; `POST /v1/embeddings` returns a fixed 768-dimension vector. OpenAI request and response shapes. | A real model behind the same two routes (for example vLLM on EC2/EKS). Until then, point `LLM_BASE_URL` at a hosted OpenAI-compatible API; no code changes needed. |
+| **llm-service** | `llm-service/main.py` | `POST /v1/chat/completions` returns a fixed string; `POST /v1/embeddings` returns a fixed 768-dimension vector. OpenAI request and response shapes. | A gateway keeping these two routes while calling Gemini upstream: enforces JSON against the caller's schema, pins embeddings to 768 dimensions, owns retries, and holds the API key so no other service needs one. Stub mode remains, so `docker compose up` works without credentials. See [`docs/decisions/0001-llm-serving.md`](docs/decisions/0001-llm-serving.md). |
 | **crawler** | `crawler/README.md` | Nothing yet. | Discover event pages and emit them in the `targets.json` format. |
 | **k8s** | `k8s/README.md` | Nothing yet. | One manifest per service. |
 
@@ -132,7 +133,7 @@ cd extractor && cp .env.example .env && pip install -r requirements.txt && pytho
 
 1. **MVP.** Real extractor against the three target sites, auth, personalized feed (weight by liked sources), RSVPs.
 2. **RAG.** Embed events on ingest (pgvector), `POST /ask` retrieves by similarity and the LLM answers from the results.
-3. **Beyond.** Crawler that discovers sources, image and email inputs, self-hosted model on EC2/EKS, Google Calendar, WhatsApp reminders and chatbot, Kubernetes manifests in `k8s/`.
+3. **Beyond.** Crawler that discovers sources, image and email inputs, self-hosted chat model on a GCE GPU instance via vLLM, Google Calendar, WhatsApp reminders and chatbot, Kubernetes manifests in `k8s/`.
 
 ---
 

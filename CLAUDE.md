@@ -15,7 +15,12 @@ Post-MVP: RAG (embed events on ingest, `POST /ask` retrieves by similarity and t
 ## Decisions already made
 
 - Backend: Python + FastAPI. Extractor and crawler: Python. Frontend: React (Vite). Database: Postgres.
-- Every LLM call goes through an OpenAI-compatible API (`POST /v1/chat/completions`, `POST /v1/embeddings`) at `LLM_BASE_URL`. The variable includes the `/v1` suffix, like the OpenAI SDK's `base_url`. Start with a hosted API; later a self-hosted model on AWS EC2/EKS (not Bedrock). The switch must be a URL change, never a code change.
+- Every LLM call goes through an OpenAI-compatible API (`POST /v1/chat/completions`, `POST /v1/embeddings`) at `LLM_BASE_URL`. The variable includes the `/v1` suffix, like the OpenAI SDK's `base_url`. The switch between providers must be a URL change, never a code change.
+- Cloud is **GCP** (Compute Engine, GKE), on AC215 course credits. Not AWS, not Bedrock.
+- `llm-service` is a **gateway**: OpenAI-compatible downstream, Gemini's native API upstream. Chat is `gemini-3.5-flash-lite`; embeddings are `gemini-embedding-2` at **768 dimensions, fixed**. The Gemini key lives in the gateway only; nothing else in the repo holds it. See `docs/decisions/0001-llm-serving.md`.
+- Embedding vectors are 768-dimensional and the model does not change. pgvector cannot index above ~2000 dimensions, and changing embedding models invalidates every stored vector even if the dimension matches.
+- Retries belong to the gateway, not its callers. A 502 from `llm-service` means the call was already retried; treat it as permanent and move on.
+- Later: self-host the **chat model only** on a GCE GPU instance via vLLM. Embeddings stay on Gemini.
 - Every service has a Dockerfile and runs via `docker-compose.yml`. Kubernetes manifests go in `k8s/` later, one per service.
 - No migration tooling yet. Tables are created with plain SQL on backend startup.
 - Teammates work in parallel against `contracts/`. Changing a contract is a team decision, made in the same PR as the consumers' updates.
@@ -31,6 +36,7 @@ llm-service/    main.py: OpenAI-compatible stub on :8001
 crawler/        README only (discovers event URLs, emits targets.json format)
 k8s/            README only (manifests later)
 assets/logo/    brand assets, use in README and frontend
+docs/decisions/ numbered decision records for choices the whole team depends on
 .github/workflows/contracts.yml   validates fixtures + lints openapi.yaml
 docker-compose.yml  postgres + backend + llm-service + extractor (one-shot) + frontend
 ```
@@ -83,6 +89,6 @@ cd extractor && cp .env.example .env && pip install -r requirements.txt && pytho
 | `backend` `/events/{id}/interaction` | Stub | Inserts for user 1, 500 on unknown id | Current user from JWT, 404 on unknown id |
 | `backend` auth, RSVP, `/ask` | Missing | Not implemented | Per `openapi.yaml` |
 | `extractor` | Stub | Prints target URLs, posts the fixture file | Fetch pages, call the LLM, validate, post |
-| `llm-service` | Stub | Canned string, fixed 768-dim vector | Real model behind the same routes, or point `LLM_BASE_URL` at a hosted API |
+| `llm-service` | Stub | Canned string, fixed 768-dim vector | Gateway to Gemini: enforces JSON against the caller's schema, pins 768 dimensions, owns retries, holds the key. Stub mode stays, so compose works without credentials. Later, chat moves to self-hosted vLLM |
 | `frontend` | Stub | One page, feed + Like button | Login, like/dislike/skip, RSVP list, paging |
 | `crawler`, `k8s` | Placeholder | README only | See each README |
