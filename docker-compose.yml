@@ -1,11 +1,12 @@
 # Local walking skeleton. `docker compose up --build` from a fresh clone ends with
-# the frontend at http://localhost:5173 showing the 25 fixture events.
+# the frontend at http://localhost:5173: create an account with any email and you see
+# the 25 fixture events.
 #
 #   postgres     database, credentials match the backend's DATABASE_URL default
 #   backend      FastAPI stub on :8000 (creates tables, seeds user 1)
 #   llm-service  OpenAI-compatible stub on :8001 (nothing calls it yet)
 #   extractor    one-shot job: posts the fixture events to the backend, then exits
-#   frontend     Vite dev server on :5173
+#   frontend     static bundle served by nginx on :5173
 
 services:
   postgres:
@@ -91,12 +92,23 @@ services:
     restart: "no"
 
   frontend:
-    build: ./frontend
-    environment:
-      # The browser calls this, so it is the host-visible backend URL, not the service name.
-      VITE_API_BASE_URL: http://localhost:8000
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      # Baked into the static bundle at build time (Vite), so these are build args, not
+      # environment. Changing one needs `docker compose build frontend`.
+      args:
+        # The browser calls this, so it is the host-visible backend URL, not the service name.
+        VITE_API_BASE_URL: http://localhost:8000
+        # true: the frontend answers every API call from its built-in mock, so the whole
+        # app works today. Flip the default to false once the backend implements
+        # frontend/BACKEND_NEEDS.md (auth, RSVPs). To try the real backend before then:
+        #   VITE_USE_MOCK=false docker compose up --build
+        VITE_USE_MOCK: ${VITE_USE_MOCK:-true}
     ports:
-      - "5173:5173"
+      # nginx listens on 80 inside; stays 5173 outside so the URL and the backend's CORS
+      # allow-list (FRONTEND_ORIGIN) do not change.
+      - "5173:80"
     depends_on:
       - backend
 
