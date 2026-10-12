@@ -1,0 +1,53 @@
+// Every request the UI makes to the backend goes through this file, so no component ever
+// touches fetch() or a URL. Function names and shapes follow contracts/openapi.yaml.
+//
+// VITE_USE_MOCK=true swaps in src/mock.js, which answers the same calls from the fixture
+// events held in memory. That lets the whole UI be built and demoed before the backend's
+// auth and RSVP endpoints exist. Flipping the flag is the only change needed to go live.
+
+import { getToken, clearSession } from './auth.js'
+import { ApiError } from './errors.js'
+
+export { ApiError }
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '')
+
+async function request(path, { method = 'GET', body } = {}) {
+  const headers = {}
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (res.status === 204) return null
+  const data = await res.json().catch(() => null)
+  if (res.status === 401 && token) {
+    // We sent a token and the backend rejected it (expired, or signed with another
+    // secret). Drop it and start over at sign in. A 401 from /auth/login itself has no
+    // token attached, so wrong-password errors still reach the form.
+    clearSession()
+    window.location.replace('/login')
+  }
+  if (!res.ok) throw new ApiError(res.status, data?.detail ?? res.statusText)
+  return data
+}
+
+// The real backend. One function per endpoint the frontend uses.
+const real = {
+  register: (email, password) => request('/auth/register', { method: 'POST', body: { email, password } }),
+  login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
+  getFeed: () => request('/feed'),
+  getMyList: () => request('/me/rsvps'),
+  setRsvp: (id, status) => request(`/events/${id}/rsvp`, { method: 'POST', body: { status } }),
+  deleteRsvp: (id) => request(`/events/${id}/rsvp`, { method: 'DELETE' }),
+  recordInteraction: (id, action) => request(`/events/${id}/interaction`, { method: 'POST', body: { action } }),
+}
+
+// The mock is loaded only when the flag is on, so the fixture data never ships in a
+// real build. `await` at the top level of a module is fine in every browser Vite targets.
+const api = USE_MOCK ? await import('./mock.js') : real
+export default api
