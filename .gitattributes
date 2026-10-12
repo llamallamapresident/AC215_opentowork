@@ -1,3 +1,8 @@
 # Keep LF everywhere so Dockerfiles and scripts behave the same on Windows, macOS, and Linux.
 * text=auto eol=lf
 *.png binary
+
+# Evaluation fixtures are byte-exact snapshots of pages as they were fetched.
+# Normalising their line endings would change the bytes the model sees and
+# break reproducibility between machines, so leave them alone.
+llm-service/eval/pages/** -text

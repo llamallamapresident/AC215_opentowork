@@ -1,0 +1,207 @@
+[
+  {
+    "source_id": "career_center",
+    "external_id": "harvard-grid-new-england-i-corps-spark-program-general-sector",
+    "source_url": "https://careerservices.fas.harvard.edu/events/2026/10/09/harvard-grid-new-england-i-corps-spark-program-general-sector/",
+    "title": "Harvard Grid: New England I-Corps Spark Program (General Sector)",
+    "start_time": "2026-10-09T13:00:00-04:00",
+    "extracted_at": "2026-03-31T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Harvard Grid: New England I-Corps Spark Program (General Sector)",
+    "end_time": "2026-10-30T16:00:00-04:00",
+    "image_url": null,
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "Virtual"
+    },
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "career_center",
+    "external_id": "tata-consultancy-services-campus-connect",
+    "source_url": "https://careerservices.fas.harvard.edu/events/2026/10/09/tata-consultancy-services-campus-connect/",
+    "title": "Tata Consultancy Services : CAMPUS CONNECT",
+    "start_time": "2026-10-09T15:00:00-04:00",
+    "extracted_at": "2026-03-31T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Tata Consultancy Services : CAMPUS CONNECT",
+    "end_time": "2026-10-28T14:00:00-04:00",
+    "image_url": null,
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "Virtual"
+    },
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "career_center",
+    "external_id": "defense-intelligence-agency-virtual-information-session-3",
+    "source_url": "https://careerservices.fas.harvard.edu/events/2026/10/12/defense-intelligence-agency-virtual-information-session-3/",
+    "title": "Defense Intelligence Agency : Virtual Information Session",
+    "start_time": "2026-10-12T15:00:00-04:00",
+    "extracted_at": "2026-03-31T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Defense Intelligence Agency : Virtual Information Session",
+    "end_time": "2026-10-12T16:30:00-04:00",
+    "image_url": null,
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "Virtual"
+    },
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "career_center",
+    "external_id": "fashion-scholarship-fund-2027-fashion-scholarship-fund-fsf-and-virgil-abloh-post-modern-scholarship-fund-competition-submission-deadline",
+    "source_url": "https://careerservices.fas.harvard.edu/events/2026/10/12/fashion-scholarship-fund-2027-fashion-scholarship-fund-fsf-and-virgil-abloh-post-modern-scholarship-fund-competition-submission-deadline/",
+    "title": "Fashion Scholarship Fund: 2027 Fashion Scholarship Fund (FSF) and Virgil Abloh™ “Post-Modern” Scholarship Fund Competition [Submission Deadline]",
+    "start_time": "2026-10-12T23:55:00-04:00",
+    "extracted_at": "2026-03-31T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Fashion Scholarship Fund: 2027 Fashion Scholarship Fund (FSF) and Virgil Abloh™ “Post-Modern” Scholarship Fund Competition [Submission Deadline]",
+    "end_time": null,
+    "image_url": null,
+    "location": null,
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "career_center",
+    "external_id": "lilly-genetic-medicines-scholars-program-information-session-for-harvard-mit-phd-students",
+    "source_url": "https://careerservices.fas.harvard.edu/events/2026/10/13/lilly-genetic-medicines-scholars-program-information-session-for-harvard-mit-phd-students/",
+    "title": "Lilly Genetic Medicines Scholars Program Information Session [for Harvard & MIT PhD Students]",
+    "start_time": "2026-10-13T12:00:00-04:00",
+    "extracted_at": "2026-03-31T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Lilly Genetic Medicines Scholars Program Information Session [for Harvard & MIT PhD Students]",
+    "end_time": "2026-10-13T13:30:00-04:00",
+    "image_url": null,
+    "location": {
+      "address": "40 Ames Street",
+      "lat": null,
+      "lng": null,
+      "name": "MIT Building E19, Room 202"
+    },
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "career_center",
+    "external_id": "sample-syllabus-workshop-bok-center-event-3",
+    "source_url": "https://careerservices.fas.harvard.edu/events/2026/10/13/sample-syllabus-workshop-bok-center-event-3/",
+    "title": "Sample Syllabus Workshop [Bok Center Event]",
+    "start_time": "2026-10-13T13:00:00-04:00",
+    "extracted_at": "2026-03-31T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Sample Syllabus Workshop [Bok Center Event]",
+    "end_time": "2026-10-13T14:30:00-04:00",
+    "image_url": null,
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "Virtual"
+    },
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "career_center",
+    "external_id": "hsph-careers-in-consulting-kickoff-speaker-dissecting-the-consulting-industry-and-the-recruiting-process-with-dr-pam-schilling",
+    "source_url": "https://careerservices.fas.harvard.edu/events/2026/10/13/hsph-careers-in-consulting-kickoff-speaker-dissecting-the-consulting-industry-and-the-recruiting-process-with-dr-pam-schilling/",
+    "title": "HSPH Careers in Consulting Kickoff Speaker: Dissecting the Consulting Industry and the Recruiting Process with Dr. Pam Schilling",
+    "start_time": "2026-10-13T13:00:00-04:00",
+    "extracted_at": "2026-03-31T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "HSPH Careers in Consulting Kickoff Speaker: Dissecting the Consulting Industry and the Recruiting Process with Dr. Pam Schilling",
+    "end_time": "2026-10-13T14:00:00-04:00",
+    "image_url": null,
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "Virtual"
+    },
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "career_center",
+    "external_id": "working-on-political-campaigns-demystified",
+    "source_url": "https://careerservices.fas.harvard.edu/events/2026/10/13/working-on-political-campaigns-demystified/",
+    "title": "Working on Political Campaigns: Demystified",
+    "start_time": "2026-10-13T15:00:00-04:00",
+    "extracted_at": "2026-03-31T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Working on Political Campaigns: Demystified",
+    "end_time": "2026-10-13T17:00:00-04:00",
+    "image_url": null,
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "Harvard Kennedy School"
+    },
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "career_center",
+    "external_id": "careers-in-global-health-pathways-challenges-and-opportunities-2",
+    "source_url": "https://careerservices.fas.harvard.edu/events/2026/10/13/careers-in-global-health-pathways-challenges-and-opportunities-2/",
+    "title": "Careers in Global Health: Pathways, Challenges, and Opportunities",
+    "start_time": "2026-10-13T16:00:00-04:00",
+    "extracted_at": "2026-03-31T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Careers in Global Health: Pathways, Challenges, and Opportunities",
+    "end_time": "2026-10-13T17:00:00-04:00",
+    "image_url": null,
+    "location": {
+      "address": "54 Dunster Street, Cambridge, MA 02138",
+      "lat": null,
+      "lng": null,
+      "name": "MCS"
+    },
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "career_center",
+    "external_id": "demystifying-quant-trading-research-and-development-recruitment-learn-from-upperclassmen",
+    "source_url": "https://careerservices.fas.harvard.edu/events/2026/10/13/demystifying-quant-trading-research-and-development-recruitment-learn-from-upperclassmen/",
+    "title": "Demystifying Quant Trading, Research, and Development Recruitment: Learn from Upperclassmen",
+    "start_time": "2026-10-13T16:00:00-04:00",
+    "extracted_at": "2026-03-31T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Demystifying Quant Trading, Research, and Development Recruitment: Learn from Upperclassmen",
+    "end_time": "2026-10-13T17:00:00-04:00",
+    "image_url": null,
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "Sever Hall 113"
+    },
+    "rsvp_url": null,
+    "tags": []
+  }
+]

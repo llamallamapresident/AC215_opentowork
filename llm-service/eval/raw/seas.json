@@ -1,0 +1,549 @@
+[
+  {
+    "source_id": "seas",
+    "external_id": "54070448545564",
+    "source_url": "https://events.seas.harvard.edu/event/across-this-table-3190",
+    "title": "Across This Table",
+    "start_time": "2026-10-14T18:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "social",
+    "confidence": 1.0,
+    "description": "Take your seat at the longest interfaith table Harvard has ever set.\n\nJoin the Presidential Initiative on Interfaith Engagement for an unforgettable evening, where long tables in the Smith Campus Center bring together 200+ students, faculty, and staff from every corner of the university and from a wide spectrum of religious, spiritual, and ethical traditions. Over a shared meal featuring storytelling and artistic performances, you’ll meet new people, exchange stories, and experience what becomes possible when curiosity and care lead. Whether you come to listen, to connect, or simply to be present, this night is designed to help you feel seen, valued, and part of something larger than yourself.\n\nLast year, we received more than 300 registrations for just 180 available seats, and we anticipate the event filling quickly again this year. To make the registration process as fair as possible, we are moving to a lottery model. Please register to indicate your interest in attending. \n\nTake your seat at the table. Share your story. Leave with a fuller sense of belonging.\n\nOpen to all current Harvard affiliates from all religious, spiritual, and ethical backgrounds.",
+    "end_time": "2026-10-14T20:30:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54070460287455/huge/9ca7480fe586bb5f0fbe59a7e8d7b27daac3b982.jpg",
+    "location": {
+      "address": "1350 Massachusetts Avenue, Cambridge, MA 02138",
+      "lat": 42.372708,
+      "lng": -71.118836,
+      "name": "Smith Campus Center"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Social Event"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53982749656941",
+    "source_url": "https://events.seas.harvard.edu/event/allstonway-erc-food-truck-thursdays",
+    "title": "Allstonway @ ERC - Food Truck Thursdays",
+    "start_time": "2026-10-15T11:30:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "other",
+    "confidence": 1.0,
+    "description": "Allstonway Food Truck Series: Join us every Thursday from 11:30 a.m. to 1:30 p.m. for a rotating selection of food trucks at Allstonway located on the new Enterprise Research Campus in Allston.  Food trucks visiting will be:\n\n9/17 - Work Hard Eat Good\n\n9/24 - The Sausage Guy\n\n10/1 - The Crepe Shop\n\n10/8 - Work Hard Eat Good\n\n10/15 - The Sausage Guy",
+    "end_time": "2026-10-15T13:30:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/53982758237058/huge/ce0630688696b016a1ede485f24cc379cc1507c5.jpg",
+    "location": null,
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53798767222652",
+    "source_url": "https://events.seas.harvard.edu/event/computer-science-colloquium-series-magnus-egerstedt-unc",
+    "title": "From Coordination to Collaboration in Multi-Robot Systems: Lessons from Ecology",
+    "start_time": "2026-10-15T14:30:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Title: From Coordination to Collaboration in Multi-Robot Systems: Lessons from Ecology\n\n \n\nSpeaker: Magnus Egerstedt,  Harry Watson Distinguished Professor and Executive Vice Chancellor and Provost at the University of North Carolina\n\n \n\nAbstract: The standard approach to multi-robot systems is to divide the team-level tasks into suitable building blocks and have the robots solve their respective subtasks, such as forming shapes or covering areas, in a coordinated manner. However, by bringing together robots of different types, it should be possible to arrive at completely new capabilities and skill sets. In other words, the whole could become greater than the sum of its parts. Inspired by the ecological concept of a mutualism, i.e. the interaction between two or more species that benefit everyone involved, this idea is formalized through the composition of barrier functions for encoding collaborative arrangements in terms of expansions and contractions of relevant safe sets. Contextualized in a long-duration setting for robots deployed over long time scales, where optimality has to take a backseat to “survivability”, example scenarios include robotic environmental monitoring, safe learning, and remote access in the Robotarium, which is a multi-robot lab that has been in (almost) continuous operation for over eight years.\n\n \n\nSpeaker Bio: Dr. Magnus Egerstedt is the Executive Vice Chancellor and Provost at the University of North Carolina, Chapel Hill. He previously served as the Stacey Nicholas Dean of Engineering in the Samueli School of Engineering at the University of California, Irvine. Prior to UCI, Egerstedt was on the faculty at the Georgia Institute of Technology, serving as the School Chair in the School of Electrical and Computer Engineering and the Director of Georgia Tech's Institute for Robotics and Intelligent Machines. He received the M.S. degree in Engineering Physics and the Ph.D. degree in Applied Mathematics from the Royal Institute of Technology, Stockholm, Sweden, the B.A. degree in Philosophy from Stockholm University, and was a Postdoctoral Scholar at Harvard University. Dr. Egerstedt conducts research in the areas of control theory and robotics, with particular focus on control and coordination of multi-robot systems. Magnus Egerstedt is a Fellow of IEEE and IFAC, a member of the Royal Swedish Academy of Engineering Science, and the past president of the IEEE Control Systems Society.",
+    "end_time": "2026-10-15T15:30:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54115311194468/huge/9583325b1818f9f1f0f3497b9841ba46c61c3cbf.jpg",
+    "location": {
+      "address": "150 Western Avenue, Allston, MA 02134",
+      "lat": 42.363197,
+      "lng": -71.127278,
+      "name": "Science and Engineering Complex (SEC)"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54106960405325",
+    "source_url": "https://events.seas.harvard.edu/event/2026-dr-martin-luther-king-jr-commemorative-lecture-at-harvard",
+    "title": "2026 Dr. Martin Luther King, Jr. Commemorative Lecture at Harvard",
+    "start_time": "2026-10-15T17:30:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Renowned physician scientist, public health leader, and educator Paula A. Johnson is the 2026 Dr. Martin Luther King, Jr. Commemorative Lecturer. Harvard President Emerita Drew Gilpin Faust will moderate a conversation with the honoree.\n\n \n\nIn her lecture, \"Awakening the Dream Deferred,\" Dr. Johnson will explore the character, courage, and civic purpose of higher education, and its role in sustaining democracy.\n\n \n\nThe lecture will take place in the Memorial Church sanctuary followed by a community reception with refreshments.\n\n \n\nThis event is free and open to the public. Space is limited, please register.\n\n \n\nHarvard University welcomes individuals with disabilities to participate in its programs and activities. American Sign Language and live captioning are provided. Slides with alt text may be emailed by request. If you would like to request accommodations or have questions about the physical space, please email ccl@harvard.edu in advance of your participation.\n\n \n\nThe Dr. Martin Luther King, Jr. Commemorative Lecture is hosted by the Office of the President and administered by Community and Campus Life.",
+    "end_time": "2026-10-15T19:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54106960564051/huge/cb408a50aa0fae156ffc32ed78359f4a70aa7f8a.jpg",
+    "location": {
+      "address": "Memorial Church, 1 Harvard Yard, Cambridge, MA",
+      "lat": 42.37439,
+      "lng": -71.1167,
+      "name": "Memorial Church, 1 Harvard Yard, Cambridge, MA"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54106744277589",
+    "source_url": "https://events.seas.harvard.edu/event/applying-to-stem-phd-programs-101-5303",
+    "title": "Applying to STEM PhD Programs 101",
+    "start_time": "2026-10-15T17:30:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "This Zoom-based workshop, led by Dr. Vinothan N. Manoharan, is designed for students interested in applying to PhD Programs in STEM fields. Over a 60-minute live session, we’ll demystify the application process by walking participants through key components such as, transcripts, research-focused CVs, statements of purpose, personal statements, and letters of recommendation. By the end of the workshop, attendees will leave with tools to personalize their application journey and craft a compelling STEM graduate application. Register here. \n\n \n\nPlease note that is not an admissions webinar/Q&A. The workshop is offered by the Office for Belonging, Engagement, and Community to give students general tips about the PhD application process.",
+    "end_time": "2026-10-15T18:30:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54106744501851/huge/b006777fc5352c0ebc5e03a5410066c07a9750e0.jpg",
+    "location": null,
+    "rsvp_url": null,
+    "tags": [
+      "Training / Workshop"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54187205837905",
+    "source_url": "https://events.seas.harvard.edu/event/graduate-school-application-workshop-applying-to-stem-phd-programs-101",
+    "title": "Graduate School Application Workshop: Applying to STEM PhD Programs 101",
+    "start_time": "2026-10-15T17:30:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "This Zoom-based workshop, led by Dr. Vinothan N. Manoharan, is designed for students interested in applying to PhD Programs in STEM fields. Over a 60-minute live session, we’ll demystify the application process by walking participants through key components such as, transcripts, research-focused CVs, statements of purpose, personal statements, and letters of recommendation. By the end of the workshop, attendees will leave with tools to personalize their application journey and craft a compelling STEM graduate application. Register here.",
+    "end_time": "2026-10-15T18:30:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/41775337349670/huge/699518e17901feab8cf7e731cd03e6f28e7ae79c.jpg",
+    "location": null,
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54045199510111",
+    "source_url": "https://events.seas.harvard.edu/event/christos-athanasiou-mechanics-for-plastics-circularity-designing-against-variability-predicting-service-failure-rethinking-polymer-fracture-criteria",
+    "title": "Christos Athanasiou: Mechanics for Plastics Circularity: Designing Against Variability, Predicting Service Failure & Rethinking Polymer Fracture Criteria",
+    "start_time": "2026-10-16T12:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "More than 350 million metric tons of plastic waste are generated globally each year, with less than 9% being recycled, creating both a major environmental burden and a large loss of material value. Major companies from Amazon to Coca-Cola to Procter & Gamble are pushing to reduce virgin plastic use and increase circularity, yet recycled polymers cannot be used in demanding applications. They inherit degradation, contamination, and morphological heterogeneity from their previous life leading to poorly controlled stiffness, strength, and fracture resistance. Closing the plastic loop therefore requires addressing several challenges which are connected to fundamental mechanics questions: Can variability in recyclates be suppressed through design? Can failure under realistic service conditions be predicted efficiently? And do the fracture criteria we use adequately describe these polymer systems?\n\nIn this talk, I will describe a nacre-inspired hard-soft architecture and an uncertainty-aware tension-shear-chain model showing how interfacial load transfer can suppress the propagation of constituent-level variability into stiffness and failure. I will also introduce a high-throughput photoelastic testing platform that resolves stress localization and fracture in recycled thermoplastics under coupled chemical and mechanical loading, capturing ductile-to-brittle transitions and degradation mechanisms under realistic environments while enabling data-efficient service-life prediction. Finally, I will show how these studies motivate fundamental questions in nonlinear fracture mechanics, including whether stable crack growth in thermoplastic sheets is governed by a material-specific, constant crack-tip opening angle.\n\nTogether, these advances provide new tools for understanding, predicting, and improving the mechanical performance of recycled polymers, supporting their broader adoption in engineering applications.\n\n \n\nBio: \n\nProf. Christos Athanasiou is a mechanician and physicist focusing on materials whose growing importance to a circular and resource-efficient economy has outpaced our understanding of how they deform and fail. His group develops advanced experiments and physically interpretable models to reveal the fundamental mechanics of these materials and translate this new knowledge into design strategies for reliable, resource-efficient, and sustainable systems. He is an Assistant Professor in the Daniel Guggenheim School of Aerospace Engineering at the Georgia Institute of Technology. Before launching his independent career, he conducted postdoctoral research at Brown University and the MIT Media Lab and received his Ph.D. in Photonics from EPFL in Switzerland. Prof. Athanasiou has been recognized with the NSF CAREER Award, the ASME Orr Early Career Award, the ASME Eshelby Mechanics Award for Young Faculty, and a Climate Tech Fellowship from the The New York Climate Exchange supporting the translation and commercialization of his research.",
+    "end_time": "2026-10-16T13:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54045199543914/huge/8c4784cbe7d896462744e68ad39dae10c64368a2.jpg",
+    "location": {
+      "address": "33 Oxford Street, Cambridge, MA 02138",
+      "lat": 42.378796,
+      "lng": -71.117354,
+      "name": "Maxwell Dworkin"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54187223035481",
+    "source_url": "https://events.seas.harvard.edu/event/ese-ice-cream-social",
+    "title": "ESE Ice Cream Social",
+    "start_time": "2026-10-16T16:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "social",
+    "confidence": 1.0,
+    "description": "Mingle with fellow Environmental Science and Engineering (ESE) students at our Ice Cream Social! Whether you're considering the ESE concentration or already part of the community, join us to enjoy free ice cream, engage with faculty and peers, and learn more about the ESE community. All prospective and current concentrators are welcome. Attend all three ESE community events to receive an ESE-branded beanie! RSVP here.",
+    "end_time": "2026-10-16T17:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/41775337349670/huge/699518e17901feab8cf7e731cd03e6f28e7ae79c.jpg",
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "Maxwell Dworkin Ground Floor"
+    },
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53878040426767",
+    "source_url": "https://events.seas.harvard.edu/event/weaving-wonder-human-flourishing-in-the-age-of-artificial-intelligence",
+    "title": "Weaving Wonder: Human Flourishing in the Age of Artificial Intelligence",
+    "start_time": "2026-10-21T12:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "A presentation from 2026–2027 Sally Starling Seaver Fellow Orit Shaer\n\n \n\nOrit Shaer is a professor of computer science at Wellesley College and a leading scholar in human-computer interaction whose work advances human-centered approaches to artificial intelligence for creativity, learning, and collaboration. At Radcliffe, she will write “Weaving Wonder: Human Flourishing in the Age of Artificial Intelligence,” a book that guides readers in shaping AI technologies that expand rather than diminish human potential.",
+    "end_time": "2026-10-21T13:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/53878040453396/huge/183ca2b1802a7fb89dc5b3c2cf1fb6f14294e0c2.jpg",
+    "location": null,
+    "rsvp_url": "https://www.radcliffe.harvard.edu/event/2026-orit-shaer-fellow-presentation-virtual",
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53798781989157",
+    "source_url": "https://events.seas.harvard.edu/event/computer-science-colloquium-series-student-session",
+    "title": "Computer Science Colloquium Series - Student Session",
+    "start_time": "2026-10-22T14:30:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Speakers: Weiyuan Gong, graduate student at Harvard SEAS, & Cassandra Marcussen, graduate student at Harvard SEAS\n\n \n\nTalk info TBA\n\n \n\nThe Computer Science Colloquium Series will be held weekly on Thursdays at 2:30pm in SEC LL2.224. There will be refreshments before the talk at 2:00pm.",
+    "end_time": "2026-10-22T15:30:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/41775337349670/huge/699518e17901feab8cf7e731cd03e6f28e7ae79c.jpg",
+    "location": {
+      "address": "150 Western Avenue, Allston, MA 02134",
+      "lat": 42.363197,
+      "lng": -71.127278,
+      "name": "Science and Engineering Complex (SEC)"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54036014062922",
+    "source_url": "https://events.seas.harvard.edu/event/alma-dal-co-memorial-lecture-team-bacteria-versus-team-phage",
+    "title": "Alma Dal Co Memorial Lecture: Team Bacteria versus Team Phage",
+    "start_time": "2026-10-23T12:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Abstract: \n\nBacteria and the viruses that infect them, known as phages, are locked in a continual evolutionary competition. In this talk, I will present three stories illustrating the surprisingly sophisticated strategies used by both sides. First, we will see how bacteria can learn about danger from their fallen comrades: when cells are killed and burst open, they release a small molecule that serves as a “death signal” to warn their neighbors of impending attack. Second, dead bacteria can continue to influence the battle. The debris left behind by lysed cells can strongly absorb phages, effectively removing them from circulation. We have found that mechanisms known as superinfection exclusion, which protect infected bacteria from additional infections by the same phage, can importantly also prevent cell debris from absorbing those phages. Finally, I’ll turn to the information available to phages themselves. Temperate phages can either kill their host or remain quietly inside it, and this decision can depend on how many phages are infecting a cell and on chemical “quorum-sensing” signals reporting the abundance of nearby bacteria. Using neural networks and automatic differentiation to discover optimized phage strategies, we uncover some surprising answers about when information helps—and when it does not.\n\n \n\nBio:\n\nNed Wingreen received his Ph. D. in theoretical condensed matter physics from Cornell University in 1989. He did his postdoc in mesoscopic physics at MIT before moving, in 1991, to the newly founded NEC Research Institute in Princeton. At NEC, he continued to work in mesoscopic physics, but also started research on the statistical mechanics of protein folding. Thinking about proteins led him inexorably down the path into biology. During a sabbatical at UC Berkeley in 1999, his primary focus shifted to systems biology of bacteria. Wingreen joined Princeton University as a Professor of Molecular Biology in 2004, with a joint appointment in the Lewis-Sigler Institute as of 2008. Wingreen's current research focuses on modeling the biophysics of bacteria and their viruses (phage), intracellular phase separation, and, most recently, immunology.\n\n \n\nFor more information on Alma and the Alma Dal Co Foundation ETS, visit https://almadalcofondazione.org/",
+    "end_time": "2026-10-23T13:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54036014159189/huge/2d5b18e456213d5311c8b96be47df2361a1df3a9.jpg",
+    "location": {
+      "address": "33 Oxford Street, Cambridge, MA 02138",
+      "lat": 42.378796,
+      "lng": -71.117354,
+      "name": "Maxwell Dworkin"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53948332918150",
+    "source_url": "https://events.seas.harvard.edu/event/scalable-robust-and-safe-autonomy-at-zoox",
+    "title": "Scalable, Robust and Safe Autonomy at Zoox",
+    "start_time": "2026-10-23T15:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Nicholas Roy (Massachusetts Institute of Technology)\n\n \n\nHow we design and deploy autonomous robots such as self-driving cars is evolving rapidly. Many technical challenges arise as the size of the fleet scales up, and especially ensuring robustness and safety. I will describe some of the design decisions in developing a self-driving robotaxi system at scale, some of the candidate solutions, and open questions for the future. \n\n \n\nNicholas Roy is the Autonomy Architecture lead at Zoox. He and his team address technical challenges that cut across the autonomy verticals, leading the design and deployment of cross-functional capabilities in the Zoox autonomy system. He is also the Hunsaker Professor of Aeronautics & Astronautics and a member of the Computer Science and Artificial Intelligence Laboratory (CSAIL) at the Massachusetts Institute of Technology. His research focuses on decision-making under uncertainty, mobile robot autonomy and human-robot interaction.",
+    "end_time": "2026-10-23T16:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54035955589280/huge/3d15e10805b024873faf0aa8d402098c9c9b285d.jpg",
+    "location": {
+      "address": "150 Western Ave, Allston, MA 02134",
+      "lat": 42.363198,
+      "lng": -71.127256,
+      "name": "SEC"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53673448581629",
+    "source_url": "https://events.seas.harvard.edu/event/harvard-football-fall-fest-harvardyale-rivalry-game",
+    "title": "Harvard Football Fall Fest & Harvard–Princeton Football Game",
+    "start_time": "2026-10-24T15:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "social",
+    "confidence": 1.0,
+    "description": "Come hungry and stay for the atmosphere. For the second year in a row, Harvard Athletics is teaming up with Food Truck Festivals of America to bring food trucks, local flavors, and live music to Fall Fest before kickoff of the Harvard-Princeton Football Game.  Go Crimson!  \n\nSEAS faculty, staff, students, & families are welcome to attend at a discounted rate.  Email events@seas.harvard.edu to request the link to purchase tickets.",
+    "end_time": "2026-10-24T22:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/41775337349670/huge/699518e17901feab8cf7e731cd03e6f28e7ae79c.jpg",
+    "location": {
+      "address": "79 N Harvard Street Allston, MA  02134",
+      "lat": 42.366081,
+      "lng": -71.127383,
+      "name": "Harvard Stadium"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Social Event"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54106928755967",
+    "source_url": "https://events.seas.harvard.edu/event/phd-applications-tip-strategies-stem",
+    "title": "PhD Applications: Tip & Strategies (STEM)",
+    "start_time": "2026-10-28T16:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Learn from current PhD students who successfully navigated the application process. We will discuss components of the application (Statement of Purpose, letters of recommendation, etc.) as well as choosing and evaluating programs, communicating with faculty, gaining research experience, and more. Register here.",
+    "end_time": "2026-10-28T17:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/41775337349670/huge/699518e17901feab8cf7e731cd03e6f28e7ae79c.jpg",
+    "location": {
+      "address": null,
+      "lat": null,
+      "lng": null,
+      "name": "MCS (54 Dunster St, Cambridge)"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Training / Workshop"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53302090191734",
+    "source_url": "https://events.seas.harvard.edu/event/venturingharvard-8697",
+    "title": "Venturing@Harvard",
+    "start_time": "2026-10-28T16:30:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "social",
+    "confidence": 1.0,
+    "description": "Curious about venturing? Drop in to Venturing@Harvard, a monthly meet-up where you can explore ideas, meet people building things across campus, and see what's happening in Harvard's startup community. No pitch, project, or startup required.",
+    "end_time": "2026-10-28T18:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/53302090253184/huge/ea0207081c7a8872721cdc1844471b7ba0165fd7.jpg",
+    "location": {
+      "address": "25 Shattuck St, Boston, MA 02115, USA",
+      "lat": 42.335746,
+      "lng": -71.104164,
+      "name": "Gordon Hall"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Social Event"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53187016097095",
+    "source_url": "https://events.seas.harvard.edu/event/venturingharvard-5150",
+    "title": "Venturing@Harvard",
+    "start_time": "2026-10-28T16:30:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Curious about venturing? Drop in to Venturing@Harvard, a monthly meet-up where you can explore ideas, meet people building things across campus, and see what's happening in Harvard's startup community. No pitch, project, or startup required.",
+    "end_time": "2026-10-28T18:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/53187016167762/huge/c927b9a01e0ee04c1df6bd34f1e76a1ec0868080.jpg",
+    "location": {
+      "address": "106 Waterhouse, 25 Shattuck St, Boston, MA 02115",
+      "lat": 42.335746,
+      "lng": -71.104164,
+      "name": "Gordon Hall"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Career Development"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54106872938007",
+    "source_url": "https://events.seas.harvard.edu/event/fill-your-cup-at-happy-harvest",
+    "title": "Fill Your Cup at Happy Harvest",
+    "start_time": "2026-10-29T13:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "social",
+    "confidence": 1.0,
+    "description": "The SEAS Social Committee and Office for Belonging, Engagement, and Community welcome staff to stop by our Happy Harvest event to connect with colleagues over snacks and fill a SEAS mug with self-care items. We hope to see you there!",
+    "end_time": "2026-10-29T15:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/41775337349670/huge/699518e17901feab8cf7e731cd03e6f28e7ae79c.jpg",
+    "location": {
+      "address": "150 Western Avenue, Allston, MA 02134",
+      "lat": 42.363197,
+      "lng": -71.127278,
+      "name": "Science and Engineering Complex (SEC)"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Social Event"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54187250906421",
+    "source_url": "https://events.seas.harvard.edu/event/fill-your-cup-at-happy-harvest-421",
+    "title": "Fill Your Cup at Happy Harvest",
+    "start_time": "2026-10-29T13:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "other",
+    "confidence": 1.0,
+    "description": "The SEAS Social Committee and Office for Belonging, Engagement, and Community welcome staff to stop by our Happy Harvest event to connect with colleagues over snacks and fill a SEAS mug with self-care items. We hope to see you there!",
+    "end_time": "2026-10-29T15:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/41775337349670/huge/699518e17901feab8cf7e731cd03e6f28e7ae79c.jpg",
+    "location": {
+      "address": "150 Western Avenue, Allston, MA 02134",
+      "lat": 42.363197,
+      "lng": -71.127278,
+      "name": "Science and Engineering Complex (SEC)"
+    },
+    "rsvp_url": null,
+    "tags": []
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53798806993281",
+    "source_url": "https://events.seas.harvard.edu/event/computer-science-colloquium-series-david-alvarez-melis-harvard-seas",
+    "title": "Computer Science Colloquium Series - David Alvarez-Melis (Harvard SEAS)",
+    "start_time": "2026-10-29T14:30:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Speaker: David Alvarez-Melis, Assistant Professor of Computer Science at Harvard SEAS\n\n \n\nTalk info TBA\n\n \n\nThe Computer Science Colloquium Series will be held weekly on Thursdays at 2:30pm in SEC LL2.224. There will be refreshments before the talk at 2:00pm.",
+    "end_time": "2026-10-29T15:30:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/53851898726874/huge/d16637bf7de502b1961295d5d2b5ffeb282572c9.jpg",
+    "location": {
+      "address": "150 Western Avenue, Allston, MA 02134",
+      "lat": 42.363197,
+      "lng": -71.127278,
+      "name": "Science and Engineering Complex (SEC)"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54062181999093",
+    "source_url": "https://events.seas.harvard.edu/event/human-in-the-loop-robot-learning",
+    "title": "Human-in-the-Loop robot learning",
+    "start_time": "2026-10-30T15:00:00-04:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Letizia Gionfrida (King’s College London)\n\n\nRobots operating alongside people need to do more than reproduce behaviours learned from fixed datasets: they need to understand, learn from, and adapt to the humans with whom they interact. In this talk, I will explore how humans can be placed within the robot learning loop, from sensing and modelling human movement and behaviour to learning controllers that adapt to individual users, changing capabilities, and physical interactions. I will discuss approaches for learning personalised assistance, extracting low-dimensional structure from human motion, and enabling robots to adapt their actions during shared physical tasks. Through examples, I will consider how sensing, learning, control, and robot design can be jointly developed around the human. Ultimately, this work asks how we can move from robots that simply learn from humans towards robots that continuously learn and adapt with them.\n\n \n\nDr. Letizia Gionfrida is a Senior Lecturer in Computer and Robot Vision in the Department of Informatics at King’s College London, where she leads the Vision in Human Robotics Lab and is the Head of the Robotics, Autonomous Systems and Planning (RASP) Group. Her research sits at the intersection of computer and robot vision, human movement understanding, biomechanics, robot learning and human–robot interaction. Her work investigates how information about human movement and behaviour can be sensed and modelled, and how these representations can be translated into adaptive robotic systems. Before joining King’s, she was a Postdoctoral Research Fellow at Harvard John A. Paulson School Of Engineering And Applied Sciences working on computer vision for wearable robotics, following a PhD in Bioengineering from Imperial College London. She holds a Royal Academy of Engineering Research Fellowship and is the recipient of a Philip Leverhulme Prize.",
+    "end_time": "2026-10-30T16:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54062207128772/huge/1d27be71a3ca65f0cebf48e8fe76be5ad42a0235.jpg",
+    "location": {
+      "address": "150 Western Ave, Allston, MA 02134",
+      "lat": 42.363198,
+      "lng": -71.127256,
+      "name": "SEC"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53186351368639",
+    "source_url": "https://events.seas.harvard.edu/event/lab-2-market-office-hours-7065",
+    "title": "Lab-2-Market Office Hours",
+    "start_time": "2026-11-05T12:00:00-05:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Office hours with serial entrepreneur/angel investor/business builders from the i-lab and Harvard Grid - bring your venturing challenges, and we'll bring the pizza.",
+    "end_time": "2026-11-05T14:00:00-05:00",
+    "image_url": "https://localist-images.azureedge.net/photos/53186351461837/huge/4430ac4f421233eeaed44bdcacf5ca90f348da2d.jpg",
+    "location": {
+      "address": "150 Western Avenue, Allston, MA 02134",
+      "lat": 42.363197,
+      "lng": -71.127278,
+      "name": "Science and Engineering Complex (SEC)"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Career Development"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53302105607936",
+    "source_url": "https://events.seas.harvard.edu/event/lab-2-market-office-hours-1770",
+    "title": "Lab-2-Market Office Hours",
+    "start_time": "2026-11-05T12:00:00-05:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "career",
+    "confidence": 1.0,
+    "description": "Have ideas for use-inspired applications of your research? Wondering what is the first step or how to test your ideas? \n\n \n\nNo translation or venturing experience or knowledge required. Just bring your curiosity and questions for a no-risk discussion with the Grid's Executive Director Paul Hayre, plus resident i-lab experts Julien Pham (Healthcare), and Phil Green (B2B) . Feel free to join in for any duration. Pizza lunch and good conversation provided. Open to the Harvard community.",
+    "end_time": "2026-11-05T14:00:00-05:00",
+    "image_url": "https://localist-images.azureedge.net/photos/53302105670411/huge/5bb11193b9816c14af814f4c3b265834dc00c439.jpg",
+    "location": {
+      "address": "150 Western Avenue, Allston, MA 02134",
+      "lat": 42.363197,
+      "lng": -71.127278,
+      "name": "Science and Engineering Complex (SEC)"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Career Development"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53798817895388",
+    "source_url": "https://events.seas.harvard.edu/event/computer-science-colloquium-series-nisarg-shah-u-toronto",
+    "title": "Computer Science Colloquium Series - Nisarg Shah (U Toronto)",
+    "start_time": "2026-11-05T14:30:00-05:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Speaker: Nisarg Shah, Associate Professor in the Department of Computer Science at the University of Toronto\n\n \n\nTalk info TBA\n\n \n\nThe Computer Science Colloquium Series will be held weekly on Thursdays at 2:30pm in SEC LL2.224. There will be refreshments before the talk at 2:00pm.",
+    "end_time": "2026-11-05T15:30:00-05:00",
+    "image_url": "https://localist-images.azureedge.net/photos/41775337349670/huge/699518e17901feab8cf7e731cd03e6f28e7ae79c.jpg",
+    "location": {
+      "address": "150 Western Avenue, Allston, MA 02134",
+      "lat": 42.363197,
+      "lng": -71.127278,
+      "name": "Science and Engineering Complex (SEC)"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "53568260284408",
+    "source_url": "https://events.seas.harvard.edu/event/deducing-stratospheric-transport-from-trace-gas-measurements-are-we-there-yet",
+    "title": "Deducing stratospheric transport from trace gas measurements: Are we there yet?",
+    "start_time": "2026-11-06T12:00:00-05:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Eric Ray - University of Colorado and NOAA\n\n \n\nDetermining stratospheric transport from trace gas measurements has a long history, dating back to Brewer over 75 years ago.  The broad features of the stratospheric transport have been known since then and have been refined over the years in numerous ways. But we have been limited in making a detailed quantitative description of the Brewer-Dobson circulation climatology and trends due to a lack of sufficiently precise and consistently measured trace gases in the stratosphere.  In this talk I’ll give an overview of some of my research journey using primarily in situ trace gas measurements to quantify various aspects of stratospheric transport, in particular the mean age of air.  I’ll briefly describe my recent work on stratospheric mean age trends, the value of simultaneously measuring multiple trace gases and conclude with some thoughts on what realistic measurements would be most useful for this topic moving forward.\n\n \n\nEric Ray is a senior research scientist at the Cooperative Institute for Research in Environmental Sciences at the University of Colorado and works at the NOAA Chemical Sciences Laboratory.  Dr. Ray has spent his entire career at CIRES and NOAA since obtaining his PhD in 1997 from the University of Washington.",
+    "end_time": "2026-11-06T13:00:00-05:00",
+    "image_url": "https://localist-images.azureedge.net/photos/53921668896328/huge/00328532595b4df94a1d454beb05137144b1d82c.jpg",
+    "location": {
+      "address": "29 Oxford Street, Cambridge, MA 02138",
+      "lat": 42.3783,
+      "lng": -71.117081,
+      "name": "Pierce Hall"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  },
+  {
+    "source_id": "seas",
+    "external_id": "54188679473482",
+    "source_url": "https://events.seas.harvard.edu/event/pilar-cossio-quantifying-rna-folding-ensembles-from-unclassified-cryo-em-particle-images",
+    "title": "Pilar Cossio: Quantifying RNA Folding Ensembles from Unclassified Cryo-EM Particle Images",
+    "start_time": "2026-11-06T12:00:00-05:00",
+    "extracted_at": "2026-10-14T00:00:00Z",
+    "category": "academic",
+    "confidence": 1.0,
+    "description": "Many RNAs are dynamic and exist as an ensemble of conformations under biologically relevant conditions. Characterizing these ensembles requires determining both the structures of individual states and their relative populations. Single-particle cryo-electron microscopy (cryoEM) images of biomolecules represent noisy single-molecule samples from the ensemble distribution. Here, we present approaches for inferring RNA compositional and conformational ensembles from cryo-EM images and molecular dynamics simulations that avoid the need for prior image alignment or a pre-sampled ensemble.  Our methods enables ensemble inference of flexible RNAs and other biomolecules for which conventional cryo-EM reconstruction is challenging and prior simulations are costly. \n\n \n\nBio:\n\nPilar Cossio joined the Center for Computational Mathematics in April 2021 as the Research Scientist and Project Leader for Biomolecular and Biophysical Inference (BBI). Previously, Cossio was Max Planck Tandem Group Leader associated with the University of Antioquia (Colombia) and the Max Planck Institute of Biophysics (Germany). She also has held postdoctoral positions at the National Institute of Health (NIH, USA) and the Max Planck Institute of Biophysics. Cossio focuses on the development of mathematical and computational methods to characterize proteins’ structures and dynamics from cryo-electron microscopy, single-molecule spectroscopy and biomolecular simulations. Cossio holds a Ph.D. in Physics and Chemistry of Biological Systems from the International School for Advanced Studies (SISSA) in Italy and a B.S. in Physics from the University of Antioquia.",
+    "end_time": "2026-11-06T13:00:00-05:00",
+    "image_url": "https://localist-images.azureedge.net/photos/54188679674197/huge/1b747c58a6d9732fdb0d8a4eee3cfe715155f57d.jpg",
+    "location": {
+      "address": "33 Oxford Street, Cambridge, MA 02138",
+      "lat": 42.378796,
+      "lng": -71.117354,
+      "name": "Maxwell Dworkin"
+    },
+    "rsvp_url": null,
+    "tags": [
+      "Colloquia / Seminar / Lecture"
+    ]
+  }
+]

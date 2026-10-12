@@ -1,0 +1,367 @@
+"""Tests for the Gemini adapter's request and response translation.
+
+No network: httpx is monkeypatched. These cover the shape conversions that are
+easy to get subtly wrong and that would otherwise only fail against a live
+model, which CI cannot call.
+"""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import upstream  # noqa: E402
+
+
+class FakeResponse:
+    def __init__(self, payload, status_code=200):
+        self._payload = payload
+        self.status_code = status_code
+        self.text = str(payload)
+
+    def json(self):
+        return self._payload
+
+
+class FakeClient:
+    """Stands in for httpx.Client, recording what was posted."""
+
+    def __init__(self, responses, record):
+        # Shared, not copied: _post builds a fresh client per attempt, so a
+        # per-client copy would replay the first response on every retry.
+        self._responses = responses
+        self._record = record
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def post(self, url, json=None, headers=None):
+        self._record.append({"url": url, "body": json, "headers": headers})
+        return self._responses.pop(0)
+
+
+def patch_httpx(monkeypatch, responses):
+    record = []
+    monkeypatch.setattr(
+        upstream.httpx, "Client", lambda **kwargs: FakeClient(responses, record)
+    )
+    return record
+
+
+def chat_payload(text="hi"):
+    return {
+        "candidates": [
+            {"content": {"parts": [{"text": text}], "role": "model"}, "finishReason": "STOP"}
+        ],
+        "usageMetadata": {
+            "promptTokenCount": 5,
+            "candidatesTokenCount": 2,
+            "totalTokenCount": 7,
+        },
+    }
+
+
+# --------------------------------------------------------------------------
+# Message translation
+# --------------------------------------------------------------------------
+
+def test_system_messages_become_system_instruction(monkeypatch):
+    """Gemini has no system role inside the turn list."""
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [
+            {"role": "system", "content": "Be terse."},
+            {"role": "user", "content": "Hello"},
+        ],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="m",
+    )
+
+    body = record[0]["body"]
+    assert body["systemInstruction"]["parts"][0]["text"] == "Be terse."
+    assert [c["role"] for c in body["contents"]] == ["user"]
+
+
+def test_assistant_role_is_renamed_to_model(monkeypatch):
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [
+            {"role": "user", "content": "a"},
+            {"role": "assistant", "content": "b"},
+            {"role": "user", "content": "c"},
+        ],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="m",
+    )
+
+    assert [c["role"] for c in record[0]["body"]["contents"]] == ["user", "model", "user"]
+
+
+def test_structured_content_parts_are_flattened(monkeypatch):
+    """OpenAI allows content to be a list of typed parts."""
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": [{"type": "text", "text": "one"}, {"type": "text", "text": "two"}]}],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="m",
+    )
+
+    assert record[0]["body"]["contents"][0]["parts"][0]["text"] == "onetwo"
+
+
+def test_a_request_with_no_usable_messages_is_rejected(monkeypatch):
+    patch_httpx(monkeypatch, [])
+    with pytest.raises(upstream.UpstreamError) as exc:
+        upstream.chat(
+            [{"role": "system", "content": "only a system prompt"}],
+            base_url="https://example.com/v1beta",
+            api_key="k",
+            model="m",
+        )
+    assert exc.value.status == 400
+
+
+# --------------------------------------------------------------------------
+# Generation config
+# --------------------------------------------------------------------------
+
+def test_schema_becomes_response_schema_with_json_mime_type(monkeypatch):
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "x"}],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="m",
+        response_schema={"type": "object"},
+    )
+
+    config = record[0]["body"]["generationConfig"]
+    assert config["responseMimeType"] == "application/json"
+    assert config["responseSchema"] == {"type": "object"}
+
+
+def test_thinking_level_is_sent_as_a_level_not_a_budget(monkeypatch):
+    """A thinkingBudget of 0 is rejected with 400 on Gemini 3.x."""
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "x"}],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="m",
+        thinking_level="MINIMAL",
+    )
+
+    thinking = record[0]["body"]["generationConfig"]["thinkingConfig"]
+    assert thinking == {"thinkingLevel": "MINIMAL"}
+    assert "thinkingBudget" not in record[0]["body"]["generationConfig"]
+
+
+def test_api_key_goes_in_the_goog_header(monkeypatch):
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "x"}],
+        base_url="https://example.com/v1beta",
+        api_key="secret-key",
+        model="m",
+    )
+
+    assert record[0]["headers"]["x-goog-api-key"] == "secret-key"
+
+
+# --------------------------------------------------------------------------
+# Response translation
+# --------------------------------------------------------------------------
+
+def test_thought_signatures_are_not_treated_as_content(monkeypatch):
+    """Live responses carry a thoughtSignature alongside the text; it must not
+    leak into the assistant message."""
+    payload = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [{"text": "OK", "thoughtSignature": "EmAKXgFpFH0..."}],
+                    "role": "model",
+                },
+                "finishReason": "STOP",
+            }
+        ],
+        "usageMetadata": {"promptTokenCount": 6, "candidatesTokenCount": 1, "totalTokenCount": 7},
+    }
+    patch_httpx(monkeypatch, [FakeResponse(payload)])
+
+    text, usage = upstream.chat(
+        [{"role": "user", "content": "x"}],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="m",
+    )
+
+    assert text == "OK"
+    assert usage == {"prompt_tokens": 6, "completion_tokens": 1, "total_tokens": 7}
+
+
+def test_reasoning_parts_are_skipped(monkeypatch):
+    payload = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"text": "internal reasoning", "thought": True},
+                        {"text": "the answer"},
+                    ]
+                },
+                "finishReason": "STOP",
+            }
+        ],
+        "usageMetadata": {},
+    }
+    patch_httpx(monkeypatch, [FakeResponse(payload)])
+
+    text, _ = upstream.chat(
+        [{"role": "user", "content": "x"}],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="m",
+    )
+    assert text == "the answer"
+
+
+def test_a_blocked_prompt_raises_rather_than_returning_empty(monkeypatch):
+    patch_httpx(
+        monkeypatch,
+        [FakeResponse({"candidates": [], "promptFeedback": {"blockReason": "SAFETY"}})],
+    )
+
+    with pytest.raises(upstream.UpstreamError, match="SAFETY"):
+        upstream.chat(
+            [{"role": "user", "content": "x"}],
+            base_url="https://example.com/v1beta",
+            api_key="k",
+            model="m",
+        )
+
+
+# --------------------------------------------------------------------------
+# Embeddings
+# --------------------------------------------------------------------------
+
+def test_single_input_uses_embed_content_with_the_pinned_dimension(monkeypatch):
+    record = patch_httpx(
+        monkeypatch, [FakeResponse({"embedding": {"values": [0.1, 0.2]}})]
+    )
+
+    vectors, _ = upstream.embed(
+        ["hello"],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="gemini-embedding-2",
+        dimensions=768,
+    )
+
+    assert record[0]["url"].endswith("/models/gemini-embedding-2:embedContent")
+    assert record[0]["body"]["outputDimensionality"] == 768
+    assert vectors == [[0.1, 0.2]]
+
+
+def test_multiple_inputs_use_the_batch_endpoint(monkeypatch):
+    record = patch_httpx(
+        monkeypatch,
+        [FakeResponse({"embeddings": [{"values": [0.1]}, {"values": [0.2]}]})],
+    )
+
+    vectors, _ = upstream.embed(
+        ["a", "b"],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="gemini-embedding-2",
+        dimensions=768,
+    )
+
+    assert record[0]["url"].endswith(":batchEmbedContents")
+    assert len(record[0]["body"]["requests"]) == 2
+    assert all(r["outputDimensionality"] == 768 for r in record[0]["body"]["requests"])
+    assert vectors == [[0.1], [0.2]]
+
+
+def test_a_short_batch_response_is_an_error(monkeypatch):
+    patch_httpx(monkeypatch, [FakeResponse({"embeddings": [{"values": [0.1]}]})])
+
+    with pytest.raises(upstream.UpstreamError, match="1 embeddings for 2 inputs"):
+        upstream.embed(
+            ["a", "b"],
+            base_url="https://example.com/v1beta",
+            api_key="k",
+            model="m",
+            dimensions=768,
+        )
+
+
+# --------------------------------------------------------------------------
+# Retries and backoff
+# --------------------------------------------------------------------------
+
+def test_rate_limits_are_retried(monkeypatch):
+    """Gemini's free tier rate-limits readily; that must not surface to the
+    caller as a failure."""
+    monkeypatch.setattr(upstream.time, "sleep", lambda _: None)
+    record = patch_httpx(
+        monkeypatch,
+        [FakeResponse({"error": "slow down"}, 429), FakeResponse(chat_payload("done"))],
+    )
+
+    text, _ = upstream.chat(
+        [{"role": "user", "content": "x"}],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="m",
+    )
+
+    assert text == "done"
+    assert len(record) == 2
+
+
+def test_client_errors_are_not_retried(monkeypatch):
+    """A 400 means the request is wrong; retrying it just spends money."""
+    monkeypatch.setattr(upstream.time, "sleep", lambda _: None)
+    record = patch_httpx(
+        monkeypatch, [FakeResponse({"error": {"message": "bad request"}}, 400)]
+    )
+
+    with pytest.raises(upstream.UpstreamError, match="bad request"):
+        upstream.chat(
+            [{"role": "user", "content": "x"}],
+            base_url="https://example.com/v1beta",
+            api_key="k",
+            model="m",
+        )
+
+    assert len(record) == 1
+
+
+def test_retries_give_up_after_the_configured_number_of_attempts(monkeypatch):
+    monkeypatch.setattr(upstream.time, "sleep", lambda _: None)
+    record = patch_httpx(monkeypatch, [FakeResponse({}, 503)] * 3)
+
+    with pytest.raises(upstream.UpstreamError):
+        upstream.chat(
+            [{"role": "user", "content": "x"}],
+            base_url="https://example.com/v1beta",
+            api_key="k",
+            model="m",
+            max_attempts=3,
+        )
+
+    assert len(record) == 3

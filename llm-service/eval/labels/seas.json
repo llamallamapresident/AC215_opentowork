@@ -1,0 +1,152 @@
+[
+  {
+    "title": "Across This Table",
+    "start_time": "2026-10-14T18:00:00-04:00",
+    "end_time": "2026-10-14T20:30:00-04:00",
+    "location": "Smith Campus Center"
+  },
+  {
+    "title": "Allstonway @ ERC - Food Truck Thursdays",
+    "start_time": "2026-10-15T11:30:00-04:00",
+    "end_time": "2026-10-15T13:30:00-04:00",
+    "location": null
+  },
+  {
+    "title": "​​​​​​​ From Coordination to Collaboration in Multi-Robot Systems: Lessons from Ecology",
+    "start_time": "2026-10-15T14:30:00-04:00",
+    "end_time": "2026-10-15T15:30:00-04:00",
+    "location": "Science and Engineering Complex (SEC)"
+  },
+  {
+    "title": "2026 Dr. Martin Luther King, Jr. Commemorative Lecture at Harvard",
+    "start_time": "2026-10-15T17:30:00-04:00",
+    "end_time": "2026-10-15T19:00:00-04:00",
+    "location": "Memorial Church, 1 Harvard Yard, Cambridge, MA"
+  },
+  {
+    "title": "Applying to STEM PhD Programs 101",
+    "start_time": "2026-10-15T17:30:00-04:00",
+    "end_time": "2026-10-15T18:30:00-04:00",
+    "location": null
+  },
+  {
+    "title": "Graduate School Application Workshop: Applying to STEM PhD Programs 101",
+    "start_time": "2026-10-15T17:30:00-04:00",
+    "end_time": "2026-10-15T18:30:00-04:00",
+    "location": null
+  },
+  {
+    "title": "Christos Athanasiou: Mechanics for Plastics Circularity: Designing Against Variability, Predicting Service Failure & Rethinking Polymer Fracture Criteria",
+    "start_time": "2026-10-16T12:00:00-04:00",
+    "end_time": "2026-10-16T13:00:00-04:00",
+    "location": "Maxwell Dworkin"
+  },
+  {
+    "title": "ESE Ice Cream Social",
+    "start_time": "2026-10-16T16:00:00-04:00",
+    "end_time": "2026-10-16T17:00:00-04:00",
+    "location": "Maxwell Dworkin Ground Floor"
+  },
+  {
+    "title": "Weaving Wonder: Human Flourishing in the Age of Artificial Intelligence",
+    "start_time": "2026-10-21T12:00:00-04:00",
+    "end_time": "2026-10-21T13:00:00-04:00",
+    "location": null
+  },
+  {
+    "title": "Computer Science Colloquium Series - Student Session",
+    "start_time": "2026-10-22T14:30:00-04:00",
+    "end_time": "2026-10-22T15:30:00-04:00",
+    "location": "Science and Engineering Complex (SEC)"
+  },
+  {
+    "title": "Alma Dal Co Memorial Lecture: Team Bacteria versus Team Phage",
+    "start_time": "2026-10-23T12:00:00-04:00",
+    "end_time": "2026-10-23T13:00:00-04:00",
+    "location": "Maxwell Dworkin"
+  },
+  {
+    "title": "Scalable, Robust and Safe Autonomy at Zoox",
+    "start_time": "2026-10-23T15:00:00-04:00",
+    "end_time": "2026-10-23T16:00:00-04:00",
+    "location": "SEC"
+  },
+  {
+    "title": "Harvard Football Fall Fest & Harvard–Princeton Football Game",
+    "start_time": "2026-10-24T15:00:00-04:00",
+    "end_time": "2026-10-24T22:00:00-04:00",
+    "location": "Harvard Stadium"
+  },
+  {
+    "title": "PhD Applications: Tip & Strategies (STEM)",
+    "start_time": "2026-10-28T16:00:00-04:00",
+    "end_time": "2026-10-28T17:00:00-04:00",
+    "location": "MCS (54 Dunster St, Cambridge)"
+  },
+  {
+    "title": "Venturing@Harvard",
+    "start_time": "2026-10-28T16:30:00-04:00",
+    "end_time": "2026-10-28T18:00:00-04:00",
+    "location": "Gordon Hall"
+  },
+  {
+    "title": "Venturing@Harvard",
+    "start_time": "2026-10-28T16:30:00-04:00",
+    "end_time": "2026-10-28T18:00:00-04:00",
+    "location": "Gordon Hall"
+  },
+  {
+    "title": "Fill Your Cup at Happy Harvest",
+    "start_time": "2026-10-29T13:00:00-04:00",
+    "end_time": "2026-10-29T15:00:00-04:00",
+    "location": "Science and Engineering Complex (SEC)"
+  },
+  {
+    "title": "Fill Your Cup at Happy Harvest",
+    "start_time": "2026-10-29T13:00:00-04:00",
+    "end_time": "2026-10-29T15:00:00-04:00",
+    "location": "Science and Engineering Complex (SEC)"
+  },
+  {
+    "title": "Computer Science Colloquium Series -  David Alvarez-Melis (Harvard SEAS)",
+    "start_time": "2026-10-29T14:30:00-04:00",
+    "end_time": "2026-10-29T15:30:00-04:00",
+    "location": "Science and Engineering Complex (SEC)"
+  },
+  {
+    "title": "Human-in-the-Loop robot learning",
+    "start_time": "2026-10-30T15:00:00-04:00",
+    "end_time": "2026-10-30T16:00:00-04:00",
+    "location": "SEC"
+  },
+  {
+    "title": "Lab-2-Market Office Hours",
+    "start_time": "2026-11-05T12:00:00-05:00",
+    "end_time": "2026-11-05T14:00:00-05:00",
+    "location": "Science and Engineering Complex (SEC)"
+  },
+  {
+    "title": "Lab-2-Market Office Hours",
+    "start_time": "2026-11-05T12:00:00-05:00",
+    "end_time": "2026-11-05T14:00:00-05:00",
+    "location": "Science and Engineering Complex (SEC)"
+  },
+  {
+    "title": "Computer Science Colloquium Series - Nisarg Shah (U Toronto)",
+    "start_time": "2026-11-05T14:30:00-05:00",
+    "end_time": "2026-11-05T15:30:00-05:00",
+    "location": "Science and Engineering Complex (SEC)"
+  },
+  {
+    "title": "Deducing stratospheric transport from trace gas measurements: Are we there yet?",
+    "start_time": "2026-11-06T12:00:00-05:00",
+    "end_time": "2026-11-06T13:00:00-05:00",
+    "location": "Pierce Hall"
+  },
+  {
+    "title": "Pilar Cossio: Quantifying RNA Folding Ensembles from Unclassified Cryo-EM Particle Images",
+    "start_time": "2026-11-06T12:00:00-05:00",
+    "end_time": "2026-11-06T13:00:00-05:00",
+    "location": "Maxwell Dworkin"
+  }
+]

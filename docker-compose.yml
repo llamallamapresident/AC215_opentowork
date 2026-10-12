@@ -47,8 +47,35 @@ services:
 
   llm-service:
     build: ./llm-service
+    environment:
+      # Unset on your machine means STUB MODE: the gateway synthesises
+      # schema-valid responses and needs no credentials, so a fresh clone
+      # still comes up. Export these in your shell to call the real model:
+      #   export UPSTREAM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+      #   export UPSTREAM_API_KEY=...
+      UPSTREAM_BASE_URL: ${UPSTREAM_BASE_URL:-}
+      UPSTREAM_API_KEY: ${UPSTREAM_API_KEY:-}
+      # Per-route overrides. Phase 2 points chat at self-hosted vLLM while
+      # embeddings stay on Gemini.
+      CHAT_UPSTREAM_BASE_URL: ${CHAT_UPSTREAM_BASE_URL:-}
+      CHAT_UPSTREAM_API_KEY: ${CHAT_UPSTREAM_API_KEY:-}
+      EMBEDDING_UPSTREAM_BASE_URL: ${EMBEDDING_UPSTREAM_BASE_URL:-}
+      EMBEDDING_UPSTREAM_API_KEY: ${EMBEDDING_UPSTREAM_API_KEY:-}
+      CHAT_MODEL: ${CHAT_MODEL:-gemini-3.5-flash-lite}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-2}
+      # Fixed by team decision: pgvector cannot index above ~2000 dimensions.
+      EMBEDDING_DIM: "768"
+      # Thinking cannot be disabled on Gemini 3.x; a budget of 0 is rejected.
+      THINKING_LEVEL: ${THINKING_LEVEL:-minimal}
+      # No incoming auth locally. Must be set before any public deployment.
+      GATEWAY_API_KEY: ${GATEWAY_API_KEY:-}
     ports:
       - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   extractor:
     build:
