@@ -35,9 +35,11 @@ The course provides GCP credits. `CLAUDE.md` previously recorded "AWS EC2/EKS" a
 target for self-hosting; that is superseded here. AWS credits are held only as a
 contingency.
 
-The credit is **$50 per student**, not the $300 this plan was first drafted against,
-which materially changes how self-hosting is scoped — see Phase 2. It is valid until
-2027-09-02 and carries no service restrictions, so GPUs are permitted.
+The credit on this project's billing account is **$50**, not the $300 this plan was
+first drafted against, which materially changes how self-hosting is scoped — see
+Phase 2. It is valid until 2027-09-02 and carries no service restrictions, so GPUs are
+permitted. Whether every team member receives the same $50 is not confirmed; it is
+listed under open items because it decides how much the team collectively has.
 
 Credits cannot be pooled: they belong to a billing account, and a project bills to one
 account at a time. If this project's credit runs low, the fix is to relink it to a
