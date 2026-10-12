@@ -41,8 +41,22 @@ from fastapi.responses import JSONResponse
 from jsonschema import Draft202012Validator
 
 import schema_tools
+import transport
 import upstream
+import upstream_openai
 from config import config
+
+# Each upstream speaks a different wire protocol. Which one a route uses is
+# resolved per request so that tests, which reload config, see the change.
+ADAPTERS = {"gemini": upstream, "openai": upstream_openai}
+
+
+def chat_adapter():
+    return ADAPTERS.get(config.chat_upstream_kind, upstream)
+
+
+def embedding_adapter():
+    return ADAPTERS.get(config.embedding_upstream_kind, upstream)
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("llm-service")
@@ -119,6 +133,10 @@ def health():
             config.embedding_model if config.embeddings_are_live else None
         ),
         "embedding_dim": config.embedding_dim,
+        "chat_upstream": config.chat_upstream_kind if config.chat_is_live else None,
+        "embedding_upstream": (
+            config.embedding_upstream_kind if config.embeddings_are_live else None
+        ),
         "auth_required": bool(config.gateway_api_key),
     }
 
@@ -157,7 +175,7 @@ async def chat_completions(request: Request, authorization: str | None = Header(
 
     upstream_schema = None
     if requested_schema is not None:
-        upstream_schema, dropped = schema_tools.sanitize_for_gemini(requested_schema)
+        upstream_schema, dropped = chat_adapter().prepare_schema(requested_schema)
         if dropped:
             # These constraints are no longer asked of the model -- which is
             # precisely why the response is validated against the original.
@@ -172,7 +190,7 @@ async def chat_completions(request: Request, authorization: str | None = Header(
 
     for attempt in range(2):
         try:
-            text, usage = upstream.chat(
+            text, usage = chat_adapter().chat(
                 attempt_messages,
                 base_url=config.chat_base_url,
                 api_key=config.chat_api_key,
@@ -184,7 +202,7 @@ async def chat_completions(request: Request, authorization: str | None = Header(
                 timeout=config.request_timeout,
                 max_attempts=config.max_backoff_attempts,
             )
-        except upstream.UpstreamError as exc:
+        except transport.UpstreamError as exc:
             raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
 
         if not wants_json:
@@ -333,7 +351,7 @@ async def embeddings(request: Request, authorization: str | None = Header(None))
         usage = {"prompt_tokens": 0, "total_tokens": 0}
     else:
         try:
-            vectors, usage = upstream.embed(
+            vectors, usage = embedding_adapter().embed(
                 inputs,
                 base_url=config.embedding_base_url,
                 api_key=config.embedding_api_key,
@@ -342,7 +360,7 @@ async def embeddings(request: Request, authorization: str | None = Header(None))
                 timeout=config.request_timeout,
                 max_attempts=config.max_backoff_attempts,
             )
-        except upstream.UpstreamError as exc:
+        except transport.UpstreamError as exc:
             raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
         vectors = [_enforce_dimension(v, dim, i) for i, v in enumerate(vectors)]
 

@@ -119,12 +119,35 @@ Everything is an environment variable; see `.env.example`.
 |---|---|---|
 | `UPSTREAM_BASE_URL` / `UPSTREAM_API_KEY` | unset | Unset ⇒ stub mode |
 | `CHAT_UPSTREAM_*` / `EMBEDDING_UPSTREAM_*` | fall back to the above | Per-route override |
+| `CHAT_UPSTREAM_KIND` / `EMBEDDING_UPSTREAM_KIND` | inferred from the hostname | `gemini` or `openai`. Only set if the guess is wrong |
 | `CHAT_MODEL` | `gemini-3.5-flash-lite` | Pinned, never a `-latest` alias |
 | `EMBEDDING_MODEL` | `gemini-embedding-2` | |
 | `EMBEDDING_DIM` | `768` | Team decision; do not change alone |
 | `THINKING_LEVEL` | `minimal` | `MINIMAL\|LOW\|MEDIUM\|HIGH`. A budget of `0` is rejected by Gemini 3.x |
 | `GATEWAY_API_KEY` | unset | Unset ⇒ no auth. **Must** be set before any public deployment |
 | `RATE_LIMIT_PER_MIN` | `60` | Per caller, per process |
+
+## Pointing chat at a self-hosted model
+
+The gateway speaks two upstream protocols. Google's endpoints use Gemini's
+native API; vLLM, Ollama and OpenAI use the OpenAI-compatible one. Which to
+use is inferred from the hostname, so switching is a URL change:
+
+```bash
+# chat served by vLLM on a GCE instance, embeddings still on Gemini
+export CHAT_UPSTREAM_BASE_URL=http://10.128.0.2:8000/v1
+export EMBEDDING_UPSTREAM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+export EMBEDDING_UPSTREAM_API_KEY=...
+export CHAT_MODEL=Qwen/Qwen2.5-7B-Instruct
+
+curl -s localhost:8001/health   # chat_upstream: openai, embedding_upstream: gemini
+```
+
+Callers see no difference: same routes, same shapes, same JSON guarantee.
+
+**Embeddings stay on Gemini permanently.** Changing the embedding model would
+invalidate every stored vector, since a matching dimension does not mean a
+matching vector space. Only chat moves.
 
 ## Running and testing
 

@@ -19,6 +19,20 @@ def _get(name: str, fallback: str | None = None) -> str | None:
     return value.strip() if value and value.strip() else fallback
 
 
+GOOGLE_HOSTS = ("generativelanguage.googleapis.com", "aiplatform.googleapis.com")
+
+
+def _infer_kind(base_url: str | None) -> str:
+    """Guess the upstream's protocol from its hostname.
+
+    Google's own endpoints speak the native Gemini API; anything else -- vLLM,
+    Ollama, OpenAI -- speaks the OpenAI-compatible one.
+    """
+    if base_url and any(host in base_url for host in GOOGLE_HOSTS):
+        return "gemini"
+    return "openai" if base_url else "gemini"
+
+
 class Config:
     def __init__(self) -> None:
         shared_url = _get("UPSTREAM_BASE_URL")
@@ -28,6 +42,14 @@ class Config:
         self.chat_api_key = _get("CHAT_UPSTREAM_API_KEY", shared_key)
         self.embedding_base_url = _get("EMBEDDING_UPSTREAM_BASE_URL", shared_url)
         self.embedding_api_key = _get("EMBEDDING_UPSTREAM_API_KEY", shared_key)
+
+        # Which wire protocol each upstream speaks. Inferred from the URL so
+        # that moving chat to a self-hosted vLLM server stays a URL change,
+        # as the project requires; override only if the guess is wrong.
+        self.chat_upstream_kind = _get(
+            "CHAT_UPSTREAM_KIND", _infer_kind(self.chat_base_url))
+        self.embedding_upstream_kind = _get(
+            "EMBEDDING_UPSTREAM_KIND", _infer_kind(self.embedding_base_url))
 
         self.chat_model = _get("CHAT_MODEL", "gemini-3.5-flash-lite")
         self.embedding_model = _get("EMBEDDING_MODEL", "gemini-embedding-2")

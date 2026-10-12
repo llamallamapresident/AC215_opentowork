@@ -11,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import transport  # noqa: E402
 import upstream  # noqa: E402
 
 
@@ -47,7 +48,7 @@ class FakeClient:
 def patch_httpx(monkeypatch, responses):
     record = []
     monkeypatch.setattr(
-        upstream.httpx, "Client", lambda **kwargs: FakeClient(responses, record)
+        transport.httpx, "Client", lambda **kwargs: FakeClient(responses, record)
     )
     return record
 
@@ -121,7 +122,7 @@ def test_structured_content_parts_are_flattened(monkeypatch):
 
 def test_a_request_with_no_usable_messages_is_rejected(monkeypatch):
     patch_httpx(monkeypatch, [])
-    with pytest.raises(upstream.UpstreamError) as exc:
+    with pytest.raises(transport.UpstreamError) as exc:
         upstream.chat(
             [{"role": "system", "content": "only a system prompt"}],
             base_url="https://example.com/v1beta",
@@ -245,7 +246,7 @@ def test_a_blocked_prompt_raises_rather_than_returning_empty(monkeypatch):
         [FakeResponse({"candidates": [], "promptFeedback": {"blockReason": "SAFETY"}})],
     )
 
-    with pytest.raises(upstream.UpstreamError, match="SAFETY"):
+    with pytest.raises(transport.UpstreamError, match="SAFETY"):
         upstream.chat(
             [{"role": "user", "content": "x"}],
             base_url="https://example.com/v1beta",
@@ -299,7 +300,7 @@ def test_multiple_inputs_use_the_batch_endpoint(monkeypatch):
 def test_a_short_batch_response_is_an_error(monkeypatch):
     patch_httpx(monkeypatch, [FakeResponse({"embeddings": [{"values": [0.1]}]})])
 
-    with pytest.raises(upstream.UpstreamError, match="1 embeddings for 2 inputs"):
+    with pytest.raises(transport.UpstreamError, match="1 embeddings for 2 inputs"):
         upstream.embed(
             ["a", "b"],
             base_url="https://example.com/v1beta",
@@ -316,7 +317,7 @@ def test_a_short_batch_response_is_an_error(monkeypatch):
 def test_rate_limits_are_retried(monkeypatch):
     """Gemini's free tier rate-limits readily; that must not surface to the
     caller as a failure."""
-    monkeypatch.setattr(upstream.time, "sleep", lambda _: None)
+    monkeypatch.setattr(transport.time, "sleep", lambda _: None)
     record = patch_httpx(
         monkeypatch,
         [FakeResponse({"error": "slow down"}, 429), FakeResponse(chat_payload("done"))],
@@ -335,12 +336,12 @@ def test_rate_limits_are_retried(monkeypatch):
 
 def test_client_errors_are_not_retried(monkeypatch):
     """A 400 means the request is wrong; retrying it just spends money."""
-    monkeypatch.setattr(upstream.time, "sleep", lambda _: None)
+    monkeypatch.setattr(transport.time, "sleep", lambda _: None)
     record = patch_httpx(
         monkeypatch, [FakeResponse({"error": {"message": "bad request"}}, 400)]
     )
 
-    with pytest.raises(upstream.UpstreamError, match="bad request"):
+    with pytest.raises(transport.UpstreamError, match="bad request"):
         upstream.chat(
             [{"role": "user", "content": "x"}],
             base_url="https://example.com/v1beta",
@@ -352,10 +353,10 @@ def test_client_errors_are_not_retried(monkeypatch):
 
 
 def test_retries_give_up_after_the_configured_number_of_attempts(monkeypatch):
-    monkeypatch.setattr(upstream.time, "sleep", lambda _: None)
+    monkeypatch.setattr(transport.time, "sleep", lambda _: None)
     record = patch_httpx(monkeypatch, [FakeResponse({}, 503)] * 3)
 
-    with pytest.raises(upstream.UpstreamError):
+    with pytest.raises(transport.UpstreamError):
         upstream.chat(
             [{"role": "user", "content": "x"}],
             base_url="https://example.com/v1beta",
