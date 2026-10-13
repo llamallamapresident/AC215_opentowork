@@ -15,7 +15,6 @@ POST /ask backed by pgvector plus the LLM at LLM_BASE_URL.
 """
 import json
 import os
-from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -37,13 +36,7 @@ DEMO_USER_ID = 1
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173")
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    db.create_tables_and_seed()
-    yield
-
-
-app = FastAPI(title="Yardbird backend (stub)", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Yardbird backend (stub)", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_ORIGIN, "http://localhost:5173", "http://127.0.0.1:5173"],
