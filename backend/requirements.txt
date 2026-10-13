@@ -3,3 +3,6 @@ uvicorn[standard]>=0.30
 psycopg[binary]>=3.2
 jsonschema[format-nongpl]>=4.23
 python-dotenv>=1.0
+# Schema migrations. Pulls in SQLAlchemy, which Alembic uses to connect and to
+# track applied revisions; the app itself still talks to Postgres via psycopg.
+alembic>=1.13
