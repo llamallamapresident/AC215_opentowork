@@ -6,14 +6,14 @@ info:
   description: |
     The full backend API for Yardbird. This spec is the contract between the
     backend, the frontend, and the extractor. It deliberately includes endpoints
-    the walking skeleton does not implement yet (auth, RSVP, /ask) so that
-    everyone builds against the same shape.
+    the backend does not implement yet so that everyone builds against the same
+    shape.
 
-    **Implemented by the skeleton:** `GET /health`, `GET /feed`,
-    `POST /events/{id}/interaction`, `POST /api/v1/events/ingest`.
-    The skeleton has no auth: every request acts as user 1.
+    **Implemented:** `GET /health`, `/auth/*`, `GET /feed`,
+    `POST /events/{id}/interaction`, `/events/{id}/rsvp`, `GET /me/rsvps`,
+    `POST /api/v1/events/ingest`.
 
-    **Not implemented yet:** `/auth/*`, `/events/{id}/rsvp`, `/me/rsvps`, `/ask`.
+    **Not implemented yet:** `/ask`.
   license:
     name: MIT
     identifier: MIT
@@ -120,10 +120,14 @@ paths:
       operationId: getFeed
       summary: Get the user's event feed
       description: |
-        Returns events ordered for this user. The skeleton returns every event,
-        newest `start_time` first, ignores `limit` and `cursor`, and always
-        returns `next_cursor: null`. The real version pages with an opaque
-        cursor and ranks events using the user's interactions.
+        Returns upcoming events ordered for this user, each with the user's
+        `rsvp_status`. Upcoming means not over yet: an event in progress is
+        included. Events the user has disliked are left out; saved events stay,
+        with their status.
+
+        The current version orders soonest first, ignores `limit` and `cursor`,
+        and always returns `next_cursor: null`. The real version pages with an
+        opaque cursor and ranks events using the user's interactions.
       parameters:
         - name: limit
           in: query
@@ -179,17 +183,29 @@ paths:
     post:
       tags: [rsvp]
       operationId: createRsvp
-      summary: RSVP to an event
-      description: Marks the event as one the user is going to. Idempotent.
+      summary: Save an event to the user's list
+      description: |
+        Saves the event to the user's list as `going` (the frontend's "Must go")
+        or `interested` ("Might go"). There is one entry per user and event, so
+        posting again changes the status instead of adding a second entry.
+        Without a body the status is `going`.
       parameters:
         - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RsvpRequest"
       responses:
         "204":
-          description: RSVP recorded (or already existed).
+          description: Saved, or the status was updated.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
     delete:
       tags: [rsvp]
       operationId: deleteRsvp
@@ -210,7 +226,9 @@ paths:
       tags: [rsvp]
       operationId: listMyRsvps
       summary: List the user's upcoming RSVPs
-      description: Events the user has RSVP'd to whose `start_time` is in the future, soonest first.
+      description: |
+        Events on the user's list, both `going` and `interested`, that are not
+        over yet, soonest first. Each has its `rsvp_status` filled in.
       responses:
         "200":
           description: Upcoming RSVPs.
@@ -407,8 +425,18 @@ components:
           format: uri
         rsvp_status:
           type: string
-          enum: [none, going]
-          description: Whether the current user has RSVP'd. Always `none` in the skeleton.
+          enum: [none, interested, going]
+          description: |
+            Whether the event is on the current user's list: `going` (Must go),
+            `interested` (Might go), or `none`.
+
+    RsvpRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [going, interested]
+          default: going
 
     FeedPage:
       type: object
