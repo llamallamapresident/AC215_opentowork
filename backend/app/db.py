@@ -4,9 +4,8 @@ What it stubs: a connection pool.
 What it does: opens one psycopg connection per call using DATABASE_URL. The
 schema now lives in alembic/versions/ and is applied by `alembic upgrade head`
 before the server starts (see the Dockerfile), not by this module.
-What the real version should do: pool connections, add password_hash to users,
-add an rsvps table, and add a pgvector `embedding` column on events -- each as
-its own migration.
+What the real version should do: pool connections, add an rsvps table, and
+add a pgvector `embedding` column on events -- each as its own migration.
 """
 import os
 
@@ -78,3 +77,27 @@ def upsert_event(conn, event: dict) -> bool:
     ).fetchone()
     # xmax = 0 is the Postgres idiom for "this row was inserted, not updated, by this statement".
     return bool(row["inserted"])
+
+
+def create_user(conn, email: str, password_hash: str) -> dict:
+    """Insert one account. Raises psycopg.errors.UniqueViolation if the email is taken."""
+    return conn.execute(
+        "INSERT INTO users (email, password_hash) VALUES (%s, %s) RETURNING id, email, created_at",
+        (email, password_hash),
+    ).fetchone()
+
+
+def get_user_by_email(conn, email: str) -> dict | None:
+    return conn.execute(
+        "SELECT id, email, password_hash FROM users WHERE email = %s", (email,)
+    ).fetchone()
+
+
+def get_user_by_id(conn, user_id: int) -> dict | None:
+    return conn.execute(
+        "SELECT id, email FROM users WHERE id = %s", (user_id,)
+    ).fetchone()
+
+
+def event_exists(conn, event_id: int) -> bool:
+    return conn.execute("SELECT 1 FROM events WHERE id = %s", (event_id,)).fetchone() is not None
