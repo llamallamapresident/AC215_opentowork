@@ -1,7 +1,7 @@
 # Yardbird frontend design
 
-Owner: Austin. Written 2026-10-12 for the 10/20 milestone. Steps 1 to 6 of the build
-order are done; step 7 waits on the backend. Layout borrows from Luma
+Owner: Austin. Written 2026-10-12 for the 10/20 milestone. All seven steps of the build
+order are done. Layout borrows from Luma
 (screenshots in `frontend/inspiration/`, kept out of git).
 
 This is the "sketches and field list" from the Pipeline doc. Sections 1 and 2 are the
@@ -186,19 +186,19 @@ in priority order, with the contract edits. That file is the one to keep up to d
 
 Each step ends with something you can click on. Status as of 2026-10-12.
 
-1. **Skeleton. (done).** React Router, the top bar, four empty routes, one `styles.css` with the
+1. **Skeleton (done).** React Router, the top bar, four empty routes, one `styles.css` with the
    dark theme, and `src/api.js` with a mock switch. The mock reshapes
    `contracts/fixtures/events.json` into EventCards the same way the backend does.
-2. **Sign in and register. (done).** Token in localStorage, a wrapper that redirects signed-out
+2. **Sign in and register (done).** Token in localStorage, a wrapper that redirects signed-out
    users to `/login`, Sign out.
-3. **Discover. (done).** The tile component, the two-column grid, the image placeholder, the
+3. **Discover (done).** The tile component, the two-column grid, the image placeholder, the
    Must go shortcut.
-4. **Event detail. (done).** The panel, all sections from the wireframe, the three decisions
+4. **Event detail (done).** The panel, all sections from the wireframe, the three decisions
    working against the mock.
-5. **My list. (done).** Filter, badge, Remove, empty state.
-6. **Static build. (done).** Multi-stage Dockerfile (Node build, nginx serve, `try_files`
+5. **My list (done).** Filter, badge, Remove, empty state.
+6. **Static build (done).** Multi-stage Dockerfile (Node build, nginx serve, `try_files`
    fallback), `docker-compose.yml` update, `frontend/README.md`.
-7. **Real mode. (waiting on BACKEND_NEEDS.md items 1 to 6).** Flip the mock off against Simon's backend, fix what breaks, open the PR.
+7. **Real mode (done).** Flip the mock off against Simon's backend, fix what breaks, open the PR.
 
 ## 7. Technical choices
 

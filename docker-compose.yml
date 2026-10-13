@@ -1,9 +1,9 @@
-# Local walking skeleton. `docker compose up --build` from a fresh clone ends with
-# the frontend at http://localhost:5173: create an account with any email and you see
-# the 25 fixture events.
+# Local stack. `docker compose up --build` from a fresh clone ends with the frontend
+# at http://localhost:5173: create an account with any email and you see the fixture
+# events that have not happened yet.
 #
 #   postgres     database, credentials match the backend's DATABASE_URL default
-#   backend      FastAPI stub on :8000 (creates tables, seeds user 1)
+#   backend      FastAPI on :8000 (applies migrations, then serves)
 #   llm-service  OpenAI-compatible stub on :8001 (nothing calls it yet)
 #   extractor    one-shot job: posts the fixture events to the backend, then exits
 #   frontend     static bundle served by nginx on :5173
@@ -35,6 +35,10 @@ services:
       LLM_BASE_URL: http://llm-service:8001/v1
       JWT_SECRET: dev-only-not-a-secret
       FRONTEND_ORIGIN: http://localhost:5173
+      # Off: every request needs a valid token, as openapi.yaml specifies. The backend's
+      # own default is on (token-less requests act as the demo user), so any other
+      # deployment must set this to false too, until the shim is deleted.
+      ALLOW_ANONYMOUS: ${ALLOW_ANONYMOUS:-false}
     ports:
       - "8000:8000"
     depends_on:
@@ -100,11 +104,10 @@ services:
       args:
         # The browser calls this, so it is the host-visible backend URL, not the service name.
         VITE_API_BASE_URL: http://localhost:8000
-        # true: the frontend answers every API call from its built-in mock, so the whole
-        # app works today. Flip the default to false once the backend implements
-        # frontend/BACKEND_NEEDS.md (auth, RSVPs). To try the real backend before then:
-        #   VITE_USE_MOCK=false docker compose up --build
-        VITE_USE_MOCK: ${VITE_USE_MOCK:-true}
+        # false: the frontend calls the backend. true: it answers every call from its
+        # built-in mock instead, which is handy for a frontend-only demo:
+        #   VITE_USE_MOCK=true docker compose up --build --no-deps frontend
+        VITE_USE_MOCK: ${VITE_USE_MOCK:-false}
     ports:
       # nginx listens on 80 inside; stays 5173 outside so the URL and the backend's CORS
       # allow-list (FRONTEND_ORIGIN) do not change.

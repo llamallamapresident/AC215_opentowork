@@ -46,7 +46,7 @@ docker-compose.yml  postgres + backend + llm-service + extractor (one-shot) + fr
 ```bash
 docker compose up --build          # everything; frontend at http://localhost:5173
 docker compose logs extractor      # should end with "ingest response: 200 {"inserted":25,"updated":0}"
-curl http://localhost:8000/feed    # 25 EventCards, newest start_time first
+curl -i http://localhost:8000/feed # 401: every route but /health, /auth/*, and ingest needs a token
 docker compose down -v             # stop and wipe the database
 ```
 
@@ -64,7 +64,7 @@ cd extractor && cp .env.example .env && pip install -r requirements.txt && pytho
 
 - Contracts: `python contracts/validate_fixtures.py` and `npx --yes @redocly/cli@latest lint contracts/openapi.yaml` (both run in CI on every push).
 - Frontend: `cd frontend && npm test` (Vitest: formatters and the mock backend's behavior).
-- End to end: `docker compose up --build`, then check the three things listed under "How to run". The frontend builds with its mock on by default; with `VITE_USE_MOCK=false docker compose up --build`, a Like in the UI should add a row: `docker compose exec postgres psql -U yardbird -c "select * from interactions"`.
+- End to end: `docker compose up --build`, then check the things listed under "How to run", sign up at http://localhost:5173, and press Must go on an event. It should add a row: `docker compose exec postgres psql -U yardbird -c "select * from rsvps"`.
 - Backend: `cd backend && pip install -r requirements-dev.txt && pytest` against a running Postgres (`docker compose up -d postgres`, then `alembic upgrade head`). Tests create their own users and events.
 
 ## Conventions
@@ -86,12 +86,12 @@ cd extractor && cp .env.example .env && pip install -r requirements.txt && pytho
 | `docker-compose.yml`, Dockerfiles | **Real** (dev-grade) | Dev servers, no secrets management | Production images and `k8s/` manifests |
 | CI `contracts.yml` | **Real** | Validates fixtures, lints spec | Add service tests as they appear |
 | `backend` ingest + schema | Real logic, stub-grade | Validates against the schema, upserts. Alembic migrations run on container start | Service credential on ingest |
-| `backend` auth | **Real** | Register, login, JWT bearer tokens (Argon2 hashes, 24h expiry). Temporary `ALLOW_ANONYMOUS` shim serves token-less feed and interaction requests as the demo user unless set to false | Delete the shim |
+| `backend` auth | **Real** | Register, login, JWT bearer tokens (Argon2 hashes, 24h expiry). Temporary `ALLOW_ANONYMOUS` shim serves token-less feed and interaction requests as the demo user; its code default is on, compose sets it to false | Delete the shim |
 | `backend` `/feed` | Real logic, stub-grade | Upcoming events the user has not disliked, soonest first, with real `rsvp_status`. Ignores `limit`/`cursor` | Cursor paging, per-user ranking |
 | `backend` `/events/{id}/interaction` | **Real** | Records for the token's user, 404 on unknown id | |
 | `backend` RSVPs | **Real** | `POST`/`DELETE /events/{id}/rsvp` with `going` or `interested`, `GET /me/rsvps`. Always need a token | |
 | `backend` `/ask` | Missing | Not implemented | Per `openapi.yaml` |
 | `extractor` | Stub | Prints target URLs, posts the fixture file | Fetch pages, call the LLM, validate, post |
 | `llm-service` | Stub | Canned string, fixed 768-dim vector | Gateway to Gemini: enforces JSON against the caller's schema, pins 768 dimensions, owns retries, holds the key. Stub mode stays, so compose works without credentials. Later, chat moves to self-hosted vLLM |
-| `frontend` | **Real**, on a mock backend | Every screen works against `src/mock.js` (fixture events, per-user saves in localStorage). Compose builds it in mock mode by default | Build with `VITE_USE_MOCK=false` once the backend implements `frontend/BACKEND_NEEDS.md`; later paging and `/ask` |
+| `frontend` | **Real** | Every screen works against the backend. `VITE_USE_MOCK=true` builds it against `src/mock.js` instead (fixture events, per-user saves in localStorage) | Paging, `/ask`, display fields in `frontend/BACKEND_NEEDS.md` |
 | `crawler`, `k8s` | Placeholder | README only | See each README |

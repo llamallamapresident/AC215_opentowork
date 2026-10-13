@@ -12,12 +12,18 @@ JavaScript, plain CSS.
 From the repo root, with only Docker installed:
 
 ```bash
-docker compose up --build --no-deps frontend
+docker compose up --build
 ```
 
 Open http://localhost:5173 and create an account with any email and a password of at
-least 8 characters. The app runs on its built-in mock of the backend (`src/mock.js`), so
-every button works and your saves survive a reload. `Ctrl+C` stops it.
+least 8 characters. Everything you do is stored by the backend. `Ctrl+C` stops it.
+
+Without the backend, the frontend can run on its built-in mock (`src/mock.js`). Every
+button still works, and saves are kept in your browser:
+
+```bash
+VITE_USE_MOCK=true docker compose up --build --no-deps frontend
+```
 
 ## Develop
 
@@ -41,24 +47,26 @@ docker run --rm -p 8080:80 yardbird-frontend                     # http://localh
 | Variable | Meaning | Default |
 |---|---|---|
 | `VITE_API_BASE_URL` | Where the browser sends API calls. Host-visible, not a Docker service name. | `http://localhost:8000` |
-| `VITE_USE_MOCK` | `true` answers every API call from `src/mock.js`. `false` calls the backend. | `true` in `.env.example` and in compose, until the backend is ready |
+| `VITE_USE_MOCK` | `true` answers every API call from `src/mock.js`. `false` calls the backend. | `false` in compose. `true` in `.env.example`, so `npm run dev` works without a backend |
 
 Vite bakes these into the bundle at **build** time. In Docker they are build args
 (see `docker-compose.yml`), so changing one means rebuilding the image, not restarting it.
 
 ## The backend
 
-Everything the app shows comes from the backend. The mock stands in for it today, and
-switching is one flag, no code change:
+Everything the app shows comes from the backend. Every backend call lives in
+`src/api.js`, one function per endpoint, matching `contracts/openapi.yaml`. The mock in
+`src/mock.js` answers the same calls when `VITE_USE_MOCK=true`, so switching is one flag
+and no code change. [BACKEND_NEEDS.md](BACKEND_NEEDS.md) tracks what the frontend has
+asked of the backend and what is still open.
+
+To develop against the real backend with hot reload, run the backend in compose and the
+dev server with the mock off:
 
 ```bash
-VITE_USE_MOCK=false docker compose up --build
+docker compose up -d --build postgres backend extractor
+cd frontend && VITE_USE_MOCK=false npm run dev
 ```
-
-That works end to end once the backend implements items 1 to 6 of
-[BACKEND_NEEDS.md](BACKEND_NEEDS.md): accounts, the token check, RSVPs, and a per-user
-feed. Every backend call lives in `src/api.js`, one function per endpoint, matching
-`contracts/openapi.yaml`.
 
 ## Layout
 

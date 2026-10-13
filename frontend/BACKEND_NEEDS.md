@@ -1,8 +1,9 @@
 # What the frontend needs from the backend
 
 For: Simon (backend), cc Russell. Contract items also concern Franco.
-Written 2026-10-12 by Austin. Updated 2026-10-13 after Simon's auth (PR 5) merged and
-the frontend was tested against it.
+Written 2026-10-12 by Austin. Updated 2026-10-13: Simon's auth (PR 5) is merged, and
+RSVPs and the per-user feed were added on `austin/frontend-mvp`, for Simon to review in
+that branch's PR.
 
 ## Status
 
@@ -11,8 +12,8 @@ the frontend was tested against it.
 | 1 | Register | **Done**, merged to main in PR 5. Tested with the real frontend. |
 | 2 | Login | **Done**, in main. Tested. |
 | 3 | Token on every call | **Done**, in main, but the temporary `ALLOW_ANONYMOUS` shim is still on. See "Before any deployment". |
-| 4 | RSVPs | Not started. Must go, Might go, and My list show "Not Found" in real mode. |
-| 5 | Per-user feed | Not started. The feed needs a token now, but is still newest first, with no saved status and disliked events still shown. |
+| 4 | RSVPs | **Done** on `austin/frontend-mvp`, waiting for that PR. Migration 0003, the three endpoints, 12 tests. |
+| 5 | Per-user feed | **Done** on `austin/frontend-mvp`, except ranking: upcoming only, disliked events hidden, real `rsvp_status`, soonest first. |
 | 6 | Interactions | **Done**, in main. Recorded for the real user, 404 for unknown events. |
 | 7-14 | Display fields, later items | Not started. Nothing breaks without them. |
 
@@ -21,14 +22,13 @@ the frontend was tested against it.
 Both sides agreed to track these here. Tick them in the PR that does each one.
 
 - [ ] **`ALLOW_ANONYMOUS` off, or the shim deleted.** With it on, anyone can read the feed
-  and write interactions without an account. The frontend never relies on it: it always
-  sends a token, and a signed-out visitor only ever sees the sign-in page. So it can be
-  turned off now that PR 5 is merged. Turning it off makes a bare `curl /feed` return 401,
-  so the "How to run" checks in CLAUDE.md and README.md need a token too.
+  and write interactions without an account. The frontend never relies on it. Compose now
+  sets it to false, and the run checks in CLAUDE.md and README.md use a token. **Still
+  open:** the backend's own default is true, so a deployment that does not set the
+  variable would have the shim on. Deleting the shim closes this for good.
 - [ ] **`JWT_SECRET`: 32+ random bytes, from a GCP secret.** The value in
   `docker-compose.yml` is a 21-byte dev placeholder and must never be the deployed one.
-- [ ] **Frontend built with `VITE_USE_MOCK=false`.** Flip the compose default once items
-  4 and 5 exist. Until then the frontend demo runs on its mock.
+- [x] **Frontend built with `VITE_USE_MOCK=false`.** The compose default is now false.
 
 ## Not needed by the frontend: `/me`
 
@@ -173,15 +173,16 @@ cannot send them until they are added.
 
 ## Trying the real backend
 
-From the repo root, once items 1 to 6 exist:
+From the repo root:
 
 ```bash
-VITE_USE_MOCK=false docker compose up --build
+docker compose up --build
 ```
 
-Then open http://localhost:5173, create an account, and use the app. Likes and RSVPs
-should show up in Postgres:
+Then open http://localhost:5173, create an account, and use the app. RSVPs and
+interactions show up in Postgres:
 
 ```bash
+docker compose exec postgres psql -U yardbird -c "select * from rsvps"
 docker compose exec postgres psql -U yardbird -c "select * from interactions"
 ```

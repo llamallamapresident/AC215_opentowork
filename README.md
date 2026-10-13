@@ -25,28 +25,32 @@ cd opentowork
 docker compose up --build
 ```
 
-Then open **http://localhost:5173**, create an account with any email and an 8+ character password, and you'll see the 25 fixture events. Until the backend has accounts and RSVPs, the frontend runs on a built-in mock of the backend; [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md) lists what the backend needs for the switch.
+Then open **http://localhost:5173**, create an account with any email and an 8+ character password, and you'll see the fixture events that have not happened yet. Must go and Might go save events to My list, and Not for me hides them; all of it is stored in Postgres under your account.
 
-To see only the frontend, without building the other services:
+To see only the frontend, running on its built-in mock of the backend instead:
 
 ```bash
-docker compose up --build --no-deps frontend
+VITE_USE_MOCK=true docker compose up --build --no-deps frontend
 ```
 
 What happened behind the scenes:
 
 1. Postgres started and passed its healthcheck.
-2. The backend created the `events`, `users`, and `interactions` tables and seeded user 1 (`demo@example.com`).
+2. The backend applied its database migrations: tables for events, users, interactions, and RSVPs.
 3. The extractor read `contracts/fixtures/targets.json`, printed the three URLs it would scrape, posted `contracts/fixtures/events.json` to the backend's ingest endpoint, printed `{"inserted": 25, "updated": 0}`, and exited.
-4. The frontend was built into static files and served by nginx. With its mock on (the default for now) it answers its own API calls from the same fixture events; with `VITE_USE_MOCK=false` it calls the backend.
+4. The frontend was built into static files and served by nginx. Your browser loads it and calls the backend on port 8000 with the token you get when you sign in.
 
 Useful checks:
 
 ```bash
 docker compose logs extractor                 # the ingest line above
-curl http://localhost:8000/feed               # 25 EventCards, newest start_time first
+curl -i http://localhost:8000/feed            # 401: the feed needs a token
+curl -X POST http://localhost:8000/auth/register -H 'Content-Type: application/json' \
+  -d '{"email":"check@example.com","password":"password123"}'   # {"token": "..."}; use /auth/login on a rerun
+curl -H "Authorization: Bearer <token>" http://localhost:8000/feed   # upcoming EventCards, soonest first
 curl http://localhost:8000/docs               # FastAPI's interactive docs
-docker compose exec postgres psql -U yardbird -c "select * from interactions"   # Likes, when the frontend runs with VITE_USE_MOCK=false
+docker compose exec postgres psql -U yardbird -c "select * from rsvps"          # what Must go and Might go saved
+docker compose exec postgres psql -U yardbird -c "select * from interactions"   # likes and dislikes
 docker compose down -v                        # stop everything and wipe the database
 ```
 
@@ -108,7 +112,7 @@ Every stub's entry file starts with a comment saying what it stubs, what it does
 |---|---|---|---|
 | **backend** | `backend/app/main.py` | Creates tables with plain SQL on startup and seeds user 1. `POST /api/v1/events/ingest` validates each event against `contracts/event.schema.json` and upserts on `(source_id, external_id)`. `GET /feed` returns every event as an `EventCard`, newest first, no paging. `POST /events/{id}/interaction` inserts a row for user 1. No auth; everyone is user 1. | JWT auth, cursor paging, per-user ranking (MVP: weight by liked sources), RSVP endpoints, `GET /me/rsvps`, `POST /ask` with pgvector. All already specified in `contracts/openapi.yaml`. |
 | **extractor** | `extractor/main.py` | Prints the three target URLs, then posts the fixture events file to the backend and exits. No fetching, no LLM. | Fetch each target page, send it to the LLM at `LLM_BASE_URL` with a prompt that returns schema-shaped records, validate, post. Later also images and emails. |
-| **frontend** | `frontend/src/App.jsx` | Real UI: sign in, Discover, event panel with Must go / Might go / Not for me, My list. Runs on a built-in mock of the backend (`src/mock.js`) until the backend has auth and RSVPs. See [`frontend/README.md`](frontend/README.md). | Switch to the real backend once it implements [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md); later paging and `/ask`. |
+| **frontend** | `frontend/src/App.jsx` | Real UI against the real backend: sign in, Discover, event panel with Must go / Might go / Not for me, My list. A built-in mock of the backend (`src/mock.js`) is one build flag away. See [`frontend/README.md`](frontend/README.md). | Paging, `/ask`, and the display fields in [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md). |
 | **llm-service** | `llm-service/main.py` | `POST /v1/chat/completions` returns a fixed string; `POST /v1/embeddings` returns a fixed 768-dimension vector. OpenAI request and response shapes. | A gateway keeping these two routes while calling Gemini upstream: enforces JSON against the caller's schema, pins embeddings to 768 dimensions, owns retries, and holds the API key so no other service needs one. Stub mode remains, so `docker compose up` works without credentials. See [`docs/decisions/0001-llm-serving.md`](docs/decisions/0001-llm-serving.md). |
 | **crawler** | `crawler/README.md` | Nothing yet. | Discover event pages and emit them in the `targets.json` format. |
 | **k8s** | `k8s/README.md` | Nothing yet. | One manifest per service. |
