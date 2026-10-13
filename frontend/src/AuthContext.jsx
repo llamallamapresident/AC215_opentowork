@@ -22,11 +22,15 @@ export function AuthProvider({ children }) {
     setSession({ token, email })
   }
 
+  // The backend lowercases emails, so Austin@X and austin@x are one account. Doing the
+  // same here keeps the top bar showing the account's email, not what was typed.
+  const normalize = (email) => email.trim().toLowerCase()
+
   const value = {
     /** null when signed out, otherwise { token, email }. */
     session,
-    signIn: async (email, password) => start(email, await api.login(email, password)),
-    register: async (email, password) => start(email, await api.register(email, password)),
+    signIn: async (email, password) => start(normalize(email), await api.login(normalize(email), password)),
+    register: async (email, password) => start(normalize(email), await api.register(normalize(email), password)),
     signOut: () => {
       clearSession()
       setSession(null)

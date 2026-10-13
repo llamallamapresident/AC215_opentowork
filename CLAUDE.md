@@ -75,7 +75,7 @@ cd extractor && cp .env.example .env && pip install -r requirements.txt && pytho
 - Backend paths follow `contracts/openapi.yaml` exactly, including the odd mix of `/feed` and `/api/v1/events/ingest`. Do not "tidy" paths without changing the spec.
 - Config comes from environment variables. Each service has a `.env.example`; real `.env` files are gitignored. docker-compose sets variables explicitly and does not read `.env` files.
 - Every stub entry file starts with a comment saying what it stubs, what it does, and what the real version should do. Keep that comment accurate when you replace the stub, then delete it when the stub is gone.
-- Docker build context for backend and extractor is the repo root so images can include `contracts/`. Other services build from their own folder.
+- Docker build context for backend, extractor, and frontend is the repo root so images can include `contracts/` (the frontend's mock imports the fixtures). Other services build from their own folder.
 - Python 3.12, no framework beyond FastAPI + psycopg. JavaScript (not TypeScript) in the frontend until the team decides otherwise.
 
 ## What is a stub vs real

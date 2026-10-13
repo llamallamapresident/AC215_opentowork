@@ -1,7 +1,40 @@
 # What the frontend needs from the backend
 
 For: Simon (backend), cc Russell. Contract items also concern Franco.
-Written 2026-10-12 by Austin. Status of each item is as of that date.
+Written 2026-10-12 by Austin. Updated 2026-10-13 after Simon's auth (PR 5) merged and
+the frontend was tested against it.
+
+## Status
+
+| # | Item | Status (2026-10-13, end of day) |
+|---|---|---|
+| 1 | Register | **Done**, merged to main in PR 5. Tested with the real frontend. |
+| 2 | Login | **Done**, in main. Tested. |
+| 3 | Token on every call | **Done**, in main, but the temporary `ALLOW_ANONYMOUS` shim is still on. See "Before any deployment". |
+| 4 | RSVPs | Not started. Must go, Might go, and My list show "Not Found" in real mode. |
+| 5 | Per-user feed | Not started. The feed needs a token now, but is still newest first, with no saved status and disliked events still shown. |
+| 6 | Interactions | **Done**, in main. Recorded for the real user, 404 for unknown events. |
+| 7-14 | Display fields, later items | Not started. Nothing breaks without them. |
+
+## Before any deployment
+
+Both sides agreed to track these here. Tick them in the PR that does each one.
+
+- [ ] **`ALLOW_ANONYMOUS` off, or the shim deleted.** With it on, anyone can read the feed
+  and write interactions without an account. The frontend never relies on it: it always
+  sends a token, and a signed-out visitor only ever sees the sign-in page. So it can be
+  turned off now that PR 5 is merged. Turning it off makes a bare `curl /feed` return 401,
+  so the "How to run" checks in CLAUDE.md and README.md need a token too.
+- [ ] **`JWT_SECRET`: 32+ random bytes, from a GCP secret.** The value in
+  `docker-compose.yml` is a 21-byte dev placeholder and must never be the deployed one.
+- [ ] **Frontend built with `VITE_USE_MOCK=false`.** Flip the compose default once items
+  4 and 5 exist. Until then the frontend demo runs on its mock.
+
+## Not needed by the frontend: `/me`
+
+The frontend shows the email the user signed in with, lowercased like the backend, and
+learns that a token is bad from the 401 on its next call. So it does not need a "who am I"
+endpoint. It would become useful for a profile page or for display names.
 
 The frontend is finished against a local stand-in for the backend, `src/mock.js`. Every
 item below is something the mock does today that the real backend does not yet. When
@@ -44,7 +77,7 @@ Every request except register and login carries `Authorization: Bearer <token>`.
 ### 2. `POST /auth/login`
 
 - Body `{email, password}`. `200 {token}` on success.
-- `401 {detail: "Wrong email or password."}` for an unknown email or a wrong password.
+- `401 {detail: "Invalid email or password"}` for an unknown email or a wrong password.
   Same message for both, so the response does not reveal which emails exist.
 - Mock reference: `login()`.
 

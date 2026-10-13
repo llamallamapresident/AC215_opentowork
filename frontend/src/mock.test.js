@@ -40,6 +40,12 @@ describe('accounts', () => {
     await expect(mock.login('a@college.edu', 'password123')).resolves.toHaveProperty('token')
   })
 
+  it('treats emails case-insensitively, like the backend', async () => {
+    await mock.register('Austin@College.edu', 'password123')
+    await expect(mock.register('austin@college.edu', 'password123')).rejects.toMatchObject({ status: 409 })
+    await expect(mock.login('AUSTIN@college.edu', 'password123')).resolves.toHaveProperty('token')
+  })
+
   it('refuses list calls when signed out', async () => {
     clearSession()
     await expect(mock.getFeed()).rejects.toMatchObject({ status: 401 })

@@ -106,8 +106,9 @@ function checkCredentials(email, password) {
 /** POST /auth/register */
 export async function register(email, password) {
   await sleep()
+  email = email.toLowerCase() // the backend treats emails case-insensitively
   checkCredentials(email, password)
-  if (Object.hasOwn(db.users, email)) throw new ApiError(409, 'An account with this email already exists.')
+  if (Object.hasOwn(db.users, email)) throw new ApiError(409, 'An account with this email already exists')
   db.users[email] = password
   persist()
   return { token: `mock-token-for-${email}` }
@@ -116,9 +117,10 @@ export async function register(email, password) {
 /** POST /auth/login */
 export async function login(email, password) {
   await sleep()
+  email = email.toLowerCase()
   checkCredentials(email, password)
   if (!Object.hasOwn(db.users, email) || db.users[email] !== password) {
-    throw new ApiError(401, 'Wrong email or password.')
+    throw new ApiError(401, 'Invalid email or password')
   }
   return { token: `mock-token-for-${email}` }
 }
