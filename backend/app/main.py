@@ -8,9 +8,12 @@ What it does:
     POST /api/v1/events/ingest      validate against contracts/event.schema.json, upsert
     GET  /feed                      every event as an EventCard, newest start_time first
     POST /events/{id}/interaction   record like/dislike/skip for the caller
-Auth is real: /feed and /events/{id}/interaction require a bearer token and
-act as whoever it identifies. /health and /auth/* are public, and ingest is
-public because the spec marks it `security: []`.
+Auth is real: /feed and /events/{id}/interaction act as whoever the bearer
+token identifies. /health and /auth/* are public, and ingest is public because
+the spec marks it `security: []`.
+While ALLOW_ANONYMOUS is on (the default, temporarily), a request with no
+Authorization header at all is served as the demo user rather than 401, so the
+frontend keeps working until it has a login screen. A bad token is still 401.
 What the real version should do: cursor paging and per-user ranking on /feed
 (MVP: weight by the sources the user likes); POST/DELETE /events/{id}/rsvp and
 GET /me/rsvps, which is what makes `rsvp_status` real instead of always "none";
@@ -18,13 +21,14 @@ a service credential on ingest; and POST /ask backed by pgvector plus the LLM
 at LLM_BASE_URL.
 """
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Literal
 
 import psycopg
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jsonschema import Draft202012Validator
@@ -40,6 +44,26 @@ event_validator = Draft202012Validator(EVENT_SCHEMA, format_checker=Draft202012V
 
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173")
 
+# TEMPORARY. While the frontend has no login screen, a request with no
+# Authorization header is served as the seeded demo user instead of 401, so
+# `docker compose up` still shows a working feed. Set ALLOW_ANONYMOUS=false to
+# get the behaviour contracts/openapi.yaml actually specifies.
+#
+# This must be false before any deployment: with it on, anyone can read the
+# feed and write interactions without an account. Delete this flag, and
+# get_current_user_or_demo below, once Austin's login ships.
+ALLOW_ANONYMOUS = os.environ.get("ALLOW_ANONYMOUS", "true").lower() in {"1", "true", "yes"}
+DEMO_USER_EMAIL = "demo@example.com"
+
+logger = logging.getLogger("yardbird.backend")
+
+
+if ALLOW_ANONYMOUS:
+    logger.warning(
+        "ALLOW_ANONYMOUS is on: requests without a bearer token are served as %s. "
+        "This is a temporary shim for the frontend and MUST be off in deployment.",
+        DEMO_USER_EMAIL,
+    )
 
 app = FastAPI(title="Yardbird backend (stub)", version="0.1.0")
 app.add_middleware(
@@ -91,6 +115,38 @@ def get_current_user(
         user = db.get_user_by_id(conn, user_id)
     # A token that is correctly signed but names a deleted account is still a
     # 401: the token is valid, the user is not.
+    if user is None:
+        raise unauthorized()
+    return user
+
+
+def get_current_user_or_demo(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> dict:
+    """get_current_user, but a request with no Authorization header at all
+    falls back to the demo user.
+
+    TEMPORARY -- see ALLOW_ANONYMOUS above. Note what this does NOT do: any
+    Authorization header that is present but unusable is still a 401. Falling
+    back there would silently downgrade an expired session into a shared
+    account, so a logged-in user whose token aged out would start writing
+    interactions as someone else.
+
+    The raw header has to be checked directly, because HTTPBearer(auto_error=
+    False) hands back None for a *malformed* header ("Basic ...", a bare token
+    with no scheme, an empty "Bearer ") exactly as it does for a missing one.
+    Keying the fallback on `credentials is None` alone would let all of those
+    through as the demo user.
+    """
+    if credentials is not None:
+        return get_current_user(credentials)
+    if request.headers.get("Authorization") is not None:
+        raise unauthorized()
+    if not ALLOW_ANONYMOUS:
+        raise unauthorized()
+    with db.connect() as conn:
+        user = db.get_user_by_email(conn, DEMO_USER_EMAIL)
     if user is None:
         raise unauthorized()
     return user
@@ -164,7 +220,7 @@ def ingest_events(events: list[dict]):
 
 
 @app.get("/feed")
-def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(get_current_user)):
+def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(get_current_user_or_demo)):
     # limit and cursor are accepted but ignored; the whole table comes back.
     # Ranking does not use `user` yet -- that arrives with source weights.
     with db.connect() as conn:
@@ -173,7 +229,7 @@ def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(ge
 
 
 @app.post("/events/{event_id}/interaction", status_code=204)
-def record_interaction(event_id: int, body: Interaction, user: dict = Depends(get_current_user)):
+def record_interaction(event_id: int, body: Interaction, user: dict = Depends(get_current_user_or_demo)):
     with db.connect() as conn:
         # Checked inside the same transaction as the insert, so the event
         # cannot vanish between the two statements.

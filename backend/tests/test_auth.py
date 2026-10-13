@@ -1,8 +1,7 @@
 """Registration, login, and the bearer-token dependency."""
-import psycopg
 import pytest
 
-from app import db, security
+from app import db, main, security
 
 
 # --- register ---------------------------------------------------------------
@@ -88,13 +87,13 @@ def test_the_seeded_demo_user_cannot_be_logged_into(client):
 # --- the dependency ---------------------------------------------------------
 
 @pytest.mark.parametrize("headers", [
-    {},
     {"Authorization": "Bearer "},
     {"Authorization": "Bearer not-a-jwt"},
     {"Authorization": "some-token-without-the-scheme"},
     {"Authorization": "Basic dXNlcjpwYXNz"},
 ])
 def test_protected_routes_reject_bad_credentials_with_401(client, headers):
+    """A token that is present but bad is always 401, shim or no shim."""
     assert client.get("/feed", headers=headers).status_code == 401
 
 
@@ -113,6 +112,54 @@ def test_an_expired_token_is_rejected(client, registered, monkeypatch):
 def test_a_token_for_a_deleted_user_is_rejected(client):
     token = security.create_access_token(999_999_999)
     assert client.get("/feed", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+# --- the ALLOW_ANONYMOUS shim ----------------------------------------------
+# Temporary. Delete this section together with get_current_user_or_demo once
+# the frontend sends a token.
+
+def test_no_header_is_served_as_the_demo_user_while_the_shim_is_on(client, monkeypatch):
+    monkeypatch.setattr(main, "ALLOW_ANONYMOUS", True)
+    assert client.get("/feed").status_code == 200
+
+
+def test_no_header_is_401_once_the_shim_is_off(client, monkeypatch):
+    monkeypatch.setattr(main, "ALLOW_ANONYMOUS", False)
+    assert client.get("/feed").status_code == 401
+
+
+@pytest.mark.parametrize("header", [
+    "Bearer expired-or-forged",
+    "Bearer ",
+    "some-token-without-the-scheme",
+    "Basic dXNlcjpwYXNz",
+])
+def test_the_shim_never_rescues_a_present_but_unusable_header(client, monkeypatch, header):
+    """The dangerous case: an expired or malformed session must not silently
+    become the demo user. Only a completely absent header takes the fallback.
+
+    The malformed variants matter because HTTPBearer(auto_error=False) reports
+    them identically to a missing header -- as None."""
+    monkeypatch.setattr(main, "ALLOW_ANONYMOUS", True)
+    assert client.get("/feed", headers={"Authorization": header}).status_code == 401
+
+
+def test_anonymous_interactions_are_attributed_to_the_demo_user(client, monkeypatch):
+    monkeypatch.setattr(main, "ALLOW_ANONYMOUS", True)
+    with db.connect() as conn:
+        event = conn.execute("SELECT id FROM events ORDER BY id LIMIT 1").fetchone()
+        demo = db.get_user_by_email(conn, main.DEMO_USER_EMAIL)
+    if event is None:
+        pytest.skip("no events ingested; run the extractor first")
+
+    assert client.post(f"/events/{event['id']}/interaction", json={"action": "skip"}).status_code == 204
+
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM interactions WHERE user_id = %s AND event_id = %s AND action = 'skip'",
+            (demo["id"], event["id"]),
+        ).fetchone()
+    assert row is not None
 
 
 # --- interactions are attributed to the caller ------------------------------
