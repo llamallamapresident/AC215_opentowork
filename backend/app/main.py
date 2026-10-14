@@ -6,19 +6,20 @@ What it does:
     POST /auth/register             create an account, return a JWT
     POST /auth/login                exchange credentials for a JWT
     POST /api/v1/events/ingest      validate against contracts/event.schema.json, upsert
-    GET  /feed                      every event as an EventCard, newest start_time first
+    GET  /feed                      upcoming events the caller has not disliked, soonest first
     POST /events/{id}/interaction   record like/dislike/skip for the caller
-Auth is real: /feed and /events/{id}/interaction act as whoever the bearer
-token identifies. /health and /auth/* are public, and ingest is public because
-the spec marks it `security: []`.
+    POST /events/{id}/rsvp          save to the caller's list as going or interested
+    DELETE /events/{id}/rsvp        remove from the caller's list
+    GET  /me/rsvps                  the caller's list, upcoming only, soonest first
+Auth is real: every route above except /health and /auth/* acts as whoever the
+bearer token identifies. Ingest is public because the spec marks it
+`security: []`. The RSVP routes always require a token, even with the shim on.
 While ALLOW_ANONYMOUS is on (the default, temporarily), a request with no
 Authorization header at all is served as the demo user rather than 401, so the
 frontend keeps working until it has a login screen. A bad token is still 401.
 What the real version should do: cursor paging and per-user ranking on /feed
-(MVP: weight by the sources the user likes); POST/DELETE /events/{id}/rsvp and
-GET /me/rsvps, which is what makes `rsvp_status` real instead of always "none";
-a service credential on ingest; and POST /ask backed by pgvector plus the LLM
-at LLM_BASE_URL.
+(MVP: weight by the sources the user likes); a service credential on ingest;
+and POST /ask backed by pgvector plus the LLM at LLM_BASE_URL.
 """
 import json
 import logging
@@ -76,6 +77,11 @@ app.add_middleware(
 
 class Interaction(BaseModel):
     action: Literal["like", "dislike", "skip"]
+
+
+class RsvpRequest(BaseModel):
+    # Must go is "going", Might go is "interested". No body at all means "going".
+    status: Literal["going", "interested"] = "going"
 
 
 class Credentials(BaseModel):
@@ -165,7 +171,8 @@ def to_event_card(row: dict) -> dict:
         "image_url": row["image_url"],
         "source_id": row["source_id"],
         "rsvp_url": row["rsvp_url"],
-        "rsvp_status": "none",  # no rsvps table yet
+        # Filled in by the queries in db.py that join this user's RSVP.
+        "rsvp_status": row.get("rsvp_status", "none"),
     }
 
 
@@ -221,10 +228,10 @@ def ingest_events(events: list[dict]):
 
 @app.get("/feed")
 def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(get_current_user_or_demo)):
-    # limit and cursor are accepted but ignored; the whole table comes back.
-    # Ranking does not use `user` yet -- that arrives with source weights.
+    # limit and cursor are accepted but ignored; every upcoming event comes back.
+    # Soonest first until ranking by source weights arrives.
     with db.connect() as conn:
-        rows = conn.execute("SELECT * FROM events ORDER BY start_time DESC, id DESC").fetchall()
+        rows = db.feed_rows(conn, user["id"])
     return {"events": [to_event_card(r) for r in rows], "next_cursor": None}
 
 
@@ -240,3 +247,29 @@ def record_interaction(event_id: int, body: Interaction, user: dict = Depends(ge
             (user["id"], event_id, body.action),
         )
     return Response(status_code=204)
+
+
+@app.post("/events/{event_id}/rsvp", status_code=204)
+def create_rsvp(event_id: int, body: RsvpRequest | None = None, user: dict = Depends(get_current_user)):
+    status = body.status if body else "going"
+    with db.connect() as conn:
+        if not db.event_exists(conn, event_id):
+            raise HTTPException(status_code=404, detail="No event with this id")
+        db.set_rsvp(conn, user["id"], event_id, status)
+    return Response(status_code=204)
+
+
+@app.delete("/events/{event_id}/rsvp", status_code=204)
+def cancel_rsvp(event_id: int, user: dict = Depends(get_current_user)):
+    with db.connect() as conn:
+        if not db.event_exists(conn, event_id):
+            raise HTTPException(status_code=404, detail="No event with this id")
+        db.delete_rsvp(conn, user["id"], event_id)
+    return Response(status_code=204)
+
+
+@app.get("/me/rsvps")
+def list_my_rsvps(user: dict = Depends(get_current_user)):
+    with db.connect() as conn:
+        rows = db.my_rsvp_rows(conn, user["id"])
+    return [to_event_card(r) for r in rows]

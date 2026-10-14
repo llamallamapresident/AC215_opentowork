@@ -26,3 +26,6 @@ desktop.ini
 .idea/
 .vscode/
 *.swp
+
+# Design reference screenshots (large, third-party UI)
+frontend/inspiration/

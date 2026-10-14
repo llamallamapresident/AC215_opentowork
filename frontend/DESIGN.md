@@ -1,0 +1,211 @@
+# Yardbird frontend design
+
+Owner: Austin. Written 2026-10-12 for the 10/20 milestone. All seven steps of the build
+order are done. Layout borrows from Luma
+(screenshots in `frontend/inspiration/`, kept out of git).
+
+This is the "sketches and field list" from the Pipeline doc. Sections 1 and 2 are the
+screens. Section 3 maps every field on screen to where its data comes from. Section 4 is
+the list of contract changes the design needs, which is the part Simon and Franco care
+about. Section 6 is the build order.
+
+## 1. Screens
+
+Four routes plus a query parameter for the detail panel. Everything except sign in needs a token.
+
+| Route | Screen | What it shows |
+|---|---|---|
+| `/login`, `/register` | Sign in | Centered card: email, password, one button, link to the other form. |
+| `/` | Discover | Every upcoming event, in the order the backend returns it. Two-column list of square thumbnails. |
+| `/mine` | My list | Events the user marked **Must go** or **Might go**, soonest first, with a badge saying which. |
+| `/?event=<id>`, `/mine?event=<id>` | Event detail | Everything about one event plus the three decision buttons. Opens as a right-side panel over whichever list you were on (full screen on phones), so the link is shareable and Back closes it. |
+
+Every signed-in screen has the same top bar: logo, Discover, My list, the user's email, Sign out.
+
+### Sign in
+
+```
+              +----------------------------------+
+              |  (perch logo)                    |
+              |  Welcome to Yardbird             |
+              |  Sign in to see your feed.       |
+              |                                  |
+              |  Email                           |
+              |  [ you@college.edu            ]  |
+              |  Password                        |
+              |  [ ********                   ]  |
+              |                                  |
+              |  [          Sign in           ]  |
+              |  New here? Create an account     |
+              +----------------------------------+
+```
+
+Register is the same card with the button reading "Create account" and the link flipped.
+Errors from the API (`{detail: ...}`) show in red under the button.
+
+### Discover
+
+```
+  (Y) Yardbird        Discover    My list                 austin@...   Sign out
+  ------------------------------------------------------------------------------
+  Discover
+  Upcoming events, ranked for you.
+
+  +--------+  Wed, Oct 14 - 11:00 AM          +--------+  Thu, Oct 16 - 1:00 PM
+  | thumb  |  Fall Career Fair: Tech & Eng    | thumb  |  Resume Clinic: Drop-In
+  |  1:1   |  Career Center - Ballroom        |  1:1   |  Career Center - Room 210
+  +--------+  career   [ Must go ]            +--------+  career   [ Must go ]
+
+  +--------+  Fri, Oct 17 - 7:00 PM           +--------+  ...
+  | thumb  |  Fall Formal
+  |  1:1   |  Student Union - Great Hall
+  +--------+  social   [ Must go ]
+```
+
+One tile per event: square thumbnail, date line, title, organizer and place, category
+badge, and a **Must go** shortcut. Clicking anywhere else on the tile opens the detail
+panel. The thumbnail falls back to a colored square with the event's initials when
+`image_url` is null or the image fails to load (the fixtures point at example.edu).
+
+### Event detail
+
+```
+  +------------------------------------------------------------+
+  |  < back                         Copy link    Event page ^  |
+  |                 +--------------------+                     |
+  |                 |      thumbnail     |                     |
+  |                 +--------------------+                     |
+  |  Fall Career Fair: Tech & Engineering                      |
+  |  Career Center >                                 organizer |
+  |                                                            |
+  |  [cal]  Wednesday, October 14                              |
+  |         11:00 AM - 3:00 PM                                 |
+  |  [pin]  Student Center Ballroom                            |
+  |         45 Campus Way, Cambridge, MA                       |
+  |  #career-fair  #engineering  #recruiting                   |
+  |                                                            |
+  |  +------------------------------------------------------+  |
+  |  |  Your call                                           |  |
+  |  |  [ Must go! RSVP ^ ]   [ Might go ]   [ Not for me ] |  |
+  |  |  RSVP required (or: Walk-ins welcome)                |  |
+  |  +------------------------------------------------------+  |
+  |                                                            |
+  |  Why you should come                      (LLM, post-MVP)  |
+  |  "You liked two Career Center events last month..."        |
+  |                                                            |
+  |  About                                                     |
+  |  Meet recruiters from 60+ companies hiring for ...         |
+  |                                                            |
+  |  Who should come                        (hidden if empty)  |
+  |  Anyone looking for internships or full-time roles.        |
+  |                                                            |
+  |  Friends going                              (placeholder)  |
+  |  No friends on Yardbird yet.                               |
+  |                                                            |
+  |  [ Add to calendar ]                              (later)  |
+  +------------------------------------------------------------+
+```
+
+### My list
+
+```
+  My list
+  Events you saved. Soonest first.
+
+  +--------+  Wed, Oct 14 - 11:00 AM     GOING
+  | thumb  |  Fall Career Fair: Tech & Eng
+  +--------+  Career Center                  [ Remove ]
+
+  +--------+  Fri, Oct 17 - 7:00 PM          MAYBE
+  | thumb  |  Fall Formal
+  +--------+  Student Union                  [ Remove ]
+```
+
+Same tile as Discover, plus the badge and a Remove button. Empty state: "Nothing saved
+yet. Mark something Must go or Might go on Discover."
+
+## 2. The three decisions
+
+Every event gets exactly one of three answers from the user. The answer is the signal the
+recommender learns from, and it decides which list the event sits in.
+
+| Button | Means | Frontend does | API calls |
+|---|---|---|---|
+| **Must go! RSVP** | I'm going. Take me to sign up. | Opens `rsvp_url` in a new tab when there is one. Marks the event *going* and puts it on My list. | `POST /events/{id}/rsvp` `{status: "going"}` and `POST /events/{id}/interaction` `{action: "like"}` |
+| **Might go** | Save it so I don't forget. | Marks the event *interested* and puts it on My list. | `POST /events/{id}/rsvp` `{status: "interested"}` and `POST /events/{id}/interaction` `{action: "like"}` |
+| **Not for me** | Hide it. Show me less like this. | Removes it from Discover (and from My list if it was there). | `POST /events/{id}/interaction` `{action: "dislike"}`, plus `DELETE /events/{id}/rsvp` if it was saved |
+
+Notes:
+
+- The interaction row is the recommender's signal; the RSVP row is the user's list. Sending
+  both keeps Simon's two tables independent. The alternative is for the backend to derive a
+  like from every RSVP. Either works; decide with Simon.
+- `skip` exists in the contract but no button sends it. Scrolling past an event is the skip.
+- The order of Discover is the backend's job (`GET /feed` ranks by the user's preferences;
+  MVP weights by liked sources). The frontend never sorts Discover. My list is sorted by
+  `start_time` on the client.
+
+## 3. Field list
+
+Everything the screens show, and where it comes from. "EventCard" is the object `GET /feed`
+returns (see `contracts/openapi.yaml`). "Schema" is `contracts/event.schema.json`, what the
+extractor produces.
+
+| # | On screen | Data | Status |
+|---|---|---|---|
+| 1 | Thumbnail | `EventCard.image_url` | Have. Placeholder when null or broken. |
+| 2 | Headline | `title` | Have. |
+| 3 | Organizer | nothing | **Add** `organizer` (string, nullable) to the schema and EventCard. Until then show `source_id` prettified ("Career Center"). |
+| 4 | Time | `start_time`, `end_time` | Have. |
+| 5 | Place | `location_name`; address is in the schema but not EventCard | **Add** `location_address` to EventCard. |
+| 6 | Link to the original page | `source_url` is in the schema but not EventCard | **Add** `source_url` to EventCard. |
+| 7 | Link to RSVP | `rsvp_url` | Have. Null means walk-ins welcome. |
+| 8 | Description | `description` | Have. |
+| 9 | Who should come | nothing | **Add** `audience` (string, nullable) to the schema and EventCard. The extractor's LLM fills it when the page says. Section hidden when null. |
+| 10 | Add to calendar | built on the client from title, time, place | Nothing to add. Button is a Google Calendar link; stretch. |
+| 11 | Why I should come | nothing | Post-MVP. Needs the backend to produce a per-user sentence (`why_for_you` on EventCard, or a separate endpoint). Hidden when null. |
+| 12 | Friends going | nothing | Placeholder section only. No data source planned. |
+| 13 | Tags | `tags` is in the schema but not EventCard | **Add** `tags` to EventCard. |
+| 14 | Category badge | `category` | Have. |
+| 15 | Decision state | `rsvp_status` | **Change** enum from `none, going` to `none, interested, going`. |
+
+## 4. What the backend has to provide
+
+Moved to [BACKEND_NEEDS.md](BACKEND_NEEDS.md): every backend change the frontend needs,
+in priority order, with the contract edits. That file is the one to keep up to date.
+
+## 5. What the UI shows but does not compute
+
+- **Feed order.** Backend. The recommender ranks; the frontend renders in that order.
+- **Why you should come.** Backend LLM call with the user's history. Placeholder text in
+  mock mode, hidden in real mode until the field exists.
+- **Friends going.** Nobody. Empty section with a one-line message.
+- **Add to calendar.** Client-side link, no backend. Not for 10/20.
+
+## 6. Build order
+
+Each step ends with something you can click on. Status as of 2026-10-12.
+
+1. **Skeleton (done).** React Router, the top bar, four empty routes, one `styles.css` with the
+   dark theme, and `src/api.js` with a mock switch. The mock reshapes
+   `contracts/fixtures/events.json` into EventCards the same way the backend does.
+2. **Sign in and register (done).** Token in localStorage, a wrapper that redirects signed-out
+   users to `/login`, Sign out.
+3. **Discover (done).** The tile component, the two-column grid, the image placeholder, the
+   Must go shortcut.
+4. **Event detail (done).** The panel, all sections from the wireframe, the three decisions
+   working against the mock.
+5. **My list (done).** Filter, badge, Remove, empty state.
+6. **Static build (done).** Multi-stage Dockerfile (Node build, nginx serve, `try_files`
+   fallback), `docker-compose.yml` update, `frontend/README.md`.
+7. **Real mode (done).** Flip the mock off against Simon's backend, fix what breaks, open the PR.
+
+## 7. Technical choices
+
+- JavaScript, not TypeScript (team decision in CLAUDE.md).
+- `react-router-dom` for routes. No state library; one React context holds the token.
+- Plain CSS in one file with custom properties (colors, spacing), dark theme like Luma.
+  No Tailwind, so there is nothing to learn beyond CSS.
+- `VITE_API_BASE_URL` (already exists) and a new `VITE_USE_MOCK=true|false`.
+- Production image serves the `dist/` folder from nginx. The API URL is baked in at build
+  time, so compose passes it as a build arg.

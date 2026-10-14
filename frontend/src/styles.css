@@ -1,0 +1,185 @@
+/* One stylesheet for the whole app. Colors and sizes are CSS custom properties, so a
+   theme change is a one-place edit. Dark by default, like Luma. Later steps add their
+   own sections below; keep the order: tokens, base, layout, components. */
+
+:root {
+  --bg: #131416;
+  --surface: #1d1f23;
+  --surface-hover: #24272c;
+  --border: #2f3338;
+  --text: #f3f4f5;
+  --muted: #9aa1a9;
+  --crimson: #a51c30;         /* Harvard crimson, matches the logo */
+  --crimson-hover: #c0233b;
+  --danger: #ff6b6b;
+  --radius: 12px;
+  --page-width: 960px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Base */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.45;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; cursor: pointer; }
+input { font: inherit; }
+ul { margin: 0; padding: 0; list-style: none; }
+
+/* Page layout */
+.page { max-width: var(--page-width); margin: 0 auto; padding: 24px 16px 64px; }
+.page h1 { margin: 0 0 4px; font-size: 28px; }
+.page .subtitle { margin: 0 0 24px; color: var(--muted); }
+
+/* Top bar */
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  background: rgba(19, 20, 22, 0.9);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.topbar-inner {
+  max-width: var(--page-width); margin: 0 auto; padding: 0 16px;
+  height: 56px; display: flex; align-items: center; gap: 24px;
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.brand img { width: 28px; height: 28px; }
+.nav { display: flex; gap: 4px; }
+.nav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); }
+.nav a:hover { color: var(--text); background: var(--surface-hover); }
+.nav a.active { color: var(--text); background: var(--surface); }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
+.topbar-right span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px) {
+  .topbar-inner { gap: 12px; }
+  .nav a, .topbar-right .btn { white-space: nowrap; padding: 6px 8px; }
+  .topbar-right span { display: none; } /* the email does not fit next to the nav on a phone */
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 14px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+}
+.btn:hover { background: var(--surface-hover); }
+.btn-primary { background: var(--crimson); border-color: var(--crimson); color: #fff; }
+.btn-primary:hover { background: var(--crimson-hover); }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn-ghost:hover { color: var(--text); background: var(--surface-hover); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+/* Sign-in pages: one centered card on an otherwise empty screen */
+.auth-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.auth-card { width: 100%; max-width: 380px; }
+.auth-card .brand { margin-bottom: 16px; }
+.auth-card h1 { margin: 0 0 4px; font-size: 22px; }
+.auth-card .subtitle { margin: 0 0 20px; color: var(--muted); }
+
+/* Small shared pieces */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.muted { color: var(--muted); }
+.error { color: var(--danger); }
+.placeholder {
+  border: 1px dashed var(--border); border-radius: var(--radius);
+  padding: 32px; text-align: center; color: var(--muted);
+}
+
+/* Forms */
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.field label { font-size: 14px; color: var(--muted); }
+.field input {
+  padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+.field input:focus { outline: none; border-color: var(--muted); }
+.form-error { margin: 0 0 12px; color: var(--danger); font-size: 14px; }
+.btn-block { width: 100%; }
+.auth-footer { margin: 16px 0 0; }
+
+/* Discover grid and tiles */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
+@media (max-width: 480px) { .grid { grid-template-columns: 1fr; } }
+.tile {
+  position: relative; display: flex; gap: 14px; padding: 12px;
+  border-radius: var(--radius); border: 1px solid transparent;
+  /* Grid items default to min-width: auto, which is the tile's min-content width. The
+     single-line organizer text would make that wider than a phone screen and push the
+     column past the edge. Zero lets the tile shrink and the text ellipsize instead. */
+  min-width: 0;
+}
+.tile:hover { background: var(--surface); border-color: var(--border); }
+.tile-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.tile-date { margin: 0; font-size: 13px; color: var(--muted); }
+.tile-title { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; }
+/* Stretched link: the title's link covers the whole tile, so anywhere opens the panel. */
+.tile-link::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
+.tile-where { margin: 0; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 6px; }
+.tile-foot .btn { position: relative; z-index: 1; margin-left: auto; } /* above the stretched link */
+.btn-small { padding: 4px 10px; font-size: 13px; }
+.small { font-size: 12px; }
+
+/* Thumbnails: the image, or a colored square with the event's initials */
+.thumb {
+  position: relative; flex: none; border-radius: 10px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 26px; color: #fff; background: var(--surface-hover);
+}
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.thumb-career { background: linear-gradient(135deg, #2b4c7e, #567ebb); }
+.thumb-social { background: linear-gradient(135deg, #a51c30, #e0607e); }
+.thumb-academic { background: linear-gradient(135deg, #1f6f50, #4caf85); }
+.thumb-other { background: linear-gradient(135deg, #4a4e57, #7b808a); }
+
+/* Badges */
+.badge {
+  font-size: 12px; padding: 2px 8px; border-radius: 999px;
+  background: var(--surface-hover); color: var(--muted); text-transform: capitalize;
+}
+.badge-career { color: #9cc0ff; background: rgba(86, 126, 187, 0.18); }
+.badge-social { color: #ff9fb3; background: rgba(224, 96, 126, 0.18); }
+.badge-academic { color: #8fe0b8; background: rgba(76, 175, 133, 0.18); }
+.badge-going { color: #fff; background: var(--crimson); }
+.badge-maybe { color: var(--text); background: var(--surface-hover); border: 1px solid var(--border); }
+
+/* Event detail panel */
+.panel-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 20; }
+.panel {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100%);
+  background: var(--bg); border-left: 1px solid var(--border);
+  z-index: 21; overflow-y: auto; padding: 12px 20px 40px;
+}
+@media (max-width: 720px) { .panel { width: 100%; border-left: 0; } }
+.panel-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.panel-bar .spacer { flex: 1; }
+.panel .thumb { margin: 0 auto 20px; }
+.panel h2 { margin: 0 0 4px; font-size: 24px; line-height: 1.2; }
+.panel-organizer { margin: 0 0 18px; color: var(--muted); }
+.fact { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.fact-icon {
+  flex: none; width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--border);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 10px; color: var(--muted); line-height: 1.1;
+}
+.fact-icon strong { font-size: 18px; color: var(--text); }
+.fact-main { font-weight: 600; }
+.fact-sub { display: block; color: var(--muted); font-size: 14px; }
+a.fact-sub:hover { text-decoration: underline; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 16px; }
+.tag { font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; }
+.decision-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin: 8px 0 22px; }
+.decision-box h3 { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.decision-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.decision-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.decision-box .form-error { margin: 10px 0 0; }
+.btn-outline { border-color: var(--crimson); color: #ff8da1; }
+.section { margin-bottom: 20px; }
+.section h3 { margin: 0 0 6px; font-size: 15px; }
+.section p { margin: 0; white-space: pre-line; }
+.section .hint { color: var(--muted); }

@@ -4,8 +4,8 @@ What it stubs: a connection pool.
 What it does: opens one psycopg connection per call using DATABASE_URL. The
 schema now lives in alembic/versions/ and is applied by `alembic upgrade head`
 before the server starts (see the Dockerfile), not by this module.
-What the real version should do: pool connections, add an rsvps table, and
-add a pgvector `embedding` column on events -- each as its own migration.
+What the real version should do: pool connections, and add a pgvector
+`embedding` column on events as its own migration.
 """
 import os
 
@@ -101,3 +101,55 @@ def get_user_by_id(conn, user_id: int) -> dict | None:
 
 def event_exists(conn, event_id: int) -> bool:
     return conn.execute("SELECT 1 FROM events WHERE id = %s", (event_id,)).fetchone() is not None
+
+
+# "Upcoming" means not over yet: an event in progress still counts. An event
+# with no end time is treated as over once it starts.
+UPCOMING = "COALESCE(e.end_time, e.start_time) >= now()"
+
+FEED_SQL = f"""
+SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status
+FROM events e
+LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
+WHERE {UPCOMING}
+  AND NOT EXISTS (
+      SELECT 1 FROM interactions i
+      WHERE i.user_id = %(user_id)s AND i.event_id = e.id AND i.action = 'dislike'
+  )
+ORDER BY e.start_time, e.id
+"""
+
+MY_RSVPS_SQL = f"""
+SELECT e.*, r.status AS rsvp_status
+FROM rsvps r
+JOIN events e ON e.id = r.event_id
+WHERE r.user_id = %(user_id)s AND {UPCOMING}
+ORDER BY e.start_time, e.id
+"""
+
+
+def feed_rows(conn, user_id: int) -> list[dict]:
+    """Upcoming events this user has not disliked, soonest first, each with the
+    user's `rsvp_status`. No ranking yet; the recommender will reorder this."""
+    return conn.execute(FEED_SQL, {"user_id": user_id}).fetchall()
+
+
+def my_rsvp_rows(conn, user_id: int) -> list[dict]:
+    """This user's saved events that are not over yet, both statuses, soonest first."""
+    return conn.execute(MY_RSVPS_SQL, {"user_id": user_id}).fetchall()
+
+
+def set_rsvp(conn, user_id: int, event_id: int, status: str) -> None:
+    """Save an event to the user's list, or change the status if it is already there."""
+    conn.execute(
+        """
+        INSERT INTO rsvps (user_id, event_id, status) VALUES (%s, %s, %s)
+        ON CONFLICT (user_id, event_id) DO UPDATE SET status = EXCLUDED.status, updated_at = now()
+        """,
+        (user_id, event_id, status),
+    )
+
+
+def delete_rsvp(conn, user_id: int, event_id: int) -> None:
+    """Remove an event from the user's list. Not an error if it was not there."""
+    conn.execute("DELETE FROM rsvps WHERE user_id = %s AND event_id = %s", (user_id, event_id))
