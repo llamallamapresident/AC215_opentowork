@@ -4,6 +4,7 @@ Layout under CACHE_DIR:
 
     snapshots/<source_id>/<key>/<timestamp>.<ext>   the last SNAPSHOTS_KEPT bodies
     extractions/<source_id>/<key>.json               last LLM extraction + fingerprint of its input
+    details/<source_id>/<key>.json                   what an event's own page added (details.py)
     state.json                                       when each target last succeeded
     runs/<timestamp>/                                written by report.py
 
@@ -59,6 +60,21 @@ class Cache:
         path = self._extraction_path(source_id, url)
         path.parent.mkdir(parents=True, exist_ok=True)
         _write_json(path, {"url": url, "fingerprint": fingerprint, "candidates": candidates})
+
+    def _details_path(self, source_id: str, url: str) -> Path:
+        return self.root / "details" / source_id / f"{url_key(url)}.json"
+
+    def load_details(self, source_id: str, url: str) -> dict | None:
+        """What details.py last read from an event's own page: fields, fingerprint, read_at."""
+        try:
+            return json.loads(self._details_path(source_id, url).read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            return None
+
+    def save_details(self, source_id: str, url: str, saved: dict) -> None:
+        path = self._details_path(source_id, url)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_json(path, {"url": url, **saved})
 
     def record_success(self, source_id: str, url: str, **details) -> None:
         self.state[f"{source_id} {url}"] = {

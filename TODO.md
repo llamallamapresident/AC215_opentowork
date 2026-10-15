@@ -49,3 +49,7 @@ COMPLETED
 - [x] The "Not for me" button, when pressed, shouldn't immediately close and hide that event card. It should only hide that event card when a user switches to another view, so that a user can still change their mind and undo their button press if desired.
 - [x] Create a tag for "free food"
 - [x] I don't see the button to jump back up to the top the screen ("back to today") when scrolling down the events list.
+- [x] The "Might Go" button should be unselectable from its event card view, the same way that "Must Go" is unselectable
+- [x] Make a cool yet subtle "explosion/confetti" animation when "Must Go" is selected. Do the same for "Might Go," but subtler.
+- [x] For some events, their descriptions aren't showing up (e.g., Two-Part B2C Hackathon: Concept Testing with AI). Make sure that for all sources, a description is captured.
+- [x] Similarly, for som events, their locations aren't showing up (e.g., Leaders in Tech Series: AI in National Security, Widener Library Tour for HUID Holders, etc.). All location names should be clickable.

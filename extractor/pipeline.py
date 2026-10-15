@@ -1,6 +1,6 @@
 """One target, start to finish: fetch, parse, validate, post.
 
-    target --fetch--> document(s) --parse--> candidates --check--> records --dedupe--> unique --post--> backend
+    target --fetch--> document(s) --parse--> candidates --details--> --check--> records --dedupe--> unique --post--> backend
                                      |
           feed APIs (localist, trumba, tribe, ics) | jsonld (markup) | llm (text -> llm-service)
 
@@ -13,6 +13,9 @@ Parse method per target (targets.json "parse"):
     llm       cleaned page text through llm-service, following the listing's next
               page (parsers/paging.py) up to MAX_LISTING_PAGES
     auto      jsonld if the page has Event markup, otherwise llm
+
+details.py then reads each event's own page for a description or place the
+listing or feed left out.
 
 Failures are per target: the error is recorded, the target goes into the run's
 failed.json, and the run moves on. Nothing is retried.
@@ -27,6 +30,7 @@ from datetime import datetime, timedelta
 import httpx
 
 import config
+import details
 from cache import Cache
 from dedupe import CrossSourceIndex, collapse_series
 from fetch import Fetcher, FetchError
@@ -101,6 +105,13 @@ def _run(t: Target, ctx: Context, result: TargetResult) -> None:
             found = _llm_pages(t, ctx, doc, result, notes)
             if found is None:
                 return
+
+    # Each event's own page, for the description and place the listing or feed left out.
+    stats = details.enrich(found, t=t, ctx=ctx, result=result)
+    if stats.read or stats.reused:
+        notes.append(f"details: {stats.read} event pages read, {stats.reused} reused; "
+                     f"{stats.descriptions} descriptions, {stats.places} places added"
+                     + (f"; {stats.failed} failed" if stats.failed else ""))
 
     candidates = [c for c, _ in found]
     result.candidates = len(candidates)
