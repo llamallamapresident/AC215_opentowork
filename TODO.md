@@ -1,20 +1,25 @@
 THINGS TO FIX NOW 
 
 IMPORTANT: CREATE A SEPARATE COMMIT FOR EACH MAJOR FEATURE; CHECK OFF FEATURES AS THEY'RE COMPLETED, DON'T DELETE THEM. UPDATE CLAUDE.MD AS NEEDED
-
+- Missing events that actually exist: Some events by the Harvard Career Center are not showing up (e.g., "Pathways to Law School"; verify with https://careerservices.fas.harvard.edu). Understand the source of this discrepancy and make sure all other extractable sources aren't missing events either.
+- The "Not for me" button should appear under the "I'm interested" button, with its own icon and very short explanation as well.
+- Add a button to jump back up to the top of the scren.
+- The "Jump to day" calendar should have a number for each day, representing the number of events on that day, taking into account filters, etc.
+- The header animation when switching to a different tab (discover, multi-day, my list) is a bit choppy. Make it smoother.
 
 
 
 IGNORE EVERYTHING BELOW THIS TEXT - CONSIDERATIONS FOR LATER
 - Create onboarding - select interests (e.g., tech, art, etc.). ALSO, users should be able to select their interests through a settings page at any time.
+- Find cheapest maps API so that users can actually visually see where events are located
 - Create a settings page: be able to change interests, change app theme (light vs dark mode)
+- The "multi-day" button at the top of the discover page (next to the search bar) can be removed, since there is already a tab for that at the top. 
 - Create logic for recommending events based on what users are interested in, not interested in, or selected "must go" or "maybe going" for.
 - Some tags should be subnested under others: e.g., "computer science" and "data science" should be nested under "tech"
 - On the "My List" page, there should be a button that users can press to see past events. While "Must Go" or "Maybe Going" won't be able to be changed, they can still choose whether they found the event interesting or not interesting to influence the algorithm.
 - A way to identify or clarify whether someone is a Harvard student - that way the system knows whether to suggest Harvard-only events (same w/ other schools)
 - Calendar integration
 - Sub-types of multi-day events: multi-month long exhibits vs. couple-day/week-long festivals or showcases
-- Find cheapest maps API so that users can actually see where events are located
 - Search features should exist for "My List" as well
 - Suggest events by location. First contingent on pulling data from more sources. Add a way to change university affiliation from settings.
 
@@ -37,3 +42,4 @@ COMPLETED
 - [x] Regarding filtering: in addition to narrowing down to certain tags and types, users should be able to hide certain tags and types.
 - [x] Add icons for the "Add to Calendar" buttons for Google, Outlook, and Apple.
 - [x] Add a button to "jump to a day" so that users can select on a calendar which day they'd like to see events for.
+- [x] The "Must Go" and "Might go" indicators shouldn't look like tags, but its own thing, and appear next to the "heart" button
