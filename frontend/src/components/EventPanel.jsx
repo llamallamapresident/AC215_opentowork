@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
-import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon } from './icons.jsx'
+import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon, ThumbDownIcon } from './icons.jsx'
 import { mustGo, mightGo, notForMe, toggleInterest } from '../decisions.js'
 import {
   eventSpan,
@@ -232,17 +232,11 @@ export default function EventPanel({ event, onChange, onClose }) {
           >
             {interested ? 'Saved ✓' : busy === 'interested' ? 'Saving…' : 'Might go'}
           </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={busy !== null}
-            onClick={() => decide('hide', notForMe)}
-          >
-            {busy === 'hide' ? 'Hiding…' : 'Not for me'}
-          </button>
         </div>
         <p className="decision-note">{signUp}</p>
-        <div className="interest-row">
+        {/* The two signals for the recommender, one under the other, each with a short
+            note. Neither saves anything to My list. */}
+        <div className="signal-rows">
           <button
             type="button"
             className={`btn interest-btn${event.liked ? ' on' : ''}`}
@@ -252,7 +246,17 @@ export default function EventPanel({ event, onChange, onClose }) {
             <HeartIcon filled={event.liked} />
             {event.liked ? 'Interested' : "I'm interested"}
           </button>
-          <span className="decision-note">More events like this in your feed. Nothing is saved to My list.</span>
+          <span className="decision-note">More like this in your feed.</span>
+          <button
+            type="button"
+            className="btn not-for-me-btn"
+            disabled={busy !== null}
+            onClick={() => decide('hide', notForMe)}
+          >
+            <ThumbDownIcon />
+            {busy === 'hide' ? 'Hiding…' : 'Not for me'}
+          </button>
+          <span className="decision-note">Hide it and see fewer like it.</span>
         </div>
         {error && <p className="form-error">{error}</p>}
       </div>

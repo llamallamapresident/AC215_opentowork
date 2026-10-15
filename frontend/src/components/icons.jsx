@@ -157,3 +157,13 @@ export function CalendarIcon({ size = 16 }) {
     </svg>
   )
 }
+
+/** Not for me: a thumb down. */
+export function ThumbDownIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <path d="M17 3.5h2.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H17z" />
+      <path d="M17 13.5l-3.6 6.3a1.9 1.9 0 0 1-3.4-1.6l.9-3.7H5.3a2 2 0 0 1-2-2.4l1.3-6.3A2.3 2.3 0 0 1 6.9 3.5H17" />
+    </svg>
+  )
+}

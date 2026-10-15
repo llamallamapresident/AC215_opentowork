@@ -512,8 +512,16 @@ a.fact-sub:hover { text-decoration: underline; }
 .decision-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .decision-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .decision-box .form-error { margin: 10px 0 0; }
-.interest-row { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-.interest-row .decision-note { margin: 0; flex: 1; min-width: 180px; }
+/* I'm interested above Not for me, buttons in one column of equal width, notes beside. */
+.signal-rows {
+  display: grid; grid-template-columns: minmax(150px, max-content) 1fr; align-items: center; gap: 8px 12px;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+}
+.signal-rows .btn { justify-content: flex-start; }
+.signal-rows .decision-note { margin: 0; }
+.not-for-me-btn svg { color: var(--muted); transition: color var(--quick) ease, transform var(--quick) var(--ease); }
+.not-for-me-btn:hover { border-color: rgba(255, 107, 107, 0.5); }
+.not-for-me-btn:hover svg { color: var(--danger); transform: translateY(1px) rotate(-8deg); }
 .interest-btn svg { color: var(--muted); transition: color var(--quick) ease; }
 .interest-btn.on { border-color: rgba(255, 92, 122, 0.45); background: rgba(255, 92, 122, 0.12); }
 .interest-btn.on svg { color: var(--heart); }

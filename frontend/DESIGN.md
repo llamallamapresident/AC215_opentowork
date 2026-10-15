@@ -154,6 +154,10 @@ recommender learns from, and it decides which list the event sits in.
 | **Might go** | Save it so I don't forget. | Marks the event *interested* and puts it on My list. | `POST /events/{id}/rsvp` `{status: "interested"}` and `POST /events/{id}/interaction` `{action: "like"}` |
 | **Not for me** | Hide it. Show me less like this. | Removes it from Discover (and from My list if it was there). | `POST /events/{id}/interaction` `{action: "dislike"}`, plus `DELETE /events/{id}/rsvp` if it was saved |
 
+In the panel, Must go and Might go sit on top; below them, one under the other, are the two
+signals for the recommender, each with a short note: **I'm interested** ("More like this in
+your feed") and **Not for me** with a thumb-down ("Hide it and see fewer like it").
+
 Beside the three, every event has **I'm interested** (a heart on each tile, a button in the
 panel): "show me more like this", with no commitment and nothing saved to My list. It sends
 `{action: "like"}`; pressing it again sends `{action: "skip"}` to take it back. The card's
