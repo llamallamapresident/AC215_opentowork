@@ -130,6 +130,14 @@ def test_feed_shows_the_users_rsvp_status(client, auth, make_events):
     assert feed_status(client, auth, untouched) == "none"
 
 
+def test_feed_cards_carry_source_link_tags_and_address(client, auth, make_events):
+    (event,) = make_events(1)
+    card = next(e for e in client.get("/feed", headers=auth).json()["events"] if e["id"] == event)
+    assert card["source_url"] == "https://example.edu/events/test"
+    assert card["tags"] == []
+    assert "location_address" in card
+
+
 def test_feed_hides_events_the_user_disliked(client, auth, other_auth, make_events):
     (event,) = make_events(1)
     client.post(f"/events/{event}/interaction", json={"action": "dislike"}, headers=auth)

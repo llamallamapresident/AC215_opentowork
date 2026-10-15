@@ -18,7 +18,7 @@ Four routes plus a query parameter for the detail panel. Everything except sign 
 | `/login`, `/register` | Sign in | Centered card: email, password, one button, link to the other form. |
 | `/` | Discover | Every upcoming event, in the order the backend returns it. Two-column list of square thumbnails. |
 | `/mine` | My list | Events the user marked **Must go** or **Might go**, soonest first, with a badge saying which. |
-| `/?event=<id>`, `/mine?event=<id>` | Event detail | Everything about one event plus the three decision buttons. Opens as a right-side panel over whichever list you were on (full screen on phones), so the link is shareable and Back closes it. |
+| `/?event=<id>`, `/mine?event=<id>` | Event detail | Everything about one event plus the three decision buttons. On wide screens it slides in as a column to the right of the list, which stays visible and usable beside it; on phones (under 900px) it slides in over the list, full screen. The link is shareable and Back closes it. |
 
 Every signed-in screen has the same top bar: logo, Discover, My list, the user's email, Sign out.
 

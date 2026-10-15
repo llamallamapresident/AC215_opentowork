@@ -1,6 +1,6 @@
 """One target, start to finish: fetch, parse, validate, post.
 
-    target --fetch--> document(s) --parse--> candidates --check--> records --post--> backend
+    target --fetch--> document(s) --parse--> candidates --check--> records --dedupe--> unique --post--> backend
                                      |
           feed APIs (localist, trumba, tribe, ics) | jsonld (markup) | llm (text -> llm-service)
 
@@ -20,13 +20,14 @@ from __future__ import annotations
 
 import logging
 import traceback
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 import httpx
 
 import config
 from cache import Cache
+from dedupe import CrossSourceIndex, collapse_series
 from fetch import Fetcher, FetchError
 from ingest import IngestError, post_events
 from normalize import Candidate
@@ -50,6 +51,7 @@ class Context:
     extracted_at: str
     dry_run: bool = False
     force: bool = False
+    cross_source: CrossSourceIndex = field(default_factory=CrossSourceIndex)
     _llm_mode: str | None = None
     _llm_mode_known: bool = False
 
@@ -105,10 +107,13 @@ def _run(t: Target, ctx: Context, result: TargetResult) -> None:
                           default_category=t.category, extracted_at=ctx.extracted_at, page=page)
         for c in candidates
     ]
-    ctx.report.record_verdicts(t, verdicts)
     accepted = [v.record for v in verdicts if v.accepted]
-    result.accepted = len(accepted)
     result.rejected = len(verdicts) - len(accepted)
+    accepted, repeats = collapse_series(accepted)
+    accepted, copies = ctx.cross_source.filter(accepted)
+    ctx.report.record(t, verdicts, accepted, repeats + copies)
+    result.accepted = len(accepted)
+    result.merged = len(repeats) + len(copies)
     if not candidates:
         notes.append("no events found on the page")
 

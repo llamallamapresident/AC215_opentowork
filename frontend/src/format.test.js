@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { calendarUrl, formatTimeRange, initials, mapsUrl, prettySourceId } from './format.js'
+import { calendarUrl, formatTimeRange, hostOf, initials, mapsUrl, prettySourceId, prettyTag } from './format.js'
 
 describe('format', () => {
   it('turns a source id into a name', () => {
     expect(prettySourceId('career_center')).toBe('Career Center')
+    expect(prettySourceId('harvard_seas')).toBe('Harvard SEAS')
+  })
+
+  it('makes tags and links readable', () => {
+    expect(prettyTag('free-food')).toBe('free food')
+    expect(hostOf('https://www.hks.harvard.edu/events/x')).toBe('hks.harvard.edu')
+    expect(hostOf('not a url')).toBe('not a url')
   })
 
   it('takes up to two initials and skips punctuation', () => {

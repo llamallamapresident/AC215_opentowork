@@ -35,21 +35,31 @@ export default function MyList() {
       {events && events.length === 0 && (
         <div className="placeholder">Nothing saved yet. Mark something Must go or Might go on Discover.</div>
       )}
-      {events && events.length > 0 && (
-        <div className="grid">
-          {events.map((event) => (
-            <EventTile key={event.id} event={event} mode="mine" onChange={(next) => replaceEvent(event.id, next)} />
-          ))}
+      {/* The list and, when an event is open, its panel side by side (styles.css .split). */}
+      <div className={`split${panel.isOpen && events ? ' split-open' : ''}`}>
+        <div className="split-list">
+          {events && events.length > 0 && (
+            <div className="grid">
+              {events.map((event) => (
+                <EventTile
+                  key={event.id}
+                  event={event} mode="mine"
+                  active={panel.event?.id === event.id}
+                  onChange={(next) => replaceEvent(event.id, next)}
+                />
+              ))}
+            </div>
+          )}
         </div>
-      )}
 
-      {panel.isOpen && events && (
-        <EventPanel
-          event={panel.event}
-          onClose={panel.close}
-          onChange={(next) => replaceEvent(panel.event.id, next)}
-        />
-      )}
+        {panel.isOpen && events && (
+          <EventPanel
+            event={panel.event}
+            onClose={panel.close}
+            onChange={(next) => replaceEvent(panel.event.id, next)}
+          />
+        )}
+      </div>
     </>
   )
 }

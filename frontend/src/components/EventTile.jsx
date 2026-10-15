@@ -13,7 +13,7 @@ import Thumbnail from './Thumbnail.jsx'
 import { formatDateLine, prettySourceId } from '../format.js'
 import { mustGo, removeFromList } from '../decisions.js'
 
-export default function EventTile({ event, onChange, mode = 'discover' }) {
+export default function EventTile({ event, onChange, mode = 'discover', active = false }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
@@ -48,7 +48,7 @@ export default function EventTile({ event, onChange, mode = 'discover' }) {
   }
 
   return (
-    <article className="tile">
+    <article className={`tile${active ? ' tile-active' : ''}`} aria-current={active || undefined}>
       <Thumbnail event={event} />
       <div className="tile-body">
         <p className="tile-date">{formatDateLine(event.start_time)}</p>

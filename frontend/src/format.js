@@ -1,11 +1,40 @@
 // Small pure helpers for turning EventCard fields into text. No React, no API.
 
-/** 'career_center' -> 'Career Center'. Stand-in until the contract has `organizer`. */
+// Readable names for the extractor's sources (contracts/fixtures/targets.json). Title-casing
+// the id gets these wrong: harvard_seas would read "Harvard Seas".
+const SOURCE_NAMES = {
+  harvard_seas: 'Harvard SEAS',
+  harvard_hbs: 'Harvard Business School',
+  harvard_gazette: 'Harvard Gazette',
+  harvard_library: 'Harvard Library',
+  harvard_ocs: 'Harvard Career Services',
+  harvard_hks: 'Harvard Kennedy School',
+  harvard_ilab: 'Harvard Innovation Labs',
+}
+
+/** 'harvard_seas' -> 'Harvard SEAS'; unknown ids are title-cased: 'career_center' -> 'Career Center'. */
 export function prettySourceId(sourceId) {
-  return sourceId
-    .split('_')
-    .map((word) => word[0].toUpperCase() + word.slice(1))
-    .join(' ')
+  return (
+    SOURCE_NAMES[sourceId] ??
+    sourceId
+      .split('_')
+      .map((word) => word[0].toUpperCase() + word.slice(1))
+      .join(' ')
+  )
+}
+
+/** 'free-food' -> 'free food', for tag chips. */
+export function prettyTag(tag) {
+  return tag.replace(/-/g, ' ')
+}
+
+/** 'https://www.hks.harvard.edu/events/x' -> 'hks.harvard.edu'. */
+export function hostOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
 }
 
 /** "Wed, Oct 14 · 11:00 AM", in the viewer's time zone. */

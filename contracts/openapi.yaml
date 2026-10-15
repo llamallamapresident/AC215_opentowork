@@ -415,14 +415,31 @@ components:
           format: date-time
         location_name:
           type: [string, "null"]
+        location_address:
+          type: [string, "null"]
+          description: Optional. Street address, when the source gives one.
         image_url:
           type: [string, "null"]
           format: uri
         source_id:
           type: string
+        source_url:
+          type: string
+          format: uri
+          description: |
+            Optional. The page the event was extracted from: the event's own page
+            when the source has one, otherwise the listing it appeared on.
         rsvp_url:
           type: [string, "null"]
           format: uri
+        tags:
+          type: array
+          items:
+            type: string
+          description: |
+            Optional. Lowercase kebab-case tags from the extractor's controlled
+            vocabulary (format, topic, audience, logistics), for example
+            `workshop`, `ai`, `undergraduates`, `free-food`, `registration-required`.
         rsvp_status:
           type: string
           enum: [none, interested, going]

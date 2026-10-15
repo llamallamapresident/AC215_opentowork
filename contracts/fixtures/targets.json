@@ -21,16 +21,6 @@
     "timezone": "America/New_York"
   },
   {
-    "source_id": "harvard_gazette",
-    "name": "Harvard Gazette events calendar (Trumba feed behind news.harvard.edu)",
-    "url": "https://www.trumba.com/calendars/gazette.json",
-    "kind": "html",
-    "geo_hint": null,
-    "discovered_at": "2026-10-15T00:00:00Z",
-    "parse": "trumba",
-    "timezone": "America/New_York"
-  },
-  {
     "source_id": "harvard_library",
     "name": "Harvard Library (LibCal)",
     "url": "https://libcal.library.harvard.edu/ical_subscribe.php?src=p&cid=15049",
@@ -72,5 +62,15 @@
     "parse": "llm",
     "timezone": "America/New_York",
     "category": "career"
+  },
+  {
+    "source_id": "harvard_gazette",
+    "name": "Harvard Gazette events calendar (Trumba feed behind news.harvard.edu)",
+    "url": "https://www.trumba.com/calendars/gazette.json",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-10-15T00:00:00Z",
+    "parse": "trumba",
+    "timezone": "America/New_York"
   }
 ]

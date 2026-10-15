@@ -80,7 +80,7 @@ def test_trumba_joins_offsets_and_reads_custom_fields(event_schema):
     assert iran["start_time"] == "2026-05-15T09:00:00-04:00"   # ongoing exhibition: kept, it ends in 2027
     assert iran["source_url"] == "https://peabody.harvard.edu/iran-visual-testimony"
     assert iran["location"]["name"].startswith("Peabody Museum")
-    assert "exhibitions" in iran["tags"] and "in-person" in iran["tags"]
+    assert "exhibition" in iran["tags"] and "in-person" in iran["tags"]   # Gazette "Exhibitions", mapped
     assert iran["image_url"].startswith("https://www.trumba.com/i/")
 
 

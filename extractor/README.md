@@ -61,7 +61,7 @@ A target the crawler discovers therefore works as is: it is fetched with httpx a
 | `source_url` | The event's own page when there is one, otherwise the listing page |
 | `start_time`, `end_time` | ISO 8601 with the correct offset for that date. Times without an offset get the target's zone attached in code. A bare end date never becomes an invented time of day. An all-day event starts at 00:00 local and is tagged `all-day` |
 | `category` | The source's own type when it maps to one (Localist event types, schema.org subtypes, the model's answer). Otherwise weighted keywords, then the target's `category`, then `other` |
-| `tags` | Source keywords and types, plus `registration-required` / `walk-in`, `free` / `ticketed`, `in-person` / `virtual` / `hybrid`, `all-day` |
+| `tags` | From a controlled vocabulary in [`tags.py`](tags.py), up to 10, in four groups: format (`lecture`, `workshop`, `networking`, `exhibition`), topic (`ai`, `entrepreneurship`, `public-health`, `climate`), audience (`undergraduates`, `phd-students`, `open-to-public`), and logistics (`free-food`, `registration-required`, `walk-in`, `virtual`, `recurring`). Source labels are matched against it rather than copied, so every source speaks the same tags. A couple of the model's own keywords (`morocco`, `founder`) are kept for flavor |
 | `rsvp_url` | A registration or ticket link, only when the source gives one |
 | `confidence` | By method (Localist 0.98, Trumba 0.97, ICS/JSON-LD 0.95, LLM 0.75), minus 0.1 per warning |
 | `extracted_at` | Start time of the run |
@@ -78,6 +78,13 @@ Walk-in versus RSVP is carried in tags, because `event.schema.json` has no field
 - **URL fields are plain strings.** The gateway validates format, and one malformed link would otherwise fail the whole page.
 
 **Do not re-pay for unchanged pages** ([`cache.py`](cache.py)). The model's answer is cached with a fingerprint of the cleaned text it read. If the text is the same on the next run, that answer is reused: no LLM call, but the events are still validated and posted, so a wiped database refills for free.
+
+**Dedupe** ([`dedupe.py`](dedupe.py)). Two kinds of repeat are removed before posting:
+
+- **Recurring series in one source.** The Gazette and LibCal give every occurrence its own ID, so on 2026-10-15 "From Iran: A Visual Testimony" appeared 30 times and "Morning Prayers" 22. Records with the same title and venue collapse into one card: the next date, tagged `recurring`, with the other dates in its description. Its ID is built from title and venue, so the same row moves forward as dates pass.
+- **The same event in two sources.** Same title and start minute counts as one event; the first source in the run keeps it. The Gazette is listed last because it aggregates the others.
+
+Merged records go to `rejected.jsonl` with the reason, and the table's `merged` column counts them. The Gazette goes from 493 records to about 148 events.
 
 **Validate** ([`validate.py`](validate.py)). Every record is accepted or rejected with a reason. A record is rejected when it:
 
@@ -115,7 +122,6 @@ Environment variables; see [`.env.example`](.env.example) and [`config.py`](conf
 
 - **Pagination on LLM sources.** Each one reads its first listing page only (OCS and HKS list about 10 per page). Either follow next-page links here, or have the crawler emit page 2..N as targets.
 - **Detail pages.** Some listings (OCS) show only a title and time; the description and registration link are on each event's page. Fetching those means one more LLM call per event.
-- **Deduplication across sources.** The Gazette repeats some SEAS and HBS events.
-- **Tags and event links stop at the database.** The backend's `EventCard` does not return `tags` or `source_url`, so walk-in/registration tags and per-event links never reach the frontend. Raise this with Simon and Austin.
+- **Stale rows.** Ingest only upserts. An event the extractor stops sending (cancelled, or merged into a series) stays in the database until deleted. A prune step, or an ingest that replaces a source's events, would need Simon.
 - **Images and emails** (`kind: image | email`).
 - **Embeddings for RAG**, with Simon. The natural point is right after validation, through `POST {LLM_BASE_URL}/embeddings` at 768 dimensions, or in the backend on ingest. To be decided together.

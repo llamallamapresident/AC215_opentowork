@@ -1,0 +1,117 @@
+"""Tags and dedupe, on cases taken from the live feeds on 2026-10-15."""
+from dedupe import CrossSourceIndex, collapse_series
+from tags import MAX_TAGS, tag_event
+
+
+def tags(title, description=None, labels=(), existing=()):
+    return tag_event(title=title, description=description, labels=list(labels), existing=list(existing))
+
+
+# -- tags ---------------------------------------------------------------------
+
+def test_format_topic_audience_and_logistics():
+    got = tags("Founder Clinic: Customer Discovery Workshop",
+               "Hands-on session for undergraduates. Lunch will be provided. Registration required.",
+               existing=["in-person"])
+    assert got[:2] == ["workshop", "entrepreneurship"]
+    for tag in ("undergraduates", "free-food", "registration-required", "in-person"):
+        assert tag in got
+
+
+def test_source_labels_map_into_the_vocabulary_not_through_it():
+    # Gazette classifications: matched against the vocabulary, never kept as raw chips.
+    got = tags("Canada Seminar", labels=["Humanities", "Social Sciences", "Special Events", "OSRDS"],
+               existing=["Humanities", "Social Sciences", "Special Events", "OSRDS", "in-person"])
+    assert "seminar" in got and "humanities" in got and "social-sciences" in got
+    assert not {"special-events", "osrds", "social"} & set(got)
+
+
+def test_model_keywords_are_kept_as_flavor():
+    got = tags("Growth and Structural Transformation in Morocco", existing=["growth", "morocco", "economics"])
+    assert "economics" in got and "global" in got
+    assert "morocco" in got or "growth" in got
+
+
+def test_description_needs_two_mentions_to_add_a_topic():
+    bio = "Professor of mechanical design. She received her PhD from MIT."
+    got = tags("Mechanics for Plastics Circularity", bio)
+    assert "design" not in got           # one passing mention
+    assert "phd-students" not in got     # a bio is not an audience
+    assert "climate" not in got
+
+
+def test_contradictions_resolved_and_capped():
+    got = tags("Concert", "Tickets required, $15. Free and open to the public. Walk-ins welcome. "
+               "Registration required.", existing=["free"])
+    assert "ticketed" in got and "free" not in got
+    assert "registration-required" in got and "walk-in" not in got
+    assert len(tags("AI ML data science policy law medicine climate economics history music film "
+                    "lecture workshop panel networking", existing=["virtual", "free", "all-day"])) == MAX_TAGS
+
+
+def test_feel_free_is_not_free():
+    assert "free" not in tags("Office Hours", "Feel free to drop by with questions.")
+
+
+# -- dedupe -------------------------------------------------------------------
+
+def record(title, start, source="harvard_gazette", location="Peabody Museum", ext=None):
+    return {"source_id": source, "external_id": ext or f"{title}-{start}", "title": title,
+            "start_time": start, "location": {"name": location}, "tags": ["exhibition"],
+            "description": "An exhibition."}
+
+
+def test_daily_series_collapses_to_next_occurrence_with_stable_id():
+    days = [record("From Iran: A Visual Testimony", f"2026-10-{d}T09:00:00-04:00") for d in range(15, 25)]
+    kept, dropped = collapse_series(list(reversed(days)))
+    assert len(kept) == 1 and len(dropped) == 9
+    first = kept[0]
+    assert first["start_time"] == "2026-10-15T09:00:00-04:00"
+    assert "recurring" in first["tags"]
+    assert first["external_id"].startswith("series-")
+    assert "Also on Fri Oct 16" in first["description"] and "3 more dates through Sat Oct 24" in first["description"]
+
+    # A week later the first days have passed: same series, same row.
+    later, _ = collapse_series([record("From Iran: A Visual Testimony", f"2026-10-{d}T09:00:00-04:00")
+                                for d in range(20, 25)])
+    assert later[0]["external_id"] == first["external_id"]
+
+
+def test_same_title_at_different_venues_is_not_a_series():
+    kept, dropped = collapse_series([record("Peabody Museum Tours", "2026-10-16T10:00:00-04:00", location="Peabody"),
+                                     record("Peabody Museum Tours", "2026-10-16T10:00:00-04:00", location="Online")])
+    assert len(kept) == 2 and not dropped
+
+
+def test_one_venue_written_two_ways_is_still_one_event_or_series():
+    # SEAS listed Venturing@Harvard twice at the same time; the Gazette wrote the
+    # Peabody's address two ways across one series of tours.
+    kept, dropped = collapse_series([
+        record("Venturing@Harvard", "2026-10-28T16:30:00-04:00", location="Gordon Hall"),
+        record("Venturing@Harvard", "2026-10-28T16:30:00-04:00", location="Gordon Hall, 106 Waterhouse"),
+        record("Peabody Museum Tours", "2026-10-16T14:00:00-04:00", location="Peabody Museum of Archaeology"),
+        record("Peabody Museum Tours", "2026-10-18T11:00:00-04:00", location="Peabody Museum, 11 Divinity Ave"),
+    ])
+    assert [r["title"] for r in kept] == ["Peabody Museum Tours", "Venturing@Harvard"]
+    assert "Also on Sun Oct 18." in kept[0]["description"]
+    assert "Also on" not in kept[1]["description"]
+    assert any("listed twice" in reason for _, reason in dropped)
+
+
+def test_two_sessions_on_one_day_list_their_times():
+    kept, _ = collapse_series([record("Lab-2-Market Office Hours", "2026-11-05T12:00:00-05:00"),
+                               record("Lab-2-Market Office Hours", "2026-11-05T16:00:00-05:00"),
+                               record("Lab-2-Market Office Hours", "2026-12-03T12:00:00-05:00")])
+    assert "Also on Thu Nov 5 4:00 PM, Thu Dec 3." in kept[0]["description"]
+
+
+def test_cross_source_copy_dropped_from_the_later_source():
+    index = CrossSourceIndex()
+    seas = record("Weaving Wonder: Human Flourishing", "2026-10-21T12:00:00-04:00", source="harvard_seas")
+    kept, dropped = index.filter([seas])
+    assert kept == [seas] and not dropped
+    gazette = record("Weaving Wonder:  human flourishing", "2026-10-21T16:00:00+00:00", source="harvard_gazette")
+    other = record("Something Else", "2026-10-21T16:00:00+00:00", source="harvard_gazette")
+    kept, dropped = index.filter([gazette, other])
+    assert kept == [other]
+    assert dropped[0][1] == "same event already posted from harvard_seas"

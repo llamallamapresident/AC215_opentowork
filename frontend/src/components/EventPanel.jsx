@@ -1,6 +1,8 @@
-// The event detail panel (DESIGN.md "Event detail"). Slides in from the right over
-// whichever list page is showing; full screen on phones. Which event is open lives in
-// the URL as ?event=<id>, so the link is shareable and Back closes it.
+// The event detail panel (DESIGN.md "Event detail"). On wide screens it slides in as a
+// column to the right of the list, which stays visible and scrollable beside it; the page
+// lays the two out with .split (styles.css). On phones there is no room for both, so it
+// slides in over the list, full screen. Which event is open lives in the URL as
+// ?event=<id>, so the link is shareable and Back closes it.
 //
 // The page owns the list of events. It hands the open one in as `event`, gets
 // `onChange(next)` when a decision changes it (null means "remove it"), and `onClose()`
@@ -9,7 +11,20 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
 import { mustGo, mightGo, notForMe } from '../decisions.js'
-import { calendarUrl, formatLongDate, formatTimeRange, mapsUrl, monthDay, prettySourceId } from '../format.js'
+import {
+  calendarUrl,
+  formatLongDate,
+  formatTimeRange,
+  hostOf,
+  mapsUrl,
+  monthDay,
+  prettySourceId,
+  prettyTag,
+} from '../format.js'
+
+// Below this width the panel covers the list instead of sitting beside it. Keep in step
+// with the @media rules for .split in styles.css.
+const NARROW = '(max-width: 899px)'
 
 /** Reads ?event=<id> and finds it in `events`. Pages call this and render <EventPanel>. */
 export function useOpenEvent(events) {
@@ -37,17 +52,19 @@ export default function EventPanel({ event, onChange, onClose }) {
   const [error, setError] = useState(null)
   const [copied, setCopied] = useState(false)
 
-  // Escape closes; the page behind stops scrolling while the panel is open.
+  // Escape closes. On phones the panel covers the list, so the page behind stops
+  // scrolling; on wide screens the list stays usable beside it.
+  const narrow = window.matchMedia?.(NARROW).matches ?? false
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    if (narrow) document.body.style.overflow = 'hidden'
     return () => {
       window.removeEventListener('keydown', onKey)
       document.body.style.overflow = previous
     }
-  }, [onClose])
+  }, [onClose, narrow])
 
   async function decide(key, fn) {
     setBusy(key)
@@ -75,11 +92,12 @@ export default function EventPanel({ event, onChange, onClose }) {
 
   const shell = (children) => (
     <>
+      {/* Only shown on phones (styles.css); on wide screens the list stays clickable. */}
       <div className="panel-backdrop" onClick={onClose} />
-      <aside className="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+      <aside className="panel" role="dialog" aria-modal={narrow} aria-labelledby="panel-title">
         <div className="panel-bar">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            ‹ Back
+          <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Close event details">
+            {narrow ? '‹ Back' : '✕ Close'}
           </button>
           <span className="spacer" />
           {event && (
@@ -111,9 +129,15 @@ export default function EventPanel({ event, onChange, onClose }) {
   const organizer = event.organizer ?? prettySourceId(event.source_id)
   const { month, day } = monthDay(event.start_time)
   const place = [event.location_name, event.location_address].filter(Boolean).join(', ')
+  const tags = event.tags ?? []
+  let signUp = 'The organizer does not say whether sign-up is needed. Check the event page.'
+  if (event.rsvp_url) signUp = 'RSVP required. Must go opens the sign-up page in a new tab.'
+  else if (tags.includes('registration-required')) signUp = 'Registration required. See the event page to sign up.'
+  else if (tags.includes('walk-in')) signUp = 'Walk-ins welcome. No sign-up needed.'
 
+  // Keyed by event, so switching events while the panel is open replays the fade-in.
   return shell(
-    <>
+    <div className="panel-content" key={event.id}>
       <Thumbnail event={event} size={240} />
       <h2 id="panel-title">{event.title}</h2>
       <p className="panel-organizer">{organizer}</p>
@@ -148,10 +172,12 @@ export default function EventPanel({ event, onChange, onClose }) {
         </div>
       )}
 
-      {event.tags?.length > 0 && (
+      {tags.length > 0 && (
         <div className="tags">
-          {event.tags.map((tag) => (
-            <span key={tag} className="tag">#{tag}</span>
+          {tags.map((tag) => (
+            <span key={tag} className="tag">
+              {prettyTag(tag)}
+            </span>
           ))}
         </div>
       )}
@@ -184,9 +210,7 @@ export default function EventPanel({ event, onChange, onClose }) {
             {busy === 'hide' ? 'Hiding…' : 'Not for me'}
           </button>
         </div>
-        <p className="decision-note">
-          {event.rsvp_url ? 'RSVP required. Must go opens the sign-up page in a new tab.' : 'Walk-ins welcome. No sign-up needed.'}
-        </p>
+        <p className="decision-note">{signUp}</p>
         {error && <p className="form-error">{error}</p>}
       </div>
 
@@ -216,9 +240,21 @@ export default function EventPanel({ event, onChange, onClose }) {
         <p className="hint">No friends on Yardbird yet.</p>
       </section>
 
+      {event.source_url && (
+        <section className="section">
+          <h3>Where this came from</h3>
+          <a className="source-link" href={event.source_url} target="_blank" rel="noopener noreferrer">
+            <span>
+              Listed by <strong>{prettySourceId(event.source_id)}</strong>
+            </span>
+            <span className="source-host">{hostOf(event.source_url)} ↗</span>
+          </a>
+        </section>
+      )}
+
       <a className="btn" href={calendarUrl(event)} target="_blank" rel="noopener noreferrer">
         Add to Google Calendar
       </a>
-    </>,
+    </div>,
   )
 }

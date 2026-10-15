@@ -96,7 +96,10 @@ cd llm-service && pip install -r requirements.txt && uvicorn main:app --port 800
 - LLM targets are skipped while llm-service is in stub mode, so invented events never reach the feed. Unchanged page text reuses the cached model answer (`CACHE_DIR/extractions`): no call, events still posted. `--force` overrides.
 - No extractor retries; a 502 from the gateway is final for that page. Failed targets land in the run's `failed.json`.
 - Do not disguise the client to get past bot blocks. HSPH and Kempner (Pantheon) 403 every Python client and are candidates only.
-- Known gaps: `EventCard` does not expose `tags` or `source_url`, so walk-in/registration tags and event links stop at the database. LLM sources read only page 1. No cross-source dedupe (the Gazette repeats some SEAS/HBS events).
+- Dedupe (`dedupe.py`) runs before posting. Same title and venue within a source becomes one recurring card (next date, `recurring` tag, other dates in the description, ID `series-<hash>` so the row moves forward as dates pass). Same title and start minute in a later source is dropped; `targets.json` lists the Gazette last so the specific source wins. Ingest only upserts, so rows the extractor stops sending stay until deleted.
+- Tags come from a controlled vocabulary (`tags.py`: format, topic, audience, logistics), not raw source labels. Add new tags there.
+- `EventCard` carries `source_url`, `tags` and `location_address` (optional in `openapi.yaml`); the panel shows the source link and tag chips.
+- Known gaps: LLM sources read only page 1. Ingest never deletes, so stale rows need a manual cleanup (or `docker compose down -v`).
 
 ## What is a stub vs real
 

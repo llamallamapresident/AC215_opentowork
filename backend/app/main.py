@@ -168,9 +168,13 @@ def to_event_card(row: dict) -> dict:
         "start_time": row["start_time"].isoformat(),
         "end_time": row["end_time"].isoformat() if row["end_time"] else None,
         "location_name": row["location_name"],
+        "location_address": row["location_address"],
         "image_url": row["image_url"],
         "source_id": row["source_id"],
+        # The page the event came from, for the panel's "Event page" link.
+        "source_url": row["source_url"],
         "rsvp_url": row["rsvp_url"],
+        "tags": list(row["tags"] or []),
         # Filled in by the queries in db.py that join this user's RSVP.
         "rsvp_status": row.get("rsvp_status", "none"),
     }

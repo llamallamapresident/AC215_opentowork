@@ -15,7 +15,8 @@ that branch's PR.
 | 4 | RSVPs | **Done** on `austin/frontend-mvp`, waiting for that PR. Migration 0003, the three endpoints, 12 tests. |
 | 5 | Per-user feed | **Done** on `austin/frontend-mvp`, except ranking: upcoming only, disliked events hidden, real `rsvp_status`, soonest first. |
 | 6 | Interactions | **Done**, in main. Recorded for the real user, 404 for unknown events. |
-| 7-14 | Display fields, later items | Not started. Nothing breaks without them. |
+| 7-9 | `location_address`, `source_url`, `tags` | **Done** 2026-10-15 on `franco/extractor`: returned on every `EventCard`, optional in `openapi.yaml`. Tags come from the extractor's controlled vocabulary. |
+| 10-14 | Display fields, later items | Not started. Nothing breaks without them. |
 
 ## Before any deployment
 
