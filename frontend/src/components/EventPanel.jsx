@@ -14,6 +14,7 @@ import { celebrate } from '../celebrate.js'
 import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon, ThumbDownIcon } from './icons.jsx'
 import { mustGo, mightGo, notForMe, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import {
+  eventPlace,
   eventSpan,
   formatDuration,
   formatWhenLong,
@@ -21,7 +22,6 @@ import {
   hostOf,
   icsDataUrl,
   icsFileName,
-  mapsUrl,
   monthDay,
   outlookCalendarUrl,
   prettySourceId,
@@ -156,7 +156,7 @@ export default function EventPanel({ event, onChange, onClose }) {
   const interested = event.rsvp_status === 'interested'
   const organizer = event.organizer ?? prettySourceId(event.source_id)
   const { month, day } = monthDay(event.start_time)
-  const place = [event.location_name, event.location_address].filter(Boolean).join(', ')
+  const place = eventPlace(event)
   const tags = (event.tags ?? []).filter((tag) => tag !== 'multi-day') // said by the label above the title
   const span = eventSpan(event)
   const when = formatWhenLong(event)
@@ -188,7 +188,7 @@ export default function EventPanel({ event, onChange, onClose }) {
         </div>
       </div>
 
-      {event.location_name && (
+      {place && (
         <div className="fact">
           <div className="fact-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -196,13 +196,22 @@ export default function EventPanel({ event, onChange, onClose }) {
               <circle cx="12" cy="10" r="2.5" />
             </svg>
           </div>
+          {/* The place is a link: a venue to Google Maps, an online event to its page. */}
           <div>
-            <div className="fact-main">{event.location_name}</div>
-            {event.location_address && (
-              <a className="fact-sub" href={mapsUrl(place)} target="_blank" rel="noopener noreferrer">
-                {event.location_address}
+            {place.href ? (
+              <a className="fact-main" href={place.href} target="_blank" rel="noopener noreferrer">
+                {place.name} ↗
+              </a>
+            ) : (
+              <div className="fact-main">{place.name}</div>
+            )}
+            {place.address && (
+              <a className="fact-sub" href={place.href} target="_blank" rel="noopener noreferrer">
+                {place.address}
               </a>
             )}
+            {place.online && place.href && <span className="fact-sub">Join details on the event page</span>}
+            {!place.online && place.href && !place.address && <span className="fact-sub">Open in Google Maps</span>}
           </div>
         </div>
       )}

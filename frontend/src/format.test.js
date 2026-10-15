@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   dayKey,
+  eventPlace,
   eventSpan,
   formatDuration,
   formatTimeRange,
@@ -200,5 +201,33 @@ describe('when an event happens', () => {
     const groups = groupByDay(events, now)
     expect(groups.map((g) => g.title).slice(0, 3)).toEqual(['Happening now', 'Today', 'Tomorrow'])
     expect(groups.map((g) => g.events.map((e) => e.id))).toEqual([[3], [4, 2], [1], [5]])
+  })
+})
+
+describe('where an event is', () => {
+  const src = 'https://www.hks.harvard.edu/events/x'
+
+  it('links a venue with an address to the map of that address', () => {
+    const place = eventPlace({ location_name: 'Science Center', location_address: '1 Oxford St, Cambridge, MA' })
+    expect(place.name).toBe('Science Center')
+    expect(place.address).toBe('1 Oxford St, Cambridge, MA')
+    expect(decodeURIComponent(place.href)).toContain('Science Center, 1 Oxford St, Cambridge, MA')
+  })
+
+  it('links a venue with only a name to that name near Harvard', () => {
+    const place = eventPlace({ location_name: 'Malkin Penthouse' })
+    expect(decodeURIComponent(place.href)).toContain('Malkin Penthouse, Harvard University, Cambridge, MA')
+  })
+
+  it('shows an online event as Online, linking to its page', () => {
+    expect(eventPlace({ location_name: 'harvard.zoom.us/j/123', source_url: src })).toMatchObject({ name: 'Online', href: src, online: true })
+    expect(eventPlace({ tags: ['virtual'], source_url: src })).toMatchObject({ name: 'Online', href: src })
+    // Hybrid: the venue is the place.
+    expect(eventPlace({ tags: ['virtual', 'hybrid'], location_name: 'Littauer 166' }).online).toBe(false)
+  })
+
+  it('has no place, or no link, when the event does not say', () => {
+    expect(eventPlace({})).toBeNull()
+    expect(eventPlace({ location_name: 'TBA' }).href).toBeNull()
   })
 })

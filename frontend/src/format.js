@@ -237,6 +237,29 @@ export function mapsUrl(query) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
 }
 
+// A place that is a meeting link, not a venue ("Zoom", "harvard.zoom.us/j/…").
+const ONLINE_PLACE = /^(online|virtual|zoom|webinar|livestream)\b|zoom\.us|teams\.microsoft|^https?:/i
+const UNKNOWN_PLACE = /^(tba|tbd|to be (announced|determined))\b/i
+
+/**
+ * Where the event is, ready to show as a link: { name, address, href, online }, or null
+ * when the event says nothing about its place. A venue opens in Google Maps, by its
+ * address when there is one, otherwise by its name near Harvard (every source is a
+ * Harvard calendar, and "Malkin Penthouse" alone finds nothing). An online event shows
+ * as "Online" and links to its page, where the join details are.
+ */
+export function eventPlace(event) {
+  const name = event.location_name?.trim() || null
+  const address = event.location_address?.trim() || null
+  const tags = event.tags ?? []
+  const online = (tags.includes('virtual') && !tags.includes('hybrid')) || (name && ONLINE_PLACE.test(name) && !address)
+  if (online) return { name: 'Online', address: null, href: event.source_url ?? null, online: true }
+  if (!name && !address) return null
+  if (name && UNKNOWN_PLACE.test(name) && !address) return { name, address: null, href: null, online: false }
+  const query = address ? [name, address].filter(Boolean).join(', ') : `${name}, Harvard University, Cambridge, MA`
+  return { name: name ?? address, address: name ? address : null, href: mapsUrl(query), online: false }
+}
+
 // --- Adding an event to the viewer's calendar ----------------------------------------
 // Three ways, because people keep different calendars: Google and Outlook by link, and
 // anything else (Apple Calendar on iPhone and Mac, Outlook desktop) by an .ics file.

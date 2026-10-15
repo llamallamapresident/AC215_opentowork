@@ -18,7 +18,7 @@
 import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
-import { eventSpan, formatDuration, formatWhen, prettySourceId, prettyTag } from '../format.js'
+import { eventPlace, eventSpan, formatDuration, formatWhen, prettySourceId, prettyTag } from '../format.js'
 import { CheckIcon, HeartIcon, StarIcon } from './icons.jsx'
 import { mustGo, removeFromList, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import { tileTransitionName, useNearViewport } from '../motion.js'
@@ -52,7 +52,7 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
   const near = useNearViewport(ref)
 
   const organizer = event.organizer ?? prettySourceId(event.source_id)
-  const where = [organizer, event.location_name].filter(Boolean).join(' · ')
+  const place = eventPlace(event)
   const span = eventSpan(event)
   const tags = (event.tags ?? []).filter((tag) => !TAGS_SHOWN_ELSEWHERE.has(tag))
   const params = new URLSearchParams(location.search)
@@ -105,7 +105,18 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
             {event.title}
           </Link>
         </h3>
-        <p className="tile-where">{where}</p>
+        <p className="tile-where">
+          {organizer}
+          {place && ' · '}
+          {/* Lifted above the tile's link (styles.css), so it opens the map, not the panel. */}
+          {place?.href ? (
+            <a className="tile-place" href={place.href} target="_blank" rel="noopener noreferrer" title={place.online ? 'Open the event page' : 'Open in Google Maps'}>
+              {place.name}
+            </a>
+          ) : (
+            place?.name
+          )}
+        </p>
         {tags.length > 0 && (
           // One line; chips that do not fit are hidden by the overflow (styles.css .tile-tags).
           <ul className="tile-tags" aria-label="Tags">

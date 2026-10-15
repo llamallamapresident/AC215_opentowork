@@ -382,6 +382,9 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 /* Stretched link: the title's link covers the whole tile, so anywhere opens the panel. */
 .tile-link::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
 .tile-where { margin: 0; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The place opens a map: above the stretched title link, like the buttons. */
+.tile-place { position: relative; z-index: 1; color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
+.tile-place:hover { color: var(--text); text-decoration-color: currentColor; }
 /* As many tags as fit on one line: the row wraps, and the wrapped lines are cut off. */
 .tile-tags {
   display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; padding: 0;
@@ -537,6 +540,8 @@ button.status-label:disabled { opacity: 0.6; cursor: default; }
 .fact-main { font-weight: 600; }
 .fact-sub { display: block; color: var(--muted); font-size: 14px; }
 a.fact-sub:hover { text-decoration: underline; }
+a.fact-main { display: block; color: var(--text); }
+a.fact-main:hover { text-decoration: underline; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 18px; }
 .tag { font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; }
 .decision-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin: 8px 0 22px; }
