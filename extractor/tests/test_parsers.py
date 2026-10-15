@@ -80,7 +80,7 @@ def test_trumba_joins_offsets_and_reads_custom_fields(event_schema):
     assert iran["start_time"] == "2026-05-15T09:00:00-04:00"   # ongoing exhibition: kept, it ends in 2027
     assert iran["source_url"] == "https://peabody.harvard.edu/iran-visual-testimony"
     assert iran["location"]["name"].startswith("Peabody Museum")
-    assert "exhibitions" in iran["tags"] and "in-person" in iran["tags"]
+    assert "exhibition" in iran["tags"] and "in-person" in iran["tags"]   # Gazette "Exhibitions", mapped
     assert iran["image_url"].startswith("https://www.trumba.com/i/")
 
 
@@ -135,6 +135,20 @@ def test_wall_clock_time_gets_correct_dst_offset():
     assert dt.isoformat() == "2026-11-04T18:00:00-05:00"
     dt, _ = parse_time("2026-11-04T23:00:00Z", TZ, trust_offset=True)
     assert dt.isoformat() == "2026-11-04T18:00:00-05:00"
+
+
+def test_multi_day_rule():
+    from datetime import datetime
+    from normalize import is_multi_day
+
+    def md(start, end):
+        return is_multi_day(datetime.fromisoformat(start), datetime.fromisoformat(end) if end else None)
+
+    assert md("2026-10-13T00:00:00-04:00", "2026-10-17T00:00:00-04:00")       # World Mental Health Week
+    assert not md("2026-10-15T00:00:00-04:00", "2026-10-16T00:00:00-04:00")   # one all-day: midnight is exclusive
+    assert md("2026-10-29T09:00:00-04:00", "2026-10-30T17:00:00-04:00")       # two-day conference
+    assert not md("2026-10-29T21:00:00-04:00", "2026-10-30T01:00:00-04:00")   # overnight party
+    assert not md("2026-10-29T09:00:00-04:00", None)
 
 
 def test_external_id_without_url_is_a_stable_hash():

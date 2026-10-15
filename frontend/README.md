@@ -1,7 +1,7 @@
 # frontend/
 
 The Yardbird web app: sign in, a Discover feed of upcoming events, an event panel with
-the three decisions (Must go, Might go, Not for me), and My list. React + Vite,
+the three decisions (I'm Going, Maybe I'll Go, Not for me), and My list. React + Vite,
 JavaScript, plain CSS.
 
 - [DESIGN.md](DESIGN.md): the screens, the three decisions, and why it is built this way.
@@ -81,10 +81,16 @@ src/
   AuthContext.jsx     session in React state; signIn / register / signOut
   decisions.js        mustGo / mightGo / notForMe / removeFromList
   format.js           dates, initials, maps and calendar links
+  filters.js          search, type and tag filters for Discover (pure functions)
+  useEventList.js     a page's events, remembered between tabs for the session
+  useFilters.js       those filters in the URL (?q=, ?types=, ?tags=, ?hide_types=, ?hide_tags=),
+                      one update per change
   styles.css          the theme (CSS variables) and every component's styles
-  *.test.js           Vitest: format.js, and mock.js against the contract
-  components/         Layout (top bar), RequireAuth, AuthForm, EventTile, Thumbnail, EventPanel
-  pages/              Login, Register, Discover, MyList
+  *.test.js           Vitest: format.js, filters.js, and mock.js against the contract
+  components/         Layout (top bar), RequireAuth, AuthForm, EventList, EventTile, Thumbnail, EventPanel,
+                      Dropdown (animated menu), BackToTop, MultiDayMenu, SearchBar, TypeFilter, JumpToDay,
+                      TagFilter, FilterChips, icons
+  pages/              Login, Register, Discover, MultiDay, MyList
 Dockerfile            Node builds the bundle, nginx serves it
 nginx.conf            fallback to index.html for app routes, caching headers
 ```

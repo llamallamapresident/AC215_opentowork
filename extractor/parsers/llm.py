@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from urllib.parse import urljoin
@@ -179,17 +180,88 @@ class LLMResult:
 
 def extract(page: PreparedPage, *, timezone: str, today: datetime, event_schema: dict,
             client: httpx.Client) -> LLMResult:
+    content, usage, retries = _chat([
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": USER_PROMPT.format(
+            timezone=timezone, url=page.url,
+            today=today.strftime("%A %Y-%m-%d"), text=page.text)},
+    ], "EventList", response_schema(event_schema), client)
+    try:
+        events = content["events"]
+    except (KeyError, TypeError) as exc:
+        raise LLMError(f"LLM response was not the expected JSON: {exc}") from exc
+    return LLMResult(
+        candidates=[_candidate(e) for e in events if isinstance(e, dict)],
+        prompt_tokens=usage.get("prompt_tokens", 0),
+        completion_tokens=usage.get("completion_tokens", 0),
+        gateway_retries=retries,
+    )
+
+
+DETAIL_PROMPT = """This page is about one event: "{title}".
+
+Return, only from this page:
+- description: the organizer's own text about this event, copied as written
+  (whole sentences, paragraphs separated by a blank line), up to about 1500
+  characters. Leave out the title, date and time lines, navigation, sharing and
+  calendar links, contact details, and button labels. null if the page says
+  nothing about the event beyond its title, date and place.
+- location_name: the venue or room as the page names it ("Malkin Penthouse",
+  "Harvard Innovation Labs"); "Online" if the page says it is online or on
+  Zoom; null if the page gives no place.
+- location_address: the street address if the page gives one; otherwise null.
+
+Page URL: {url}
+
+Page content:
+\"\"\"
+{text}
+\"\"\""""
+
+DETAIL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "description": {"type": ["string", "null"]},
+        "location_name": {"type": ["string", "null"]},
+        "location_address": {"type": ["string", "null"]},
+    },
+    "required": ["description", "location_name", "location_address"],
+    "additionalProperties": False,
+}
+
+
+def extract_details(page: PreparedPage, *, title: str, client: httpx.Client) -> tuple[dict, LLMResult]:
+    """One event's description and place from its own page (details.py checks them)."""
+    content, usage, retries = _chat([
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": DETAIL_PROMPT.format(title=title, url=page.url, text=page.text)},
+    ], "EventDetails", DETAIL_SCHEMA, client)
+    if not isinstance(content, dict):
+        raise LLMError("LLM response was not the expected JSON object")
+    fields = {k: content.get(k) if isinstance(content.get(k), str) else None for k in DETAIL_SCHEMA["properties"]}
+    return fields, LLMResult([], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0), retries)
+
+
+_last_call = 0.0
+
+
+def _pace() -> None:
+    """Keep model calls LLM_MIN_INTERVAL_S apart. Gemini's free tier allows about 15 a
+    minute per model, and a run reading every event's page would pass that in seconds;
+    the gateway's retries then give up with a 502. Pacing, not retrying: no call is repeated."""
+    global _last_call
+    wait = _last_call + config.LLM_MIN_INTERVAL_S - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    _last_call = time.monotonic()
+
+
+def _chat(messages: list[dict], name: str, schema: dict, client: httpx.Client) -> tuple[object, dict, int]:
+    """One chat completion constrained to `schema`: (parsed JSON, usage, gateway retries)."""
+    _pace()
     body = {
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": USER_PROMPT.format(
-                timezone=timezone, url=page.url,
-                today=today.strftime("%A %Y-%m-%d"), text=page.text)},
-        ],
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {"name": "EventList", "schema": response_schema(event_schema)},
-        },
+        "messages": messages,
+        "response_format": {"type": "json_schema", "json_schema": {"name": name, "schema": schema}},
         "temperature": 0,
     }
     if config.LLM_MODEL:
@@ -211,17 +283,10 @@ def extract(page: PreparedPage, *, timezone: str, today: datetime, event_schema:
 
     try:
         payload = response.json()
-        events = json.loads(payload["choices"][0]["message"]["content"])["events"]
+        content = json.loads(payload["choices"][0]["message"]["content"])
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise LLMError(f"LLM response was not the expected JSON: {exc}") from exc
-
-    usage = payload.get("usage") or {}
-    return LLMResult(
-        candidates=[_candidate(e) for e in events if isinstance(e, dict)],
-        prompt_tokens=usage.get("prompt_tokens", 0),
-        completion_tokens=usage.get("completion_tokens", 0),
-        gateway_retries=int(response.headers.get("X-Yardbird-Retries", 0) or 0),
-    )
+    return content, payload.get("usage") or {}, int(response.headers.get("X-Yardbird-Retries", 0) or 0)
 
 
 def _candidate(e: dict) -> Candidate:

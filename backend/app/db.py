@@ -107,20 +107,36 @@ def event_exists(conn, event_id: int) -> bool:
 # with no end time is treated as over once it starts.
 UPCOMING = "COALESCE(e.end_time, e.start_time) >= now()"
 
+# "I'm interested": the user's latest signal about the event is a like. Every Must go
+# and Might go also sends one; a skip after it withdraws the interest without hiding
+# the event the way a dislike does.
+LIKED = """
+COALESCE((
+    SELECT i.action = 'like' FROM interactions i
+    WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+    ORDER BY i.created_at DESC, i.id DESC
+    LIMIT 1
+), false) AS liked
+"""
+
 FEED_SQL = f"""
-SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status
+SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {LIKED}
 FROM events e
 LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
 WHERE {UPCOMING}
-  AND NOT EXISTS (
-      SELECT 1 FROM interactions i
-      WHERE i.user_id = %(user_id)s AND i.event_id = e.id AND i.action = 'dislike'
-  )
+  -- Hidden while the user's latest signal about it is a dislike, so undoing Not for
+  -- me (a like or skip after it) brings it back.
+  AND COALESCE((
+      SELECT i.action FROM interactions i
+      WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+      ORDER BY i.created_at DESC, i.id DESC
+      LIMIT 1
+  ), '') <> 'dislike'
 ORDER BY e.start_time, e.id
 """
 
 MY_RSVPS_SQL = f"""
-SELECT e.*, r.status AS rsvp_status
+SELECT e.*, r.status AS rsvp_status, {LIKED}
 FROM rsvps r
 JOIN events e ON e.id = r.event_id
 WHERE r.user_id = %(user_id)s AND {UPCOMING}
@@ -129,8 +145,8 @@ ORDER BY e.start_time, e.id
 
 
 def feed_rows(conn, user_id: int) -> list[dict]:
-    """Upcoming events this user has not disliked, soonest first, each with the
-    user's `rsvp_status`. No ranking yet; the recommender will reorder this."""
+    """Upcoming events this user has not (last) disliked, soonest first, each with the
+    user's `rsvp_status` and `liked`. No ranking yet; the recommender will reorder this."""
     return conn.execute(FEED_SQL, {"user_id": user_id}).fetchall()
 
 

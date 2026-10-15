@@ -1,6 +1,8 @@
-// The event detail panel (DESIGN.md "Event detail"). Slides in from the right over
-// whichever list page is showing; full screen on phones. Which event is open lives in
-// the URL as ?event=<id>, so the link is shareable and Back closes it.
+// The event detail panel (DESIGN.md "Event detail"). On wide screens it slides in as a
+// column to the right of the list, which stays visible and scrollable beside it; the page
+// lays the two out with .split (styles.css). On phones there is no room for both, so it
+// slides in over the list, full screen. Which event is open lives in the URL as
+// ?event=<id>, so the link is shareable and Back closes it.
 //
 // The page owns the list of events. It hands the open one in as `event`, gets
 // `onChange(next)` when a decision changes it (null means "remove it"), and `onClose()`
@@ -8,8 +10,27 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
-import { mustGo, mightGo, notForMe } from '../decisions.js'
-import { calendarUrl, formatLongDate, formatTimeRange, mapsUrl, monthDay, prettySourceId } from '../format.js'
+import { celebrate } from '../celebrate.js'
+import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon, ThumbDownIcon } from './icons.jsx'
+import { mustGo, mightGo, notForMe, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
+import {
+  eventPlace,
+  eventSpan,
+  formatDuration,
+  formatWhenLong,
+  googleCalendarUrl,
+  hostOf,
+  icsDataUrl,
+  icsFileName,
+  monthDay,
+  outlookCalendarUrl,
+  prettySourceId,
+  prettyTag,
+} from '../format.js'
+
+// Below this width the panel covers the list instead of sitting beside it. Keep in step
+// with the @media rules for .split in styles.css.
+const NARROW = '(max-width: 899px)'
 
 /** Reads ?event=<id> and finds it in `events`. Pages call this and render <EventPanel>. */
 export function useOpenEvent(events) {
@@ -20,12 +41,13 @@ export function useOpenEvent(events) {
 
   const close = useCallback(() => {
     // replace: true so closing does not add a history entry that Back would reopen.
+    // viewTransition: the panel slides out and the list glides back to full width.
     setParams(
       (next) => {
         next.delete('event')
         return next
       },
-      { replace: true },
+      { replace: true, viewTransition: true },
     )
   }, [setParams])
 
@@ -37,29 +59,45 @@ export default function EventPanel({ event, onChange, onClose }) {
   const [error, setError] = useState(null)
   const [copied, setCopied] = useState(false)
 
-  // Escape closes; the page behind stops scrolling while the panel is open.
+  // Escape closes. On phones the panel covers the list, so the page behind stops
+  // scrolling; on wide screens the list stays usable beside it.
+  const narrow = window.matchMedia?.(NARROW).matches ?? false
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    if (narrow) document.body.style.overflow = 'hidden'
     return () => {
       window.removeEventListener('keydown', onKey)
       document.body.style.overflow = previous
     }
-  }, [onClose])
+  }, [onClose, narrow])
 
-  async function decide(key, fn) {
+  // `from`: the button to burst confetti from once it is saved, as `kind` (celebrate.js).
+  async function decide(key, fn, from = null) {
     setBusy(key)
     setError(null)
     try {
       const next = await fn(event)
       onChange(next)
-      if (next === null) onClose() // "Not for me": the event is gone, nothing to show
+      if (from) celebrate(from, key)
+      if (next === null) onClose() // removed from the list: nothing left to show
     } catch (err) {
       setError(err.message)
     } finally {
       setBusy(null)
+    }
+  }
+
+  // Flips at once, and back if the call fails, like the tile's heart.
+  async function interest() {
+    setError(null)
+    onChange({ ...event, liked: !event.liked })
+    try {
+      await toggleInterest(event)
+    } catch (err) {
+      onChange(event)
+      setError(err.message)
     }
   }
 
@@ -75,11 +113,18 @@ export default function EventPanel({ event, onChange, onClose }) {
 
   const shell = (children) => (
     <>
+      {/* Only shown on phones (styles.css); on wide screens the list stays clickable. */}
       <div className="panel-backdrop" onClick={onClose} />
-      <aside className="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+      <aside
+        className="panel"
+        role="dialog"
+        aria-modal={narrow}
+        aria-labelledby="panel-title"
+        style={{ viewTransitionName: 'event-panel' }}
+      >
         <div className="panel-bar">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            ‹ Back
+          <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Close event details">
+            {narrow ? '‹ Back' : '✕ Close'}
           </button>
           <span className="spacer" />
           {event && (
@@ -107,14 +152,28 @@ export default function EventPanel({ event, onChange, onClose }) {
   }
 
   const going = event.rsvp_status === 'going'
+  const dismissed = Boolean(event.dismissed) // Not for me, until the user leaves the page
   const interested = event.rsvp_status === 'interested'
   const organizer = event.organizer ?? prettySourceId(event.source_id)
   const { month, day } = monthDay(event.start_time)
-  const place = [event.location_name, event.location_address].filter(Boolean).join(', ')
+  const place = eventPlace(event)
+  const tags = (event.tags ?? []).filter((tag) => tag !== 'multi-day') // said by the label above the title
+  const span = eventSpan(event)
+  const when = formatWhenLong(event)
+  let signUp = 'The organizer does not say whether sign-up is needed. Check the event page.'
+  if (event.rsvp_url) signUp = "RSVP required. I'll Go! opens the sign-up page in a new tab."
+  else if (tags.includes('registration-required')) signUp = 'Registration required. See the event page to sign up.'
+  else if (tags.includes('walk-in')) signUp = 'Walk-ins welcome. No sign-up needed.'
 
+  // Keyed by event, so switching events while the panel is open replays the fade-in.
   return shell(
-    <>
-      <Thumbnail event={event} size={240} />
+    <div className="panel-content" key={event.id}>
+      <Thumbnail event={event} banner />
+      {span.multiDay && (
+        <p className="panel-label">
+          <span className="badge badge-multiday">Multi-day event · {formatDuration(span.days)}</span>
+        </p>
+      )}
       <h2 id="panel-title">{event.title}</h2>
       <p className="panel-organizer">{organizer}</p>
 
@@ -124,12 +183,12 @@ export default function EventPanel({ event, onChange, onClose }) {
           <strong>{day}</strong>
         </div>
         <div>
-          <div className="fact-main">{formatLongDate(event.start_time)}</div>
-          <div className="fact-sub">{formatTimeRange(event.start_time, event.end_time)}</div>
+          <div className="fact-main">{when.main}</div>
+          <div className="fact-sub">{when.sub}</div>
         </div>
       </div>
 
-      {event.location_name && (
+      {place && (
         <div className="fact">
           <div className="fact-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -137,21 +196,32 @@ export default function EventPanel({ event, onChange, onClose }) {
               <circle cx="12" cy="10" r="2.5" />
             </svg>
           </div>
+          {/* The place is a link: a venue to Google Maps, an online event to its page. */}
           <div>
-            <div className="fact-main">{event.location_name}</div>
-            {event.location_address && (
-              <a className="fact-sub" href={mapsUrl(place)} target="_blank" rel="noopener noreferrer">
-                {event.location_address}
+            {place.href ? (
+              <a className="fact-main" href={place.href} target="_blank" rel="noopener noreferrer">
+                {place.name} ↗
+              </a>
+            ) : (
+              <div className="fact-main">{place.name}</div>
+            )}
+            {place.address && (
+              <a className="fact-sub" href={place.href} target="_blank" rel="noopener noreferrer">
+                {place.address}
               </a>
             )}
+            {place.online && place.href && <span className="fact-sub">Join details on the event page</span>}
+            {!place.online && place.href && !place.address && <span className="fact-sub">Open in Google Maps</span>}
           </div>
         </div>
       )}
 
-      {event.tags?.length > 0 && (
+      {tags.length > 0 && (
         <div className="tags">
-          {event.tags.map((tag) => (
-            <span key={tag} className="tag">#{tag}</span>
+          {tags.map((tag) => (
+            <span key={tag} className="tag">
+              {prettyTag(tag)}
+            </span>
           ))}
         </div>
       )}
@@ -162,31 +232,55 @@ export default function EventPanel({ event, onChange, onClose }) {
           <button
             type="button"
             className={`btn ${going ? 'btn-primary' : ''}`}
-            disabled={going || busy !== null}
-            onClick={() => decide('going', mustGo)}
+            aria-pressed={going}
+            title={going ? 'Click again to undo' : undefined}
+            disabled={busy !== null || dismissed}
+            onClick={(e) => (going ? decide('going', undoMustGo) : decide('going', mustGo, e.currentTarget))}
           >
-            {going ? 'Going ✓' : busy === 'going' ? 'Saving…' : event.rsvp_url ? 'Must go! RSVP ↗' : 'Must go!'}
+            {going ? "I'm Going! ✓" : busy === 'going' ? 'Saving…' : event.rsvp_url ? "I'll Go! RSVP ↗" : "I'll Go!"}
           </button>
           <button
             type="button"
             className={`btn ${interested ? 'btn-outline' : ''}`}
-            disabled={interested || busy !== null}
-            onClick={() => decide('interested', mightGo)}
+            aria-pressed={interested}
+            title={interested ? 'Click again to undo' : undefined}
+            disabled={busy !== null || dismissed}
+            onClick={(e) => (interested ? decide('interested', undoMightGo) : decide('interested', mightGo, e.currentTarget))}
           >
-            {interested ? 'Saved ✓' : busy === 'interested' ? 'Saving…' : 'Might go'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={busy !== null}
-            onClick={() => decide('hide', notForMe)}
-          >
-            {busy === 'hide' ? 'Hiding…' : 'Not for me'}
+            {interested ? "Maybe I'll Go ✓" : busy === 'interested' ? 'Saving…' : "Maybe I'll Go"}
           </button>
         </div>
-        <p className="decision-note">
-          {event.rsvp_url ? 'RSVP required. Must go opens the sign-up page in a new tab.' : 'Walk-ins welcome. No sign-up needed.'}
-        </p>
+        <p className="decision-note">{signUp}</p>
+        {/* The two signals for the recommender, one under the other, each with a short
+            note. Neither saves anything to My list. */}
+        <div className="signal-rows">
+          <button
+            type="button"
+            className={`btn interest-btn${event.liked ? ' on' : ''}`}
+            aria-pressed={Boolean(event.liked)}
+            disabled={dismissed}
+            onClick={interest}
+          >
+            <HeartIcon filled={event.liked} />
+            {event.liked ? 'Interested' : "I'm interested"}
+          </button>
+          <span className="decision-note">More like this in your feed.</span>
+          {/* Not for me does not hide the event at once: it stays until the user leaves
+              the page, and pressing it again undoes it. */}
+          <button
+            type="button"
+            className={`btn not-for-me-btn${dismissed ? ' on' : ''}`}
+            aria-pressed={dismissed}
+            disabled={busy !== null}
+            onClick={() => decide('hide', dismissed ? undoNotForMe : notForMe)}
+          >
+            <ThumbDownIcon />
+            {dismissed ? 'Not for me ✓' : 'Not for me'}
+          </button>
+          <span className="decision-note">
+            {dismissed ? 'Hidden once you leave this page. Press again to undo.' : 'Hide it and see fewer like it.'}
+          </span>
+        </div>
         {error && <p className="form-error">{error}</p>}
       </div>
 
@@ -195,6 +289,16 @@ export default function EventPanel({ event, onChange, onClose }) {
           <h3>Why you should come</h3>
           <p>{event.why_for_you}</p>
         </section>
+      )}
+
+      {event.source_url && (
+        <a className="source-link" href={event.source_url} target="_blank" rel="noopener noreferrer">
+          <span className="source-label">Original listing</span>
+          <span>
+            <strong>{prettySourceId(event.source_id)}</strong>
+            <span className="source-host"> · {hostOf(event.source_url)} ↗</span>
+          </span>
+        </a>
       )}
 
       {event.description && (
@@ -216,9 +320,24 @@ export default function EventPanel({ event, onChange, onClose }) {
         <p className="hint">No friends on Yardbird yet.</p>
       </section>
 
-      <a className="btn" href={calendarUrl(event)} target="_blank" rel="noopener noreferrer">
-        Add to Google Calendar
-      </a>
-    </>,
+      <section className="section">
+        <h3>Add to calendar</h3>
+        <div className="calendar-buttons">
+          <a className="btn calendar-btn" href={googleCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
+            <GoogleCalendarIcon />
+            Google
+          </a>
+          <a className="btn calendar-btn" href={outlookCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
+            <OutlookIcon />
+            Outlook
+          </a>
+          {/* A file: Apple Calendar on iPhone and Mac opens it, as does any other calendar app. */}
+          <a className="btn calendar-btn" href={icsDataUrl(event)} download={icsFileName(event)}>
+            <AppleIcon />
+            Apple / iOS (.ics)
+          </a>
+        </div>
+      </section>
+    </div>,
   )
 }
