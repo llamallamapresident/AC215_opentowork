@@ -3,6 +3,8 @@
 //   - type, and matching tag names come up as you type (arrow keys and Enter work);
 //   - or tap one of the recommended tags: those of events the user saved or hearted,
 //     or the most common ones until there are any (filters.js recommendedTags).
+// Tags people look for on purpose (free food) are always offered as Quick picks, even
+// when they are not among the most common.
 // An event shows when it has any of the Show only tags and none of the hidden ones. A tag
 // is in at most one of the two lists. Both show as chips under the toolbar (FilterChips)
 // and live in the URL as ?tags= and ?hide_tags= (useFilters.js).
@@ -12,13 +14,20 @@ import { ChevronIcon, CloseIcon, EyeOffIcon, TagIcon } from './icons.jsx'
 import { recommendedTags, suggestTags, tagCounts, toggleIn } from '../filters.js'
 import { prettyTag } from '../format.js'
 
+// Always offered at the top of the menu, when some event has them.
+const QUICK_PICKS = ['free-food']
+
 /** The Tags button and its menu. `events` is the whole feed, before any filter. */
 export default function TagFilter({ events, filters, update }) {
   const { tags, hideTags } = filters
   const active = tags.length + hideTags.length
   const counts = useMemo(() => tagCounts(events), [events])
   const taken = useMemo(() => [...tags, ...hideTags], [tags, hideTags])
-  const recommended = useMemo(() => recommendedTags(events, taken), [events, taken])
+  const quick = useMemo(
+    () => QUICK_PICKS.filter((tag) => !taken.includes(tag)).map((tag) => counts.find((c) => c.tag === tag)).filter(Boolean),
+    [counts, taken],
+  )
+  const recommended = useMemo(() => recommendedTags(events, [...taken, ...QUICK_PICKS]), [events, taken])
 
   const label = (
     <>
@@ -43,12 +52,12 @@ export default function TagFilter({ events, filters, update }) {
       align="right"
       menuClassName="tag-menu"
     >
-      <TagMenu counts={counts} recommended={recommended} filters={filters} taken={taken} pick={pick} />
+      <TagMenu counts={counts} quick={quick} recommended={recommended} filters={filters} taken={taken} pick={pick} />
     </Dropdown>
   )
 }
 
-function TagMenu({ counts, recommended, filters, taken, pick }) {
+function TagMenu({ counts, quick, recommended, filters, taken, pick }) {
   const [mode, setMode] = useState('show') // what a pick does: 'show' (only) or 'hide'
   const [typed, setTyped] = useState('')
   const [active, setActive] = useState(0) // highlighted suggestion
@@ -141,6 +150,19 @@ function TagMenu({ counts, recommended, filters, taken, pick }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {quick.length > 0 && (
+        <section>
+          <h4 className="menu-heading">Quick picks</h4>
+          <div className="tag-choices">
+            {quick.map(({ tag, count }) => (
+              <button key={tag} type="button" className={`tag tag-choice tag-quick${hiding ? ' tag-choice-hide' : ''}`} onClick={() => add(tag)}>
+                {hiding ? '−' : '+'} {prettyTag(tag)} <span className="tag-count">{count}</span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {recommended.tags.length > 0 && (

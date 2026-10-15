@@ -95,7 +95,20 @@ AUDIENCE = {
 }
 
 LOGISTICS = {
-    "free-food": r"lunch (will be )?(provided|served)|dinner (will be )?(provided|served)|breakfast (will be )?(provided|served)|refreshments|free food|pizza|food will be|light bites|snacks",
+    # Food at the event. Words that only mean food, and receptions only in phrasings that
+    # mean a party ("followed by a reception", "networking reception"): a bare "reception"
+    # is also "the reception of Darwin's work". Not "coffee chat" (a meeting), "cookies"
+    # (browser cookies) or "lunchtime" (a time).
+    "free-food": "|".join([
+        r"(lunch|dinner|breakfast|brunch|food|meal|snacks?)s? (is |are |will be )?(provided|served|included|available)",
+        r"refreshments|free food|pizza|food will be|light (bites|fare|lunch|dinner|breakfast)|snacks",
+        r"food (and|&) (beverages?|drinks?)|(beverages?|drinks?) (and|&) (food|snacks)",
+        r"food trucks?|ice cream|\bdesserts?\b|\b(donuts|doughnuts|bagels|tacos|boba)\b|\bbrunch\b|catered",
+        r"lunch (and|&) learn",
+        r"(networking|opening|evening|holiday|welcome|closing|wine|cocktail|book|celebratory) reception",
+        r"reception (to follow|will follow|follows|afterwards?|immediately (after|following))",
+        r"followed by (a|an) [a-z ]{0,20}reception|join us for (a|an|the) [a-z ]{0,20}reception",
+    ]),
     # Explicit phrases only: a bare "free" also matches "feel free" and "free speech".
     "free": r"free and open|free of charge|free admission|admission is free|free event|no cost|free entry",
     "ticketed": r"tickets? (required|available)|\$\d+|admission fee|early bird pricing",
@@ -144,7 +157,9 @@ def tag_event(*, title: str, description: str | None, labels: list[str], existin
         topics += repeated[: 2 - len(topics)]
     found += topics
     found += _matches(AUDIENCE, f"{head} {body}")
-    found += _matches(LOGISTICS, f"{head} {body}")
+    # Logistics phrases are specific enough to search the whole description, and they sit
+    # at its end ("Refreshments will be served before the talk"), past the cut above.
+    found += _matches(LOGISTICS, f"{head} {description or ''}")
 
     existing_slugs = [slug(t) for t in existing if t]
     label_slugs = {slug(t) for t in labels if t}

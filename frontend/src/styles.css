@@ -249,6 +249,8 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 .mode-switch button.on { background: var(--surface-hover); color: var(--text); }
 .suggestion-name { display: inline-flex; align-items: center; gap: 6px; }
 .tag.tag-choice-hide:hover { border-color: var(--muted); }
+.tag.tag-quick { color: var(--text); border-color: rgba(255, 193, 69, 0.5); background: rgba(255, 193, 69, 0.1); }
+.tag-quick .tag-count { margin-left: 2px; }
 /* Hidden types and tags: struck through, quiet. */
 .tag.tag-hidden {
   display: inline-flex; align-items: center; gap: 6px; color: var(--muted);

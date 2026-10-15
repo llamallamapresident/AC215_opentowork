@@ -49,6 +49,39 @@ def test_contradictions_resolved_and_capped():
                     "lecture workshop panel networking", existing=["virtual", "free", "all-day"])) == MAX_TAGS
 
 
+def test_free_food_in_its_many_phrasings():
+    # Missed before 2026-10-15; each one is a live event.
+    for title, description in [
+        ("ESE Ice Cream Social", "Mingle with fellow Environmental Science and Engineering students."),
+        ("Harvard Football Fall Fest", "Harvard Athletics is teaming up with Food Truck Festivals of America."),
+        ("Election Night in the Forum", "Food and beverages will be available throughout the evening."),
+        ("Teach for America: Lunch & Learn", None),
+        ("Data Donuts: How Can We Measure Housing Affordability?", None),
+        ("Debate, Debrief, and Dessert", "A conversation on foreign policy."),
+        ("Lime Connect: Networking Reception for Business Careers", None),
+        ("Winship Lecture", "Afterwards, join us for the opening reception in the Houghton lobby."),
+        ("Jodidi Lecture", "There will be a public viewing of the exhibition and reception before the lecture."
+                           " The talk is followed by a short reception."),
+    ]:
+        assert "free-food" in tags(title, description), title
+
+
+def test_free_food_at_the_end_of_a_long_abstract():
+    abstract = "We present Cedar, a policy language. " * 60 + "There will be refreshments before the talk."
+    assert "free-food" in tags("Cedar: A Language for Expressive, Fast, Safe, and Analyzable Authorization", abstract)
+
+
+def test_not_free_food():
+    for title, description in [
+        ("KKR 2026 Harvard College Coffee Chats", None),
+        ("Lunchtime Recital", "Organist Alessandro Bianchi."),
+        ("Cooking Up Change", "The exhibition highlights the intersection of foodways and community advocacy."),
+        ("Darwin in America", "On the reception of evolutionary theory in nineteenth-century America."),
+        ("Privacy Seminar", "How third-party cookies track you across the web."),
+    ]:
+        assert "free-food" not in tags(title, description), title
+
+
 def test_feel_free_is_not_free():
     assert "free" not in tags("Office Hours", "Feel free to drop by with questions.")
 
