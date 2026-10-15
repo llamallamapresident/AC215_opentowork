@@ -28,6 +28,12 @@ export async function mightGo(event) {
   return { ...event, rsvp_status: 'interested', liked: true }
 }
 
+/** Undo Might go: take it off My list. The heart stays, as with undoing Must go. */
+export async function undoMightGo(event) {
+  await api.deleteRsvp(event.id)
+  return { ...event, rsvp_status: 'none' }
+}
+
 /**
  * Not for me: tell the recommender and drop it from My list if it was there. The card
  * stays where it is, marked `dismissed` (what it was before, for Undo), until the user

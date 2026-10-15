@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
 import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon, ThumbDownIcon } from './icons.jsx'
-import { mustGo, mightGo, notForMe, toggleInterest, undoMustGo, undoNotForMe } from '../decisions.js'
+import { mustGo, mightGo, notForMe, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import {
   eventSpan,
   formatDuration,
@@ -230,10 +230,12 @@ export default function EventPanel({ event, onChange, onClose }) {
           <button
             type="button"
             className={`btn ${interested ? 'btn-outline' : ''}`}
-            disabled={interested || busy !== null || dismissed}
-            onClick={() => decide('interested', mightGo)}
+            aria-pressed={interested}
+            title={interested ? 'Click again to undo' : undefined}
+            disabled={busy !== null || dismissed}
+            onClick={() => decide('interested', interested ? undoMightGo : mightGo)}
           >
-            {interested ? 'Saved ✓' : busy === 'interested' ? 'Saving…' : 'Might go'}
+            {interested ? 'Might go ✓' : busy === 'interested' ? 'Saving…' : 'Might go'}
           </button>
         </div>
         <p className="decision-note">{signUp}</p>

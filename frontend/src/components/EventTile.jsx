@@ -4,7 +4,8 @@
 // date range of a multi-day event), title, organizer and place, as many tags as fit on
 // one line, and a footer with badges, the I'm interested heart, and one action button.
 //
-// Every tile has the heart and a Must go toggle (pressed again, it undoes); mode="mine"
+// Every tile has the heart and a Must go toggle (pressed again, it undoes); a Might go
+// badge, when set, is a button that undoes it too; mode="mine"
 // adds Remove. Each reports the event's new state through onChange: the updated card, or
 // null to remove it.
 // The heart is on every tile and flips at once; it flips back if the call fails.
@@ -19,7 +20,7 @@ import { Link, useLocation } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
 import { eventSpan, formatDuration, formatWhen, prettySourceId, prettyTag } from '../format.js'
 import { CheckIcon, HeartIcon, StarIcon } from './icons.jsx'
-import { mustGo, removeFromList, toggleInterest, undoMustGo, undoNotForMe } from '../decisions.js'
+import { mustGo, removeFromList, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import { tileTransitionName, useNearViewport } from '../motion.js'
 
 // Said by the date line or the badge already.
@@ -29,21 +30,6 @@ const TAGS_SHOWN_ELSEWHERE = new Set(['multi-day', 'all-day'])
 const STATUS = {
   going: { label: 'Must go', Icon: CheckIcon },
   interested: { label: 'Might go', Icon: StarIcon },
-}
-
-/**
- * The status in words beside the heart: a solid badge as tall as the buttons, so it
- * reads as the user's answer rather than as one more tag.
- */
-export function StatusLabel({ status }) {
-  const shown = STATUS[status]
-  if (!shown) return null
-  return (
-    <span key={status} className={`status-label status-label-${status}`} title={`You marked this ${shown.label}`}>
-      <shown.Icon size={13} />
-      {shown.label}
-    </span>
-  )
 }
 
 /** The thumbnail's corner icon. Keyed by status, so a change replays its pop-in. */
@@ -144,7 +130,20 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
             // Fixed order, so nothing shifts when a status changes: the Might go badge
             // (when set) appears to the left, the heart and Must go keep their places.
             <span className="tile-actions">
-              {event.rsvp_status === 'interested' && <StatusLabel status="interested" />}
+              {/* Might go is set from the panel; here it can be taken back, like Must go. */}
+              {event.rsvp_status === 'interested' && (
+                <button
+                  type="button"
+                  className="status-label status-label-interested"
+                  aria-pressed="true"
+                  title="Might go. Click to undo."
+                  onClick={() => run(undoMightGo)}
+                  disabled={busy}
+                >
+                  <StarIcon size={13} />
+                  Might go
+                </button>
+              )}
               <button
                 type="button"
                 className={`icon-btn heart${event.liked ? ' on' : ''}`}
