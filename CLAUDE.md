@@ -113,7 +113,7 @@ cd llm-service && pip install -r requirements.txt && uvicorn main:app --port 800
 | CI | **Real** | `contracts.yml` validates fixtures and targets, lints spec; `llm-service.yml` and `extractor.yml` run those services' tests | Backend tests in CI (needs a Postgres service) |
 | `backend` ingest + schema | Real logic, stub-grade | Validates against the schema, upserts. Alembic migrations run on container start | Service credential on ingest |
 | `backend` auth | **Real** | Register, login, JWT bearer tokens (Argon2 hashes, 24h expiry). Temporary `ALLOW_ANONYMOUS` shim serves token-less feed and interaction requests as the demo user; its code default is on, compose sets it to false | Delete the shim |
-| `backend` `/feed` | Real logic, stub-grade | Upcoming events the user has not disliked, soonest first, with real `rsvp_status`. Ignores `limit`/`cursor` | Cursor paging, per-user ranking |
+| `backend` `/feed` | Real logic, stub-grade | Upcoming events whose latest interaction from the user is not a dislike (so Not for me can be undone), soonest first, with real `rsvp_status`. Ignores `limit`/`cursor` | Cursor paging, per-user ranking |
 | `backend` `/events/{id}/interaction` | **Real** | Records for the token's user, 404 on unknown id. `EventCard.liked` ("I'm interested") is true while the latest one is `like`; the frontend sends `skip` to take it back | Recommender uses the signals |
 | `backend` RSVPs | **Real** | `POST`/`DELETE /events/{id}/rsvp` with `going` or `interested`, `GET /me/rsvps`. Always need a token | |
 | `backend` `/ask` | Missing | Not implemented | Per `openapi.yaml` |

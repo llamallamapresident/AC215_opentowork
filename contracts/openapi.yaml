@@ -122,8 +122,9 @@ paths:
       description: |
         Returns upcoming events ordered for this user, each with the user's
         `rsvp_status`. Upcoming means not over yet: an event in progress is
-        included. Events the user has disliked are left out; saved events stay,
-        with their status.
+        included. Events whose latest interaction from this user is a dislike
+        are left out (a later like or skip brings them back); saved events
+        stay, with their status.
 
         The current version orders soonest first, ignores `limit` and `cursor`,
         and always returns `next_cursor: null`. The real version pages with an
@@ -161,7 +162,8 @@ paths:
         Stores one signal from the user about this event. Signals feed the
         recommender. The frontend sends `like` for "I'm interested" (and with
         every Must go and Might go), `skip` to take that interest back, and
-        `dislike` for "Not for me". An `EventCard`'s `liked` is true while the
+        `dislike` for "Not for me". Undoing Not for me sends `like` (if the
+        event was hearted before) or `skip`. An `EventCard`'s `liked` is true while the
         latest signal is `like`. Posting again for the same event appends another row;
         the recommender decides how to weigh repeats.
       parameters:

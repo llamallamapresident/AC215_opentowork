@@ -86,6 +86,12 @@ describe('feed and My list', () => {
     expect(events.find((e) => e.id === 1).rsvp_status).toBe('none')
   })
 
+  it('a like or skip after a dislike brings the event back (Undo)', async () => {
+    await mock.recordInteraction(1, 'dislike')
+    await mock.recordInteraction(1, 'skip')
+    expect((await mock.getFeed()).events.some((e) => e.id === 1)).toBe(true)
+  })
+
   it('a dislike removes the event from the feed', async () => {
     await mock.recordInteraction(1, 'dislike')
     const { events } = await mock.getFeed()

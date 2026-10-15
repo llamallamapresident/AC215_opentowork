@@ -41,6 +41,16 @@ export function useEventList(key, load) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
+  // Events marked Not for me stay on screen (with Undo) while the user is here, and are
+  // gone the next time this list is shown.
+  useEffect(
+    () => () => {
+      const list = remembered.get(slot(key))
+      if (list) remembered.set(slot(key), list.filter((e) => !e.dismissed))
+    },
+    [key],
+  )
+
   // An update in place (a status, the heart) animates on its own, without a whole-page
   // transition; a removal glides the tiles after it up.
   function replaceEvent(id, next) {

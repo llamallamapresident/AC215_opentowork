@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
 import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon, ThumbDownIcon } from './icons.jsx'
-import { mustGo, mightGo, notForMe, toggleInterest, undoMustGo } from '../decisions.js'
+import { mustGo, mightGo, notForMe, toggleInterest, undoMustGo, undoNotForMe } from '../decisions.js'
 import {
   eventSpan,
   formatDuration,
@@ -78,7 +78,7 @@ export default function EventPanel({ event, onChange, onClose }) {
     try {
       const next = await fn(event)
       onChange(next)
-      if (next === null) onClose() // "Not for me": the event is gone, nothing to show
+      if (next === null) onClose() // removed from the list: nothing left to show
     } catch (err) {
       setError(err.message)
     } finally {
@@ -149,6 +149,7 @@ export default function EventPanel({ event, onChange, onClose }) {
   }
 
   const going = event.rsvp_status === 'going'
+  const dismissed = Boolean(event.dismissed) // Not for me, until the user leaves the page
   const interested = event.rsvp_status === 'interested'
   const organizer = event.organizer ?? prettySourceId(event.source_id)
   const { month, day } = monthDay(event.start_time)
@@ -221,7 +222,7 @@ export default function EventPanel({ event, onChange, onClose }) {
             className={`btn ${going ? 'btn-primary' : ''}`}
             aria-pressed={going}
             title={going ? 'Click again to undo' : undefined}
-            disabled={busy !== null}
+            disabled={busy !== null || dismissed}
             onClick={() => decide('going', going ? undoMustGo : mustGo)}
           >
             {going ? 'Going ✓' : busy === 'going' ? 'Saving…' : event.rsvp_url ? 'Must go! RSVP ↗' : 'Must go!'}
@@ -229,7 +230,7 @@ export default function EventPanel({ event, onChange, onClose }) {
           <button
             type="button"
             className={`btn ${interested ? 'btn-outline' : ''}`}
-            disabled={interested || busy !== null}
+            disabled={interested || busy !== null || dismissed}
             onClick={() => decide('interested', mightGo)}
           >
             {interested ? 'Saved ✓' : busy === 'interested' ? 'Saving…' : 'Might go'}
@@ -243,22 +244,28 @@ export default function EventPanel({ event, onChange, onClose }) {
             type="button"
             className={`btn interest-btn${event.liked ? ' on' : ''}`}
             aria-pressed={Boolean(event.liked)}
+            disabled={dismissed}
             onClick={interest}
           >
             <HeartIcon filled={event.liked} />
             {event.liked ? 'Interested' : "I'm interested"}
           </button>
           <span className="decision-note">More like this in your feed.</span>
+          {/* Not for me does not hide the event at once: it stays until the user leaves
+              the page, and pressing it again undoes it. */}
           <button
             type="button"
-            className="btn not-for-me-btn"
+            className={`btn not-for-me-btn${dismissed ? ' on' : ''}`}
+            aria-pressed={dismissed}
             disabled={busy !== null}
-            onClick={() => decide('hide', notForMe)}
+            onClick={() => decide('hide', dismissed ? undoNotForMe : notForMe)}
           >
             <ThumbDownIcon />
-            {busy === 'hide' ? 'Hiding…' : 'Not for me'}
+            {dismissed ? 'Not for me ✓' : 'Not for me'}
           </button>
-          <span className="decision-note">Hide it and see fewer like it.</span>
+          <span className="decision-note">
+            {dismissed ? 'Hidden once you leave this page. Press again to undo.' : 'Hide it and see fewer like it.'}
+          </span>
         </div>
         {error && <p className="form-error">{error}</p>}
       </div>

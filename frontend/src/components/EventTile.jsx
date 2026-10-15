@@ -19,7 +19,7 @@ import { Link, useLocation } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
 import { eventSpan, formatDuration, formatWhen, prettySourceId, prettyTag } from '../format.js'
 import { CheckIcon, HeartIcon, StarIcon } from './icons.jsx'
-import { mustGo, removeFromList, toggleInterest, undoMustGo } from '../decisions.js'
+import { mustGo, removeFromList, toggleInterest, undoMustGo, undoNotForMe } from '../decisions.js'
 import { tileTransitionName, useNearViewport } from '../motion.js'
 
 // Said by the date line or the badge already.
@@ -99,7 +99,7 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
   return (
     <article
       ref={ref}
-      className={`tile${active ? ' tile-active' : ''}`}
+      className={`tile${active ? ' tile-active' : ''}${event.dismissed ? ' tile-dismissed' : ''}`}
       aria-current={active || undefined}
       // Named only near the screen (motion.js). viewTransitionClass lets styles.css style
       // every tile's transition at once.
@@ -131,38 +131,49 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
           {span.multiDay && <span className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</span>}
           {event.category && <span className={`badge badge-${event.category}`}>{event.category}</span>}
           {error && <span className="error small">{error}</span>}
-          {/* Fixed order, so nothing shifts when a status changes: the Might go badge
-              (when set) appears to the left, the heart and Must go keep their places. */}
-          <span className="tile-actions">
-            {event.rsvp_status === 'interested' && <StatusLabel status="interested" />}
-            <button
-              type="button"
-              className={`icon-btn heart${event.liked ? ' on' : ''}`}
-              aria-pressed={Boolean(event.liked)}
-              aria-label="I'm interested"
-              title={event.liked ? 'Interested. Click to take it back.' : "I'm interested: show me more like this"}
-              onClick={interest}
-            >
-              <HeartIcon filled={event.liked} />
-            </button>
-            {/* A toggle: Must go, then again to undo it. Same width either way. */}
-            <button
-              type="button"
-              className={`btn btn-small must-go${going ? ' on' : ''}`}
-              aria-pressed={going}
-              title={going ? 'Must go. Click again to undo.' : 'Must go: save it as going'}
-              onClick={() => run(going ? undoMustGo : mustGo)}
-              disabled={busy}
-            >
-              {going && <CheckIcon size={13} />}
-              Must go
-            </button>
-            {mode === 'mine' && (
-              <button type="button" className="btn btn-small btn-ghost" onClick={() => run(removeFromList)} disabled={busy}>
-                Remove
+          {/* Marked Not for me: dimmed, and Undo instead of the actions, until the user
+              leaves the page (useEventList.js). */}
+          {event.dismissed ? (
+            <span className="tile-actions tile-undo">
+              <span className="small muted">Not for me · hidden when you leave</span>
+              <button type="button" className="btn btn-small" onClick={() => run(undoNotForMe)} disabled={busy}>
+                Undo
               </button>
-            )}
-          </span>
+            </span>
+          ) : (
+            // Fixed order, so nothing shifts when a status changes: the Might go badge
+            // (when set) appears to the left, the heart and Must go keep their places.
+            <span className="tile-actions">
+              {event.rsvp_status === 'interested' && <StatusLabel status="interested" />}
+              <button
+                type="button"
+                className={`icon-btn heart${event.liked ? ' on' : ''}`}
+                aria-pressed={Boolean(event.liked)}
+                aria-label="I'm interested"
+                title={event.liked ? 'Interested. Click to take it back.' : "I'm interested: show me more like this"}
+                onClick={interest}
+              >
+                <HeartIcon filled={event.liked} />
+              </button>
+              {/* A toggle: Must go, then again to undo it. Same width either way. */}
+              <button
+                type="button"
+                className={`btn btn-small must-go${going ? ' on' : ''}`}
+                aria-pressed={going}
+                title={going ? 'Must go. Click again to undo.' : 'Must go: save it as going'}
+                onClick={() => run(going ? undoMustGo : mustGo)}
+                disabled={busy}
+              >
+                {going && <CheckIcon size={13} />}
+                Must go
+              </button>
+              {mode === 'mine' && (
+                <button type="button" className="btn btn-small btn-ghost" onClick={() => run(removeFromList)} disabled={busy}>
+                  Remove
+                </button>
+              )}
+            </span>
+          )}
         </div>
       </div>
     </article>

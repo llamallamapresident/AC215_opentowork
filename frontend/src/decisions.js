@@ -28,12 +28,34 @@ export async function mightGo(event) {
   return { ...event, rsvp_status: 'interested', liked: true }
 }
 
-/** Not for me: tell the recommender, drop it from My list if it was there, hide it. */
+/**
+ * Not for me: tell the recommender and drop it from My list if it was there. The card
+ * stays where it is, marked `dismissed` (what it was before, for Undo), until the user
+ * leaves the page (useEventList.js); the backend hides it from then on.
+ */
 export async function notForMe(event) {
   const calls = [api.recordInteraction(event.id, 'dislike')]
   if (event.rsvp_status !== 'none') calls.push(api.deleteRsvp(event.id))
   await Promise.all(calls)
-  return null
+  return {
+    ...event,
+    rsvp_status: 'none',
+    liked: false,
+    dismissed: { rsvp_status: event.rsvp_status, liked: Boolean(event.liked) },
+  }
+}
+
+/**
+ * Undo Not for me: a later signal replaces the dislike (the feed hides an event only
+ * while its latest signal is a dislike): a like if it was hearted before, else a skip.
+ * A Must go or Might go it had is restored.
+ */
+export async function undoNotForMe(event) {
+  const before = event.dismissed
+  const calls = [api.recordInteraction(event.id, before.liked ? 'like' : 'skip')]
+  if (before.rsvp_status !== 'none') calls.push(api.setRsvp(event.id, before.rsvp_status))
+  await Promise.all(calls)
+  return { ...event, rsvp_status: before.rsvp_status, liked: before.liked, dismissed: null }
 }
 
 /** Remove from My list without telling the recommender anything. */

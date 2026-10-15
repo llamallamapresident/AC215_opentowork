@@ -145,6 +145,16 @@ def test_feed_hides_events_the_user_disliked(client, auth, other_auth, make_even
     assert feed_status(client, other_auth, event) == "none", "one user's dislike hides nothing for others"
 
 
+def test_undoing_a_dislike_brings_the_event_back(client, auth, make_events):
+    (event,) = make_events(1)
+    client.post(f"/events/{event}/interaction", json={"action": "dislike"}, headers=auth)
+    assert feed_status(client, auth, event) is None
+    client.post(f"/events/{event}/interaction", json={"action": "skip"}, headers=auth)
+    assert feed_status(client, auth, event) == "none", "the latest signal wins"
+    client.post(f"/events/{event}/interaction", json={"action": "dislike"}, headers=auth)
+    assert feed_status(client, auth, event) is None
+
+
 def test_feed_skips_events_that_are_over(client, auth, make_events):
     past, in_progress = make_events(-3, -1 / 48)  # in_progress started 30 minutes ago, ends in 30
     assert feed_status(client, auth, past) is None

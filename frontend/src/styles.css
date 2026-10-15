@@ -450,6 +450,15 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 .tile:hover .status-icon, .tile-active .status-icon { border-color: var(--surface); }
 .status-going { background: var(--crimson); color: #fff; }
 .status-interested { background: var(--maybe); color: #2a1d00; }
+/* Marked Not for me: faded and desaturated until the user leaves the page. The Undo row
+   stays at full strength. */
+.tile > *, .tile-foot > * { transition: opacity 280ms ease, filter 280ms ease; }
+.tile-dismissed .tile-media, .tile-dismissed .tile-date, .tile-dismissed .tile-title,
+.tile-dismissed .tile-where, .tile-dismissed .tile-tags, .tile-dismissed .badge { opacity: 0.4; filter: grayscale(0.8); }
+.tile-undo { gap: 10px; animation: fade-in 220ms ease-out both; }
+.not-for-me-btn.on { border-color: rgba(255, 107, 107, 0.55); background: rgba(255, 107, 107, 0.1); }
+.not-for-me-btn.on svg { color: var(--danger); }
+
 /* Must go on a tile: a toggle that keeps its width and place. Off, an outlined button;
    on, solid crimson with a check. */
 .must-go { min-width: 92px; gap: 5px; }

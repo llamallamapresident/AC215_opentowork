@@ -152,7 +152,7 @@ recommender learns from, and it decides which list the event sits in.
 |---|---|---|---|
 | **Must go! RSVP** | I'm going. Take me to sign up. | Opens `rsvp_url` in a new tab when there is one. Marks the event *going* and puts it on My list. | `POST /events/{id}/rsvp` `{status: "going"}` and `POST /events/{id}/interaction` `{action: "like"}` |
 | **Might go** | Save it so I don't forget. | Marks the event *interested* and puts it on My list. | `POST /events/{id}/rsvp` `{status: "interested"}` and `POST /events/{id}/interaction` `{action: "like"}` |
-| **Not for me** | Hide it. Show me less like this. | Removes it from Discover (and from My list if it was there). | `POST /events/{id}/interaction` `{action: "dislike"}`, plus `DELETE /events/{id}/rsvp` if it was saved |
+| **Not for me** | Hide it. Show me less like this. | Marks the event but keeps it on screen, dimmed with **Undo**, until the user leaves the page; from then on it is gone from Discover (and from My list if it was there). Pressing it again, or Undo, takes it back and restores any Must go, Might go or heart it had. | `POST /events/{id}/interaction` `{action: "dislike"}`, plus `DELETE /events/{id}/rsvp` if it was saved. Undo: `{action: "like"}` if it was hearted, else `"skip"`, plus `POST /events/{id}/rsvp` with its old status |
 
 In the panel, Must go and Might go sit on top; below them, one under the other, are the two
 signals for the recommender, each with a short note: **I'm interested** ("More like this in

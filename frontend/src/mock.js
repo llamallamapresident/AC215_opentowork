@@ -59,7 +59,7 @@ const byStartTime = (a, b) => new Date(a.start_time) - new Date(b.start_time)
 // What the real backend keeps in Postgres, kept here in localStorage instead:
 //   users: { email: password }                                   (the users table)
 //   lists: { email: { rsvps: { eventId: 'going' | 'interested' }, (the rsvps table)
-//                     hidden: [eventId],                         (dislikes, from interactions)
+//                     hidden: [eventId],                         (latest interaction is a dislike)
 //                     liked: { eventId: true } } }               (latest interaction is a like)
 const db = load()
 
@@ -172,10 +172,12 @@ export async function recordInteraction(id, action) {
   const list = currentList()
   find(id)
   // The real backend appends a row to `interactions` for the recommender. The mock keeps
-  // only what is visible: `liked` follows the latest signal, and a dislike hides the event.
+  // only what is visible, which follows the latest signal: `liked` while it is a like,
+  // hidden while it is a dislike (a later like or skip, Undo, brings the event back).
   if (action === 'like') list.liked[id] = true
   else delete list.liked[id]
-  if (action === 'dislike' && !list.hidden.includes(Number(id))) list.hidden.push(Number(id))
+  list.hidden = list.hidden.filter((h) => h !== Number(id))
+  if (action === 'dislike') list.hidden.push(Number(id))
   persist()
   return null
 }

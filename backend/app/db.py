@@ -124,10 +124,14 @@ SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {LIKED}
 FROM events e
 LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
 WHERE {UPCOMING}
-  AND NOT EXISTS (
-      SELECT 1 FROM interactions i
-      WHERE i.user_id = %(user_id)s AND i.event_id = e.id AND i.action = 'dislike'
-  )
+  -- Hidden while the user's latest signal about it is a dislike, so undoing Not for
+  -- me (a like or skip after it) brings it back.
+  AND COALESCE((
+      SELECT i.action FROM interactions i
+      WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+      ORDER BY i.created_at DESC, i.id DESC
+      LIMIT 1
+  ), '') <> 'dislike'
 ORDER BY e.start_time, e.id
 """
 
@@ -141,7 +145,7 @@ ORDER BY e.start_time, e.id
 
 
 def feed_rows(conn, user_id: int) -> list[dict]:
-    """Upcoming events this user has not disliked, soonest first, each with the
+    """Upcoming events this user has not (last) disliked, soonest first, each with the
     user's `rsvp_status` and `liked`. No ranking yet; the recommender will reorder this."""
     return conn.execute(FEED_SQL, {"user_id": user_id}).fetchall()
 

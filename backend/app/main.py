@@ -6,7 +6,7 @@ What it does:
     POST /auth/register             create an account, return a JWT
     POST /auth/login                exchange credentials for a JWT
     POST /api/v1/events/ingest      validate against contracts/event.schema.json, upsert
-    GET  /feed                      upcoming events the caller has not disliked, soonest first
+    GET  /feed                      upcoming events the caller has not (last) disliked, soonest first
     POST /events/{id}/interaction   record like/dislike/skip for the caller
     POST /events/{id}/rsvp          save to the caller's list as going or interested
     DELETE /events/{id}/rsvp        remove from the caller's list
