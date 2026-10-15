@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
-import { HeartIcon } from './icons.jsx'
+import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon } from './icons.jsx'
 import { mustGo, mightGo, notForMe, toggleInterest } from '../decisions.js'
 import {
   eventSpan,
@@ -296,14 +296,17 @@ export default function EventPanel({ event, onChange, onClose }) {
       <section className="section">
         <h3>Add to calendar</h3>
         <div className="calendar-buttons">
-          <a className="btn" href={googleCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
+          <a className="btn calendar-btn" href={googleCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
+            <GoogleCalendarIcon />
             Google
           </a>
-          <a className="btn" href={outlookCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
+          <a className="btn calendar-btn" href={outlookCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
+            <OutlookIcon />
             Outlook
           </a>
           {/* A file: Apple Calendar on iPhone and Mac opens it, as does any other calendar app. */}
-          <a className="btn" href={icsDataUrl(event)} download={icsFileName(event)}>
+          <a className="btn calendar-btn" href={icsDataUrl(event)} download={icsFileName(event)}>
+            <AppleIcon />
             Apple / iOS (.ics)
           </a>
         </div>

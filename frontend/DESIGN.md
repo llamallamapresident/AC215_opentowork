@@ -119,7 +119,7 @@ panel. The thumbnail falls back to a colored square with the event's initials wh
   |  Friends going                              (placeholder)  |
   |  No friends on Yardbird yet.                               |
   |                                                            |
-  |  Add to calendar  [ Google ] [ Outlook ] [ Apple / iOS ]   |
+  |  Add to calendar  [G Google] [O Outlook] [ Apple / iOS]  |
   +------------------------------------------------------------+
 ```
 

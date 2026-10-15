@@ -105,3 +105,44 @@ export function EyeOffIcon({ size = 16 }) {
     </svg>
   )
 }
+
+// --- Calendar apps, for the panel's Add to calendar buttons --------------------------
+// Simple marks in each app's colors, drawn here rather than copied logos.
+
+/** Google Calendar: a calendar page with Google's four colors and "31". */
+export function GoogleCalendarIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="3" fill="#fff" />
+      <path d="M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v2H3z" fill="#4285F4" />
+      <path d="M17 21h1a3 3 0 0 0 3-3v-1h-4z" fill="#EA4335" />
+      <path d="M3 17v1a3 3 0 0 0 3 3h1v-4z" fill="#34A853" />
+      <path d="M21 8v9h-4V8z" fill="#FBBC04" />
+      <text x="10" y="17.2" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#4285F4" fontFamily="system-ui, sans-serif">
+        31
+      </text>
+    </svg>
+  )
+}
+
+/** Outlook: the blue tile with an O. */
+export function OutlookIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="8" y="4" width="13" height="16" rx="2" fill="#28A8EA" />
+      <path d="M8 9h13v7l-6.5 4H8z" fill="#0078D4" opacity="0.55" />
+      <rect x="2.5" y="6.5" width="11" height="11" rx="2" fill="#0F6CBD" />
+      <ellipse cx="8" cy="12" rx="2.6" ry="3.2" fill="none" stroke="#fff" strokeWidth="1.8" />
+    </svg>
+  )
+}
+
+/** Apple Calendar: an apple. */
+export function AppleIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <path d="M12.2 7.4c1.1-.1 2.3-.8 3.4-.8 1.6 0 3 .9 3.8 2.2-2.9 1.6-2.5 5.9.6 7-.6 1.7-1.6 3.4-2.7 4.4-.8.7-1.7.8-2.6.4-.9-.4-1.6-.5-2.5-.5s-1.6.1-2.5.5c-.9.4-1.8.3-2.6-.4C5 18.4 3.6 15 3.9 11.9c.2-2.6 1.9-4.6 4.2-4.7 1.3 0 2.6.9 4.1.2z" />
+      <path d="M12.3 6.2c-.1-1.8 1.3-3.5 3.2-3.7.2 1.9-1.4 3.6-3.2 3.7z" />
+    </svg>
+  )
+}

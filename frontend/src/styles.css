@@ -493,6 +493,9 @@ a.fact-sub:hover { text-decoration: underline; }
 .section p { margin: 0; white-space: pre-line; line-height: 1.55; }
 .section .hint { color: var(--muted); }
 .calendar-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.calendar-btn { gap: 8px; }
+.calendar-btn svg { flex: none; transition: transform var(--quick) var(--ease); }
+.calendar-btn:hover svg { transform: scale(1.12); }
 
 /* The original listing, right above About */
 .source-link {
