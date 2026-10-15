@@ -285,6 +285,7 @@ a.fact-sub:hover { text-decoration: underline; }
 .section h3 { margin: 0 0 6px; font-size: 15px; }
 .section p { margin: 0; white-space: pre-line; line-height: 1.55; }
 .section .hint { color: var(--muted); }
+.calendar-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* The original listing, right above About */
 .source-link {

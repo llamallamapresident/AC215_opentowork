@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
-  calendarUrl,
   eventSpan,
   formatDuration,
   formatTimeRange,
   formatWhen,
   formatWhenLong,
+  googleCalendarUrl,
   groupByDay,
   hostOf,
+  icsContent,
+  icsFileName,
   initials,
   mapsUrl,
+  outlookCalendarUrl,
   prettySourceId,
   prettyTag,
 } from './format.js'
@@ -38,7 +41,7 @@ describe('format', () => {
 
   it('builds a Google Calendar link in UTC', () => {
     const url = new URL(
-      calendarUrl({
+      googleCalendarUrl({
         title: 'Fair',
         start_time: '2026-10-14T11:00:00-04:00',
         end_time: '2026-10-14T15:00:00-04:00',
@@ -52,8 +55,53 @@ describe('format', () => {
   })
 
   it('makes a calendar event one hour long when there is no end time', () => {
-    const url = new URL(calendarUrl({ title: 'Talk', start_time: '2026-10-14T11:00:00-04:00', end_time: null }))
+    const url = new URL(googleCalendarUrl({ title: 'Talk', start_time: '2026-10-14T11:00:00-04:00', end_time: null }))
     expect(url.searchParams.get('dates')).toBe('20261014T150000Z/20261014T160000Z')
+  })
+
+  it('builds an Outlook link with the same times', () => {
+    const url = new URL(
+      outlookCalendarUrl({ title: 'Fair', start_time: '2026-10-14T11:00:00-04:00', end_time: null, location_name: 'Ballroom' }),
+    )
+    expect(url.hostname).toBe('outlook.office.com')
+    expect(url.searchParams.get('subject')).toBe('Fair')
+    expect(url.searchParams.get('startdt')).toBe('2026-10-14T15:00:00.000Z')
+    expect(url.searchParams.get('enddt')).toBe('2026-10-14T16:00:00.000Z')
+    expect(url.searchParams.get('location')).toBe('Ballroom')
+    expect(url.searchParams.has('allday')).toBe(false)
+  })
+
+  it('writes an .ics file with escaped text and folded lines', () => {
+    const ics = icsContent(
+      {
+        id: 7,
+        title: 'Fair; tech, engineering',
+        description: 'Line one\nline two. ' + 'x'.repeat(120),
+        start_time: '2026-10-14T11:00:00-04:00',
+        end_time: '2026-10-14T15:00:00-04:00',
+        location_name: 'Ballroom',
+        source_url: 'https://example.edu/fair',
+      },
+      new Date('2026-10-01T00:00:00Z'),
+    )
+    const lines = ics.split('\r\n')
+    expect(lines[0]).toBe('BEGIN:VCALENDAR')
+    expect(lines).toContain('DTSTART:20261014T150000Z')
+    expect(lines).toContain('DTEND:20261014T190000Z')
+    expect(lines).toContain('SUMMARY:Fair\\; tech\\, engineering')
+    expect(lines).toContain('UID:yardbird-event-7@yardbird')
+    expect(lines.every((line) => line.length <= 75)).toBe(true)
+    // Unfolding (dropping each line break and the space after it) restores the text.
+    expect(ics.replace(/\r\n /g, '')).toContain('DESCRIPTION:Line one\\nline two.')
+    expect(icsFileName({ title: 'Fall Career Fair: Tech & Engineering' })).toBe('fall-career-fair-tech-engineering.ics')
+  })
+
+  it('adds an all-day event as whole dates', () => {
+    const week = { title: 'Week', start_time: at(10, 13), end_time: at(10, 17), tags: ['all-day'] }
+    expect(new URL(googleCalendarUrl(week)).searchParams.get('dates')).toBe('20261013/20261017')
+    const outlook = new URL(outlookCalendarUrl(week)).searchParams
+    expect([outlook.get('startdt'), outlook.get('enddt'), outlook.get('allday')]).toEqual(['2026-10-13', '2026-10-17', 'true'])
+    expect(icsContent(week)).toContain('DTSTART;VALUE=DATE:20261013\r\nDTEND;VALUE=DATE:20261017')
   })
 
   it('encodes the place for Google Maps', () => {

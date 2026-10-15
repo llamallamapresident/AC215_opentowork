@@ -106,7 +106,7 @@ panel. The thumbnail falls back to a colored square with the event's initials wh
   |  Friends going                              (placeholder)  |
   |  No friends on Yardbird yet.                               |
   |                                                            |
-  |  [ Add to calendar ]                              (later)  |
+  |  Add to calendar  [ Google ] [ Outlook ] [ Apple / iOS ]   |
   +------------------------------------------------------------+
 ```
 
@@ -166,7 +166,7 @@ extractor produces.
 | 7 | Link to RSVP | `rsvp_url` | Have. Null means walk-ins welcome. |
 | 8 | Description | `description` | Have. |
 | 9 | Who should come | nothing | **Add** `audience` (string, nullable) to the schema and EventCard. The extractor's LLM fills it when the page says. Section hidden when null. |
-| 10 | Add to calendar | built on the client from title, time, place | Nothing to add. Button is a Google Calendar link; stretch. |
+| 10 | Add to calendar | built on the client from title, time, place | Nothing to add. Google and Outlook links, and an .ics file for Apple Calendar and the rest. |
 | 11 | Why I should come | nothing | Post-MVP. Needs the backend to produce a per-user sentence (`why_for_you` on EventCard, or a separate endpoint). Hidden when null. |
 | 12 | Friends going | nothing | Placeholder section only. No data source planned. |
 | 13 | Tags | `tags` is in the schema but not EventCard | **Add** `tags` to EventCard. |

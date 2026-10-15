@@ -12,13 +12,16 @@ import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
 import { mustGo, mightGo, notForMe } from '../decisions.js'
 import {
-  calendarUrl,
   eventSpan,
   formatDuration,
   formatWhenLong,
+  googleCalendarUrl,
   hostOf,
+  icsDataUrl,
+  icsFileName,
   mapsUrl,
   monthDay,
+  outlookCalendarUrl,
   prettySourceId,
   prettyTag,
 } from '../format.js'
@@ -265,9 +268,21 @@ export default function EventPanel({ event, onChange, onClose }) {
         <p className="hint">No friends on Yardbird yet.</p>
       </section>
 
-      <a className="btn" href={calendarUrl(event)} target="_blank" rel="noopener noreferrer">
-        Add to Google Calendar
-      </a>
+      <section className="section">
+        <h3>Add to calendar</h3>
+        <div className="calendar-buttons">
+          <a className="btn" href={googleCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
+            Google
+          </a>
+          <a className="btn" href={outlookCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
+            Outlook
+          </a>
+          {/* A file: Apple Calendar on iPhone and Mac opens it, as does any other calendar app. */}
+          <a className="btn" href={icsDataUrl(event)} download={icsFileName(event)}>
+            Apple / iOS (.ics)
+          </a>
+        </div>
+      </section>
     </div>,
   )
 }

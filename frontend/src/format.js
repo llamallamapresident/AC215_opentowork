@@ -180,16 +180,113 @@ export function mapsUrl(query) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
 }
 
-/** A Google Calendar "add event" link built from the card. One hour long if no end time. */
-export function calendarUrl(event) {
-  const stamp = (iso) => new Date(iso).toISOString().replace(/[-:]|\.\d{3}/g, '') // 20261014T150000Z
-  const end = event.end_time ?? new Date(new Date(event.start_time).getTime() + 60 * 60 * 1000).toISOString()
+// --- Adding an event to the viewer's calendar ----------------------------------------
+// Three ways, because people keep different calendars: Google and Outlook by link, and
+// anything else (Apple Calendar on iPhone and Mac, Outlook desktop) by an .ics file.
+// All three agree on the times: an all-day event is whole dates (end exclusive, the
+// iCalendar convention), and a timed event without an end lasts one hour.
+
+const HOUR_MS = 60 * 60 * 1000
+const compactDate = (d) => dayKey(d).replace(/-/g, '') // 20261013
+const utcStamp = (d) => d.toISOString().replace(/[-:]|\.\d{3}/g, '') // 20261014T150000Z
+
+/** { allDay, start, end } as Dates. For all-day events, start and end are local midnights, end exclusive. */
+function calendarTimes(event) {
+  const span = eventSpan(event)
+  if (span.allDay) {
+    const first = startOfDay(span.start)
+    const afterLast = startOfDay(span.last)
+    afterLast.setDate(afterLast.getDate() + 1)
+    return { allDay: true, start: first, end: afterLast }
+  }
+  return { allDay: false, start: span.start, end: span.end ?? new Date(span.start.getTime() + HOUR_MS) }
+}
+
+const placeOf = (event) => [event.location_name, event.location_address].filter(Boolean).join(', ')
+
+/** The description plus a link back to the listing, for the calendar entry's notes. */
+function notesOf(event) {
+  return [event.description, event.source_url].filter(Boolean).join('\n\n')
+}
+
+/** A Google Calendar "add event" link built from the card. */
+export function googleCalendarUrl(event) {
+  const t = calendarTimes(event)
+  const stamp = t.allDay ? compactDate : utcStamp
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: event.title,
-    dates: `${stamp(event.start_time)}/${stamp(end)}`,
-    details: event.description ?? '',
-    location: [event.location_name, event.location_address].filter(Boolean).join(', '),
+    dates: `${stamp(t.start)}/${stamp(t.end)}`,
+    details: notesOf(event),
+    location: placeOf(event),
   })
   return `https://calendar.google.com/calendar/render?${params}`
+}
+
+/**
+ * An Outlook "new event" link. outlook.office.com is Microsoft 365, which is what
+ * university accounts (Harvard's included) use; personal outlook.com calendars can import
+ * the .ics file instead.
+ */
+export function outlookCalendarUrl(event) {
+  const t = calendarTimes(event)
+  const params = new URLSearchParams({
+    path: '/calendar/action/compose',
+    rru: 'addevent',
+    subject: event.title,
+    startdt: t.allDay ? dayKey(t.start) : t.start.toISOString(),
+    enddt: t.allDay ? dayKey(t.end) : t.end.toISOString(),
+    body: notesOf(event),
+    location: placeOf(event),
+  })
+  if (t.allDay) params.set('allday', 'true')
+  return `https://outlook.office.com/calendar/0/deeplink/compose?${params}`
+}
+
+// iCalendar text values escape backslash, semicolon, comma and newlines (RFC 5545 3.3.11).
+const icsText = (value) => value.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+
+// Lines longer than 75 octets are folded: a line break, then a space. Folding at 60
+// characters keeps every line under the limit even when it holds multi-byte characters.
+function foldLine(line) {
+  const parts = []
+  for (let i = 0; i < line.length; i += 60) parts.push(line.slice(i, i + 60))
+  return parts.join('\r\n ')
+}
+
+/** The event as an .ics file's text, for Apple Calendar and anything else that imports one. */
+export function icsContent(event, now = new Date()) {
+  const t = calendarTimes(event)
+  const when = (name, d) => (t.allDay ? `${name};VALUE=DATE:${compactDate(d)}` : `${name}:${utcStamp(d)}`)
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Yardbird//Events//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:yardbird-event-${event.id}@yardbird`,
+    `DTSTAMP:${utcStamp(now)}`,
+    when('DTSTART', t.start),
+    when('DTEND', t.end),
+    `SUMMARY:${icsText(event.title)}`,
+  ]
+  const notes = notesOf(event)
+  if (notes) lines.push(`DESCRIPTION:${icsText(notes)}`)
+  const place = placeOf(event)
+  if (place) lines.push(`LOCATION:${icsText(place)}`)
+  if (event.source_url) lines.push(`URL:${event.source_url}`)
+  lines.push('END:VEVENT', 'END:VCALENDAR')
+  return lines.map(foldLine).join('\r\n') + '\r\n'
+}
+
+/** A link that downloads the .ics file; on iPhone, Safari offers to add it to Calendar. */
+export function icsDataUrl(event) {
+  return `data:text/calendar;charset=utf-8,${encodeURIComponent(icsContent(event))}`
+}
+
+/** "fall-career-fair.ics": a readable file name for the download. */
+export function icsFileName(event) {
+  const slug = event.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
+  return `${slug || 'event'}.ics`
 }
