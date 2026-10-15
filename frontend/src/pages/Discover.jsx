@@ -5,11 +5,16 @@
 // Multi-day events are not tiles here: they sit in a menu above the list and on each
 // day's header (MultiDayMenu), and have their own page. They stay in `events`, so the
 // panel can still open one.
+//
+// The search (?q=) narrows both the tiles and the multi-day menus. Results show in either
+// order, For you or By date.
 import { useEffect, useMemo, useState } from 'react'
 import api from '../api.js'
 import EventList, { SortToggle, useByDate } from '../components/EventList.jsx'
 import EventPanel, { useOpenEvent } from '../components/EventPanel.jsx'
 import MultiDayMenu from '../components/MultiDayMenu.jsx'
+import SearchBar, { useQuery } from '../components/SearchBar.jsx'
+import { matchesQuery } from '../filters.js'
 import { isMultiDay } from '../format.js'
 import { withViewTransition } from '../motion.js'
 
@@ -18,10 +23,12 @@ export default function Discover() {
   const [error, setError] = useState(null)
   const [byDate, setByDate] = useByDate()
   const panel = useOpenEvent(events) // which event ?event=<id> points at, if any
-  const [regular, multiDay] = useMemo(
-    () => [events?.filter((e) => !isMultiDay(e)) ?? [], events?.filter(isMultiDay) ?? []],
-    [events],
-  )
+  const [query, setQuery] = useQuery()
+  const filtering = query.trim() !== ''
+  const [regular, multiDay] = useMemo(() => {
+    const shown = (events ?? []).filter((e) => matchesQuery(e, query))
+    return [shown.filter((e) => !isMultiDay(e)), shown.filter(isMultiDay)]
+  }, [events, query])
 
   useEffect(() => {
     api
@@ -52,12 +59,27 @@ export default function Discover() {
 
       {/* Named, so view transitions leave it in place. */}
       <div className="toolbar" style={{ viewTransitionName: 'toolbar' }}>
+        <SearchBar query={query} onChange={setQuery} />
         <MultiDayMenu events={multiDay} grouped />
       </div>
 
+      {events && filtering && regular.length + multiDay.length > 0 && (
+        <p className="results-line fade-in" key={`${regular.length}-${multiDay.length}`}>
+          {regular.length} {regular.length === 1 ? 'event' : 'events'}
+          {multiDay.length > 0 && ` and ${multiDay.length} multi-day`} match “{query.trim()}”
+          <button type="button" className="link-button" onClick={() => setQuery('')}>
+            Clear
+          </button>
+        </p>
+      )}
+
       {error && <p className="error fade-in">Could not load events: {error}</p>}
       {!events && !error && <p className="muted fade-in">Loading…</p>}
-      {events && regular.length === 0 && <div className="placeholder fade-in">Nothing upcoming. Check back later.</div>}
+      {events && regular.length === 0 && (
+        <div className="placeholder fade-in">
+          {filtering ? 'No events match your search. Try fewer or different words.' : 'Nothing upcoming. Check back later.'}
+        </div>
+      )}
 
       {/* The list and, when an event is open, its panel side by side (styles.css .split). */}
       <div className={`split${panel.isOpen && events ? ' split-open' : ''}`}>

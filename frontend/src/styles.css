@@ -154,6 +154,25 @@ ul { margin: 0; padding: 0; list-style: none; }
 .toolbar { position: relative; z-index: 5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 18px; }
 .toolbar:empty { display: none; }
 
+/* Search (SearchBar.jsx): grows to fill the toolbar row. */
+.search {
+  position: relative; flex: 1 1 260px; display: flex; align-items: center;
+  height: 36px; padding: 0 6px 0 12px; gap: 8px; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  transition: border-color var(--quick) ease, box-shadow var(--quick) ease, background-color var(--quick) ease;
+}
+.search:focus-within { border-color: var(--muted); background: var(--bg); box-shadow: 0 0 0 3px rgba(165, 28, 48, 0.25); }
+.search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font-size: 14px; }
+.search input::-webkit-search-cancel-button { display: none; } /* ours is .search-clear */
+.search-clear {
+  display: flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  border: 0; border-radius: 999px; background: var(--surface-hover); color: var(--muted);
+  animation: fade-in 160ms ease-out both;
+}
+.search-clear:hover { color: var(--text); }
+.results-line { margin: -8px 0 16px; font-size: 14px; color: var(--muted); }
+.link-button { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+
 /* Dropdowns (Dropdown.jsx): a menu under its button that eases in and out. */
 .dropdown { position: relative; }
 .dropdown-button .chevron { transition: transform 240ms var(--ease); }

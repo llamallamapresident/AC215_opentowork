@@ -81,10 +81,11 @@ src/
   AuthContext.jsx     session in React state; signIn / register / signOut
   decisions.js        mustGo / mightGo / notForMe / removeFromList
   format.js           dates, initials, maps and calendar links
+  filters.js          search (?q=) and tag filters for Discover
   styles.css          the theme (CSS variables) and every component's styles
-  *.test.js           Vitest: format.js, and mock.js against the contract
+  *.test.js           Vitest: format.js, filters.js, and mock.js against the contract
   components/         Layout (top bar), RequireAuth, AuthForm, EventList, EventTile, Thumbnail, EventPanel,
-                      Dropdown (animated menu), MultiDayMenu, icons
+                      Dropdown (animated menu), MultiDayMenu, SearchBar, icons
   pages/              Login, Register, Discover, MultiDay, MyList
 Dockerfile            Node builds the bundle, nginx serves it
 nginx.conf            fallback to index.html for app routes, caching headers
