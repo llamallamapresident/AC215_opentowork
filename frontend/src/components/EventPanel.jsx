@@ -13,8 +13,9 @@ import Thumbnail from './Thumbnail.jsx'
 import { mustGo, mightGo, notForMe } from '../decisions.js'
 import {
   calendarUrl,
-  formatLongDate,
-  formatTimeRange,
+  eventSpan,
+  formatDuration,
+  formatWhenLong,
   hostOf,
   mapsUrl,
   monthDay,
@@ -35,12 +36,13 @@ export function useOpenEvent(events) {
 
   const close = useCallback(() => {
     // replace: true so closing does not add a history entry that Back would reopen.
+    // viewTransition: the panel slides out and the list glides back to full width.
     setParams(
       (next) => {
         next.delete('event')
         return next
       },
-      { replace: true },
+      { replace: true, viewTransition: true },
     )
   }, [setParams])
 
@@ -94,7 +96,13 @@ export default function EventPanel({ event, onChange, onClose }) {
     <>
       {/* Only shown on phones (styles.css); on wide screens the list stays clickable. */}
       <div className="panel-backdrop" onClick={onClose} />
-      <aside className="panel" role="dialog" aria-modal={narrow} aria-labelledby="panel-title">
+      <aside
+        className="panel"
+        role="dialog"
+        aria-modal={narrow}
+        aria-labelledby="panel-title"
+        style={{ viewTransitionName: 'event-panel' }}
+      >
         <div className="panel-bar">
           <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Close event details">
             {narrow ? '‹ Back' : '✕ Close'}
@@ -129,7 +137,9 @@ export default function EventPanel({ event, onChange, onClose }) {
   const organizer = event.organizer ?? prettySourceId(event.source_id)
   const { month, day } = monthDay(event.start_time)
   const place = [event.location_name, event.location_address].filter(Boolean).join(', ')
-  const tags = event.tags ?? []
+  const tags = (event.tags ?? []).filter((tag) => tag !== 'multi-day') // said by the label above the title
+  const span = eventSpan(event)
+  const when = formatWhenLong(event)
   let signUp = 'The organizer does not say whether sign-up is needed. Check the event page.'
   if (event.rsvp_url) signUp = 'RSVP required. Must go opens the sign-up page in a new tab.'
   else if (tags.includes('registration-required')) signUp = 'Registration required. See the event page to sign up.'
@@ -138,7 +148,12 @@ export default function EventPanel({ event, onChange, onClose }) {
   // Keyed by event, so switching events while the panel is open replays the fade-in.
   return shell(
     <div className="panel-content" key={event.id}>
-      <Thumbnail event={event} size={240} />
+      <Thumbnail event={event} banner />
+      {span.multiDay && (
+        <p className="panel-label">
+          <span className="badge badge-multiday">Multi-day event · {formatDuration(span.days)}</span>
+        </p>
+      )}
       <h2 id="panel-title">{event.title}</h2>
       <p className="panel-organizer">{organizer}</p>
 
@@ -148,8 +163,8 @@ export default function EventPanel({ event, onChange, onClose }) {
           <strong>{day}</strong>
         </div>
         <div>
-          <div className="fact-main">{formatLongDate(event.start_time)}</div>
-          <div className="fact-sub">{formatTimeRange(event.start_time, event.end_time)}</div>
+          <div className="fact-main">{when.main}</div>
+          <div className="fact-sub">{when.sub}</div>
         </div>
       </div>
 
@@ -221,6 +236,16 @@ export default function EventPanel({ event, onChange, onClose }) {
         </section>
       )}
 
+      {event.source_url && (
+        <a className="source-link" href={event.source_url} target="_blank" rel="noopener noreferrer">
+          <span className="source-label">Original listing</span>
+          <span>
+            <strong>{prettySourceId(event.source_id)}</strong>
+            <span className="source-host"> · {hostOf(event.source_url)} ↗</span>
+          </span>
+        </a>
+      )}
+
       {event.description && (
         <section className="section">
           <h3>About</h3>
@@ -239,18 +264,6 @@ export default function EventPanel({ event, onChange, onClose }) {
         <h3>Friends going</h3>
         <p className="hint">No friends on Yardbird yet.</p>
       </section>
-
-      {event.source_url && (
-        <section className="section">
-          <h3>Where this came from</h3>
-          <a className="source-link" href={event.source_url} target="_blank" rel="noopener noreferrer">
-            <span>
-              Listed by <strong>{prettySourceId(event.source_id)}</strong>
-            </span>
-            <span className="source-host">{hostOf(event.source_url)} ↗</span>
-          </a>
-        </section>
-      )}
 
       <a className="btn" href={calendarUrl(event)} target="_blank" rel="noopener noreferrer">
         Add to Google Calendar

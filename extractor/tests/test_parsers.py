@@ -137,6 +137,20 @@ def test_wall_clock_time_gets_correct_dst_offset():
     assert dt.isoformat() == "2026-11-04T18:00:00-05:00"
 
 
+def test_multi_day_rule():
+    from datetime import datetime
+    from normalize import is_multi_day
+
+    def md(start, end):
+        return is_multi_day(datetime.fromisoformat(start), datetime.fromisoformat(end) if end else None)
+
+    assert md("2026-10-13T00:00:00-04:00", "2026-10-17T00:00:00-04:00")       # World Mental Health Week
+    assert not md("2026-10-15T00:00:00-04:00", "2026-10-16T00:00:00-04:00")   # one all-day: midnight is exclusive
+    assert md("2026-10-29T09:00:00-04:00", "2026-10-30T17:00:00-04:00")       # two-day conference
+    assert not md("2026-10-29T21:00:00-04:00", "2026-10-30T01:00:00-04:00")   # overnight party
+    assert not md("2026-10-29T09:00:00-04:00", None)
+
+
 def test_external_id_without_url_is_a_stable_hash():
     c = Candidate(method="llm", title="Resume Review", start="2026-10-20T12:00")
     start, _ = parse_time(c.start, TZ, trust_offset=False)

@@ -84,6 +84,8 @@ Walk-in versus RSVP is carried in tags, because `event.schema.json` has no field
 - **Recurring series in one source.** The Gazette and LibCal give every occurrence its own ID, so on 2026-10-15 "From Iran: A Visual Testimony" appeared 30 times and "Morning Prayers" 22. Records with the same title and venue collapse into one card: the next date, tagged `recurring`, with the other dates in its description. Its ID is built from title and venue, so the same row moves forward as dates pass.
 - **The same event in two sources.** Same title and start minute counts as one event; the first source in the run keeps it. The Gazette is listed last because it aggregates the others.
 
+A series made of all-day occurrences or exhibition days is one event published a day at a time ("Worldwide Week", daily exhibition listings); it becomes a single record spanning first to last day, tagged `multi-day`, rather than a recurring card. Any record whose last day falls after its first and that runs 20 hours or more is tagged `multi-day` too; an end at exactly midnight counts as exclusive.
+
 Merged records go to `rejected.jsonl` with the reason, and the table's `merged` column counts them. The Gazette goes from 493 records to about 148 events.
 
 **Validate** ([`validate.py`](validate.py)). Every record is accepted or rejected with a reason. A record is rejected when it:

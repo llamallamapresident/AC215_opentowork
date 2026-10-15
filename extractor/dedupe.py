@@ -9,7 +9,9 @@ for its Widener Library tour (33). Records from one source with the same title
 and venue are collapsed into one: the next occurrence, tagged `recurring`,
 with the other dates listed in its description. Its external_id is derived
 from the title and venue rather than a date, so as dates pass the same row
-moves forward instead of new rows piling up.
+moves forward instead of new rows piling up. A series of all-day occurrences or
+of exhibition days is one multi-day event published a day at a time; it becomes
+a single record spanning first to last day, tagged `multi-day`.
 
 The same event published by two sources. The Gazette aggregates, so it repeats
 some SEAS and Library events. Same title and same start minute across sources
@@ -21,7 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from tags import MAX_TAGS
 
@@ -53,6 +55,41 @@ def _time(iso: str) -> str:
     return f" {dt.hour % 12 or 12}:{dt:%M} {'AM' if dt.hour < 12 else 'PM'}"
 
 
+def is_span(group: list[dict]) -> bool:
+    """A series that is really one multi-day event published one day at a time.
+
+    All-day occurrences (Worldwide Week, listed by the Gazette and HBS once per day)
+    and exhibitions (open daily, listed per day) read better as one event with a date
+    range than as a "recurring" card. Timed series such as Morning Prayers stay series.
+    """
+    return all("all-day" in r["tags"] or "exhibition" in r["tags"] for r in group)
+
+
+def merge_span(first: dict, group: list[dict]) -> None:
+    """Turn the first occurrence into the whole span: start of the first day, end of the last."""
+    last = group[-1]
+
+    def end_of(r: dict) -> datetime:
+        return datetime.fromisoformat(r["end_time"]) if r.get("end_time") else (
+            datetime.fromisoformat(r["start_time"]) + timedelta(days=1))
+
+    # Read before `first` is changed below. Gaps (closed on Mondays, say) are worth saying;
+    # an unbroken run is just the date range. Only countable when every record is one day:
+    # a record covering the whole range says nothing about which days in between are open.
+    days = sorted({datetime.fromisoformat(r["start_time"]).date() for r in group})
+    one_day_each = all(end_of(r) - datetime.fromisoformat(r["start_time"]) <= timedelta(days=1) for r in group)
+
+    # The latest end, not the last occurrence's: the Gazette lists "From Iran" both as one
+    # May-to-March record and as daily ones, and the daily ones stop at the feed's window.
+    first["end_time"] = max(end_of(r) for r in group).isoformat(timespec="seconds")
+    first["tags"] = [t for t in first["tags"] if t != "recurring"]
+    if "multi-day" not in first["tags"]:
+        first["tags"] = ["multi-day"] + first["tags"][: MAX_TAGS - 1]
+    if one_day_each and (days[-1] - days[0]).days + 1 > len(days):
+        note = f"Open on {len(days)} days between {_day(group[0]['start_time'])} and {_day(last['start_time'])}."
+        first["description"] = f"{first['description']}\n\n{note}" if first.get("description") else note
+
+
 def collapse_series(records: list[dict]) -> tuple[list[dict], list[tuple[dict, str]]]:
     """(records with each series collapsed to its next occurrence, [(dropped record, reason)])."""
     groups: dict[str, list[dict]] = {}
@@ -76,6 +113,11 @@ def collapse_series(records: list[dict]) -> tuple[list[dict], list[tuple[dict, s
             continue
         first, rest = group[0], group[1:]
         first["external_id"] = "series-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:20]
+        if is_span(group):
+            merge_span(first, group)
+            kept.append(first)
+            dropped += [(r, "one day of a multi-day event; merged into a single span") for r in rest]
+            continue
         if "recurring" not in first["tags"]:
             first["tags"] = (first["tags"][: MAX_TAGS - 1]) + ["recurring"]
         # A day with more than one session lists each with its time ("Thu Nov 5 4:00 PM").

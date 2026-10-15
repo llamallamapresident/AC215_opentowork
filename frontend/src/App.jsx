@@ -1,7 +1,7 @@
 // Routes. The sign-in pages are public. Everything else needs a session (RequireAuth)
 // and shares the top bar (Layout). The event panel is not a route: list pages open it
 // from ?event=<id> in their own URL.
-import { Routes, Route, Link } from 'react-router-dom'
+import { Link, Route, createRoutesFromElements } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import RequireAuth from './components/RequireAuth.jsx'
 import Login from './pages/Login.jsx'
@@ -20,22 +20,21 @@ function NotFound() {
   )
 }
 
-export default function App() {
-  return (
-    <Routes>
-      {/* Full-screen pages with no top bar. */}
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
+// Passed to createBrowserRouter in main.jsx.
+export const routes = createRoutesFromElements(
+  <>
+    {/* Full-screen pages with no top bar. */}
+    <Route path="/login" element={<Login />} />
+    <Route path="/register" element={<Register />} />
 
-      {/* Signed-in area: RequireAuth bounces visitors to /login, Layout adds the top bar. */}
-      <Route element={<RequireAuth />}>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Discover />} />
-          <Route path="/mine" element={<MyList />} />
-        </Route>
+    {/* Signed-in area: RequireAuth bounces visitors to /login, Layout adds the top bar. */}
+    <Route element={<RequireAuth />}>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Discover />} />
+        <Route path="/mine" element={<MyList />} />
       </Route>
+    </Route>
 
-      <Route path="*" element={<NotFound />} />
-    </Routes>
-  )
-}
+    <Route path="*" element={<NotFound />} />
+  </>,
+)

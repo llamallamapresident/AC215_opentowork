@@ -8,7 +8,8 @@ export default function Layout() {
 
   return (
     <>
-      <header className="topbar">
+      {/* Named so view transitions leave it in place instead of fading it with the page. */}
+      <header className="topbar" style={{ viewTransitionName: 'topbar' }}>
         <div className="topbar-inner">
           <Link to="/" className="brand">
             <img src="/logo.svg" alt="" />
@@ -16,8 +17,13 @@ export default function Layout() {
           </Link>
           <nav className="nav">
             {/* `end` stops "/" from counting as active on every other path. */}
-            <NavLink to="/" end>Discover</NavLink>
-            <NavLink to="/mine">My list</NavLink>
+            {/* viewTransition: switching pages cross-fades, and tiles present on both glide. */}
+            <NavLink to="/" end viewTransition>
+              Discover
+            </NavLink>
+            <NavLink to="/mine" viewTransition>
+              My list
+            </NavLink>
           </nav>
           <div className="topbar-right">
             <span>{session.email}</span>

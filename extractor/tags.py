@@ -109,7 +109,7 @@ STOP_TAGS = {"event", "events", "other", "general", "community", "harvard", "stu
              "special-events", "featured", "misc", "news", "public", "university"}
 
 # Tags other code already sets from structured fields, kept if present.
-STRUCTURED = ["in-person", "virtual", "hybrid", "all-day", "recurring", "registration-required",
+STRUCTURED = ["multi-day", "in-person", "virtual", "hybrid", "all-day", "recurring", "registration-required",
               "walk-in", "free", "ticketed", "harvard-id-required"]
 
 _COMPILED = {name: re.compile(rf"\b(?:{pattern})", re.I)

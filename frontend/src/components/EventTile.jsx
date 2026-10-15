@@ -1,24 +1,38 @@
-// One row in Discover or My list: thumbnail left, date / title / organizer and place
-// right, then a footer with badges and one action button.
+// One row in Discover or My list: thumbnail left, then the date line (with its end, or the
+// date range of a multi-day event), title, organizer and place, as many tags as fit on
+// one line, and a footer with badges and one action button.
 //
 // mode="discover" (default) shows the Must go shortcut; mode="mine" shows Remove. Both
 // report the event's new state through onChange: the updated card, or null to remove it.
 //
 // Clicking anywhere on the tile opens the detail panel by adding ?event=<id> to the
-// current URL. The title is the real link and is stretched over the tile with CSS; the
-// button is lifted above it so it does not also open the panel.
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+// current URL, keeping its other parameters (sort=date). The title is the real link and
+// is stretched over the tile with CSS; the button is lifted above it so it does not also
+// open the panel. Each tile carries a view-transition-name, so layout changes animate it
+// (motion.js).
+import { useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
-import { formatDateLine, prettySourceId } from '../format.js'
+import { eventSpan, formatDuration, formatWhen, prettySourceId, prettyTag } from '../format.js'
 import { mustGo, removeFromList } from '../decisions.js'
+import { tileTransitionName, useNearViewport } from '../motion.js'
+
+// Said by the date line or the badge already.
+const TAGS_SHOWN_ELSEWHERE = new Set(['multi-day', 'all-day'])
 
 export default function EventTile({ event, onChange, mode = 'discover', active = false }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const location = useLocation()
+  const ref = useRef(null)
+  const near = useNearViewport(ref)
 
   const organizer = event.organizer ?? prettySourceId(event.source_id)
   const where = [organizer, event.location_name].filter(Boolean).join(' · ')
+  const span = eventSpan(event)
+  const tags = (event.tags ?? []).filter((tag) => !TAGS_SHOWN_ELSEWHERE.has(tag))
+  const params = new URLSearchParams(location.search)
+  params.set('event', event.id)
 
   async function run(decision) {
     setBusy(true)
@@ -48,17 +62,35 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
   }
 
   return (
-    <article className={`tile${active ? ' tile-active' : ''}`} aria-current={active || undefined}>
+    <article
+      ref={ref}
+      className={`tile${active ? ' tile-active' : ''}`}
+      aria-current={active || undefined}
+      // Named only near the screen (motion.js). viewTransitionClass lets styles.css style
+      // every tile's transition at once.
+      style={near ? { viewTransitionName: tileTransitionName(event.id), viewTransitionClass: 'tile' } : undefined}
+    >
       <Thumbnail event={event} />
       <div className="tile-body">
-        <p className="tile-date">{formatDateLine(event.start_time)}</p>
+        <p className="tile-date">{formatWhen(event)}</p>
         <h3 className="tile-title">
-          <Link to={`?event=${event.id}`} className="tile-link">
+          <Link to={{ search: `?${params}` }} className="tile-link" viewTransition>
             {event.title}
           </Link>
         </h3>
         <p className="tile-where">{where}</p>
+        {tags.length > 0 && (
+          // One line; chips that do not fit are hidden by the overflow (styles.css .tile-tags).
+          <ul className="tile-tags" aria-label="Tags">
+            {tags.map((tag) => (
+              <li key={tag} className="tag">
+                {prettyTag(tag)}
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="tile-foot">
+          {span.multiDay && <span className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</span>}
           {event.category && <span className={`badge badge-${event.category}`}>{event.category}</span>}
           {event.rsvp_status === 'going' && <span className="badge badge-going">Going</span>}
           {event.rsvp_status === 'interested' && <span className="badge badge-maybe">Maybe</span>}

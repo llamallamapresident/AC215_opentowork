@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { calendarUrl, formatTimeRange, hostOf, initials, mapsUrl, prettySourceId, prettyTag } from './format.js'
+import {
+  calendarUrl,
+  eventSpan,
+  formatDuration,
+  formatTimeRange,
+  formatWhen,
+  formatWhenLong,
+  groupByDay,
+  hostOf,
+  initials,
+  mapsUrl,
+  prettySourceId,
+  prettyTag,
+} from './format.js'
 
 describe('format', () => {
   it('turns a source id into a name', () => {
@@ -45,5 +58,52 @@ describe('format', () => {
 
   it('encodes the place for Google Maps', () => {
     expect(mapsUrl('Hall B, 1 Oxford St')).toContain('Hall%20B%2C%201%20Oxford%20St')
+  })
+})
+
+// Local times, so these hold in any time zone the tests run in.
+const at = (month, day, hour = 0, minute = 0) => new Date(2026, month - 1, day, hour, minute).toISOString()
+
+describe('when an event happens', () => {
+  it('reads a midnight end as exclusive', () => {
+    const week = eventSpan({ start_time: at(10, 13), end_time: at(10, 17), tags: ['all-day'] })
+    expect(week.multiDay).toBe(true)
+    expect(week.days).toBe(4) // World Mental Health Week: Oct 13 to 16
+    expect(eventSpan({ start_time: at(10, 15), end_time: at(10, 16) }).multiDay).toBe(false)
+  })
+
+  it('does not call an overnight event multi-day', () => {
+    expect(eventSpan({ start_time: at(10, 29, 21), end_time: at(10, 30, 1) }).multiDay).toBe(false)
+    expect(eventSpan({ start_time: at(10, 29, 9), end_time: at(10, 30, 17) }).multiDay).toBe(true)
+  })
+
+  it('shows the end on the tile line', () => {
+    const now = new Date(2026, 9, 1)
+    expect(formatWhen({ start_time: at(10, 15, 9), end_time: at(10, 15, 10, 30) }, now)).toMatch(/–/)
+    expect(formatWhen({ start_time: at(10, 15), end_time: at(10, 16), tags: ['all-day'] }, now)).toMatch(/All day$/)
+    const week = { start_time: at(10, 13), end_time: at(10, 17), tags: ['all-day'] }
+    expect(formatWhen(week, now)).not.toMatch(/·/) // a date range, no time
+    expect(formatWhen(week, new Date(2026, 9, 14))).toMatch(/^Ongoing · until /)
+  })
+
+  it('describes a multi-day event in the panel', () => {
+    const { sub } = formatWhenLong({ start_time: at(10, 13), end_time: at(10, 17), tags: ['all-day'] })
+    expect(sub).toBe('4 days · all day')
+    expect(formatDuration(30)).toBe('4 weeks')
+    expect(formatDuration(300)).toBe('About 10 months')
+  })
+
+  it('groups by day, running events first', () => {
+    const now = new Date(2026, 9, 15, 12)
+    const events = [
+      { id: 1, start_time: at(10, 16, 9) },
+      { id: 2, start_time: at(10, 15, 18) },
+      { id: 3, start_time: at(9, 1), end_time: at(12, 1) },
+      { id: 4, start_time: at(10, 15, 9) },
+      { id: 5, start_time: at(10, 20, 9) },
+    ]
+    const groups = groupByDay(events, now)
+    expect(groups.map((g) => g.title).slice(0, 3)).toEqual(['Happening now', 'Today', 'Tomorrow'])
+    expect(groups.map((g) => g.events.map((e) => e.id))).toEqual([[3], [4, 2], [1], [5]])
   })
 })

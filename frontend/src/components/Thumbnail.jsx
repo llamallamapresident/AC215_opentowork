@@ -6,13 +6,14 @@
 import { useState } from 'react'
 import { initials } from '../format.js'
 
-export default function Thumbnail({ event, size = 96 }) {
+// `banner` fills the width of its container instead (the event panel's header image).
+export default function Thumbnail({ event, size = 96, banner = false }) {
   const [broken, setBroken] = useState(false)
 
   return (
     <div
-      className={`thumb thumb-${event.category ?? 'other'}`}
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.27) }}
+      className={`thumb thumb-${event.category ?? 'other'}${banner ? ' thumb-banner' : ''}`}
+      style={banner ? undefined : { width: size, height: size, fontSize: Math.round(size * 0.27) }}
     >
       <span aria-hidden="true">{initials(event.title)}</span>
       {event.image_url && !broken && (

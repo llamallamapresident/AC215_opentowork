@@ -11,7 +11,7 @@ import html
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
@@ -102,6 +102,23 @@ def parse_time(value: str, tz: ZoneInfo, *, trust_offset: bool) -> tuple[datetim
 
 def iso(dt: datetime) -> str:
     return dt.isoformat(timespec="seconds")
+
+
+# Shorter than this is one long day or an overnight event, not a multi-day one.
+MULTI_DAY_MIN = timedelta(hours=20)
+
+
+def is_multi_day(start: datetime, end: datetime | None) -> bool:
+    """True when the event's last day is after its first day and it runs at least 20 hours.
+
+    An end at exactly midnight is exclusive, the iCalendar convention the Gazette uses
+    for all-day events: Oct 13 00:00 to Oct 17 00:00 is Oct 13-16, and Oct 15 00:00
+    to Oct 16 00:00 is one day. frontend/src/format.js applies the same rule.
+    """
+    if end is None or end - start < MULTI_DAY_MIN:
+        return False
+    last = end - timedelta(microseconds=1) if end.timetz().replace(tzinfo=None) == time(0, 0) else end
+    return last.date() > start.date()
 
 
 # -- urls -----------------------------------------------------------------
@@ -220,7 +237,8 @@ def to_event(c: Candidate, *, source_id: str, listing_url: str, tz: ZoneInfo,
 
     tags = tag_event(title=title, description=description, labels=[clean_text(h) or "" for h in c.hints],
                      existing=[clean_text(t, single_line=True) or "" for t in c.tags]
-                     + (["all-day"] if all_day else []))
+                     + (["all-day"] if all_day else [])
+                     + (["multi-day"] if is_multi_day(start, end) else []))
 
     location = None
     if any(v not in (None, "") for v in (c.location_name, c.location_address, c.lat, c.lng)):

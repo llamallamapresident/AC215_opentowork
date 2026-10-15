@@ -55,14 +55,14 @@ def test_feel_free_is_not_free():
 
 # -- dedupe -------------------------------------------------------------------
 
-def record(title, start, source="harvard_gazette", location="Peabody Museum", ext=None):
+def record(title, start, source="harvard_gazette", location="Peabody Museum", ext=None, tags=("tour",), end=None):
     return {"source_id": source, "external_id": ext or f"{title}-{start}", "title": title,
-            "start_time": start, "location": {"name": location}, "tags": ["exhibition"],
-            "description": "An exhibition."}
+            "start_time": start, "end_time": end, "location": {"name": location}, "tags": list(tags),
+            "description": "A museum event."}
 
 
 def test_daily_series_collapses_to_next_occurrence_with_stable_id():
-    days = [record("From Iran: A Visual Testimony", f"2026-10-{d}T09:00:00-04:00") for d in range(15, 25)]
+    days = [record("Morning Prayers", f"2026-10-{d}T09:00:00-04:00") for d in range(15, 25)]
     kept, dropped = collapse_series(list(reversed(days)))
     assert len(kept) == 1 and len(dropped) == 9
     first = kept[0]
@@ -72,7 +72,7 @@ def test_daily_series_collapses_to_next_occurrence_with_stable_id():
     assert "Also on Fri Oct 16" in first["description"] and "3 more dates through Sat Oct 24" in first["description"]
 
     # A week later the first days have passed: same series, same row.
-    later, _ = collapse_series([record("From Iran: A Visual Testimony", f"2026-10-{d}T09:00:00-04:00")
+    later, _ = collapse_series([record("Morning Prayers", f"2026-10-{d}T09:00:00-04:00")
                                 for d in range(20, 25)])
     assert later[0]["external_id"] == first["external_id"]
 
@@ -115,3 +115,33 @@ def test_cross_source_copy_dropped_from_the_later_source():
     kept, dropped = index.filter([gazette, other])
     assert kept == [other]
     assert dropped[0][1] == "same event already posted from harvard_seas"
+
+
+def test_all_day_occurrences_merge_into_one_multi_day_span():
+    # Worldwide Week: the Gazette publishes one all-day record per day.
+    days = [record("Worldwide Week at Harvard 2026", f"2026-10-{d}T00:00:00-04:00",
+                   tags=["global", "all-day"], end=f"2026-10-{d + 1}T00:00:00-04:00") for d in range(13, 18)]
+    kept, dropped = collapse_series(days)
+    assert len(kept) == 1 and len(dropped) == 4
+    span = kept[0]
+    assert (span["start_time"], span["end_time"]) == ("2026-10-13T00:00:00-04:00", "2026-10-18T00:00:00-04:00")
+    assert span["tags"][0] == "multi-day" and "recurring" not in span["tags"]
+    assert "Open on" not in span["description"]          # unbroken run: the range says it all
+
+
+def test_span_keeps_the_latest_end_not_the_last_occurrences():
+    whole = record("From Iran: A Visual Testimony", "2026-05-15T09:00:00-04:00",
+                   tags=["exhibition"], end="2027-03-21T17:00:00-04:00")
+    daily = [record("From Iran: A Visual Testimony", f"2026-10-{d}T09:00:00-04:00",
+                    tags=["exhibition"], end=f"2026-10-{d}T17:00:00-04:00") for d in (15, 16)]
+    span = collapse_series([whole] + daily)[0][0]
+    assert (span["start_time"], span["end_time"]) == ("2026-05-15T09:00:00-04:00", "2027-03-21T17:00:00-04:00")
+    assert "Open on" not in span["description"]   # the long record says nothing about closed days
+
+
+def test_exhibition_with_closed_days_says_so():
+    days = [record("Bruce Armitage - A Maker's Journey", f"2026-10-{d}T10:00:00-04:00",
+                   tags=["exhibition"], end=f"2026-10-{d}T17:00:00-04:00") for d in (15, 16, 17, 20, 21)]
+    span = collapse_series(days)[0][0]
+    assert span["end_time"] == "2026-10-21T17:00:00-04:00"
+    assert "Open on 5 days between Thu Oct 15 and Wed Oct 21." in span["description"]
