@@ -1,11 +1,14 @@
 // The tiles on Discover and My list: one grid in the page's own order, or, with
 // ?sort=date, one section per day under a date header (format.js groupByDay). Switching
 // between the two is a view transition, so each tile glides to its place in the new
-// layout and the day headers fade in (motion.js, styles.css).
+// layout and the day headers fade in (motion.js, styles.css). On Discover, each day's
+// header also has a menu of the multi-day events running that day (MultiDayMenu), since
+// those are not tiles there.
 import { useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import EventTile from './EventTile.jsx'
-import { groupByDay } from '../format.js'
+import MultiDayMenu from './MultiDayMenu.jsx'
+import { groupByDay, runsOn } from '../format.js'
 import { useNearViewport } from '../motion.js'
 
 /** [byDate, setByDate], kept in the URL as ?sort=date so Back and shared links keep it. */
@@ -39,7 +42,8 @@ export function SortToggle({ byDate, onChange, defaultLabel }) {
   )
 }
 
-export default function EventList({ events, byDate, mode, activeId, onChange }) {
+/** `multiDay`: multi-day events to offer on each day's header, in the By date view. */
+export default function EventList({ events, byDate, mode, activeId, onChange, multiDay = [] }) {
   const tile = (event) => (
     <EventTile
       key={event.id}
@@ -56,7 +60,7 @@ export default function EventList({ events, byDate, mode, activeId, onChange }) 
   // .event-list) plays once when the events arrive, not on every switch.
   const items = byDate
     ? groupByDay(events).flatMap((group) => [
-        <DayHeader key={`day-${group.key}`} group={group} />,
+        <DayHeader key={`day-${group.key}`} group={group} multiDay={multiDay.filter((e) => runsOn(e, group.day))} />,
         ...group.events.map(tile),
       ])
     : events.map(tile)
@@ -67,7 +71,7 @@ export default function EventList({ events, byDate, mode, activeId, onChange }) 
   )
 }
 
-function DayHeader({ group }) {
+function DayHeader({ group, multiDay }) {
   const ref = useRef(null)
   const near = useNearViewport(ref) // named only near the screen, like tiles (motion.js)
   return (
@@ -77,6 +81,7 @@ function DayHeader({ group }) {
       <span className="day-count">
         {group.events.length} {group.events.length === 1 ? 'event' : 'events'}
       </span>
+      <MultiDayMenu events={multiDay} compact align="right" />
     </header>
   )
 }

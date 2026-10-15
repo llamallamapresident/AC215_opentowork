@@ -1,10 +1,16 @@
 // Discover: every upcoming event, in the order the backend returns it (the backend ranks
 // per user; MVP: weight by liked sources), or grouped by day with "By date". The event
 // panel opens beside the list.
-import { useEffect, useState } from 'react'
+//
+// Multi-day events are not tiles here: they sit in a menu above the list and on each
+// day's header (MultiDayMenu), and have their own page. They stay in `events`, so the
+// panel can still open one.
+import { useEffect, useMemo, useState } from 'react'
 import api from '../api.js'
 import EventList, { SortToggle, useByDate } from '../components/EventList.jsx'
 import EventPanel, { useOpenEvent } from '../components/EventPanel.jsx'
+import MultiDayMenu from '../components/MultiDayMenu.jsx'
+import { isMultiDay } from '../format.js'
 import { withViewTransition } from '../motion.js'
 
 export default function Discover() {
@@ -12,6 +18,10 @@ export default function Discover() {
   const [error, setError] = useState(null)
   const [byDate, setByDate] = useByDate()
   const panel = useOpenEvent(events) // which event ?event=<id> points at, if any
+  const [regular, multiDay] = useMemo(
+    () => [events?.filter((e) => !isMultiDay(e)) ?? [], events?.filter(isMultiDay) ?? []],
+    [events],
+  )
 
   useEffect(() => {
     api
@@ -40,15 +50,26 @@ export default function Discover() {
         <SortToggle byDate={byDate} onChange={setByDate} defaultLabel="For you" />
       </div>
 
+      {/* Named, so view transitions leave it in place. */}
+      <div className="toolbar" style={{ viewTransitionName: 'toolbar' }}>
+        <MultiDayMenu events={multiDay} grouped />
+      </div>
+
       {error && <p className="error fade-in">Could not load events: {error}</p>}
       {!events && !error && <p className="muted fade-in">Loading…</p>}
-      {events && events.length === 0 && <div className="placeholder fade-in">Nothing upcoming. Check back later.</div>}
+      {events && regular.length === 0 && <div className="placeholder fade-in">Nothing upcoming. Check back later.</div>}
 
       {/* The list and, when an event is open, its panel side by side (styles.css .split). */}
       <div className={`split${panel.isOpen && events ? ' split-open' : ''}`}>
         <div className="split-list">
-          {events && events.length > 0 && (
-            <EventList events={events} byDate={byDate} activeId={panel.event?.id} onChange={replaceEvent} />
+          {regular.length > 0 && (
+            <EventList
+              events={regular}
+              multiDay={multiDay}
+              byDate={byDate}
+              activeId={panel.event?.id}
+              onChange={replaceEvent}
+            />
           )}
         </div>
 

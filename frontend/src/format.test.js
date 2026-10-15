@@ -4,6 +4,7 @@ import {
   formatDuration,
   formatTimeRange,
   formatWhen,
+  formatRange,
   formatWhenLong,
   googleCalendarUrl,
   groupByDay,
@@ -11,10 +12,13 @@ import {
   icsContent,
   icsFileName,
   initials,
+  isMultiDay,
   mapsUrl,
   outlookCalendarUrl,
   prettySourceId,
   prettyTag,
+  runsOn,
+  splitByRunning,
 } from './format.js'
 
 describe('format', () => {
@@ -139,6 +143,30 @@ describe('when an event happens', () => {
     expect(sub).toBe('4 days · all day')
     expect(formatDuration(30)).toBe('4 weeks')
     expect(formatDuration(300)).toBe('About 10 months')
+  })
+
+  it('finds the multi-day events running on a day', () => {
+    const fest = { start_time: at(10, 24, 10), end_time: at(10, 25, 18) }
+    expect(isMultiDay(fest)).toBe(true)
+    expect(isMultiDay({ start_time: at(10, 24, 10), end_time: at(10, 24, 18) })).toBe(false)
+    expect([23, 24, 25, 26].map((d) => runsOn(fest, new Date(2026, 9, d, 15)))).toEqual([false, true, true, false])
+    const week = { start_time: at(10, 13), end_time: at(10, 17), tags: ['all-day'] } // midnight end: through the 16th
+    expect([16, 17].map((d) => runsOn(week, new Date(2026, 9, d)))).toEqual([true, false])
+  })
+
+  it('splits multi-day events into running and upcoming', () => {
+    const now = new Date(2026, 9, 15, 12)
+    const events = [
+      { id: 1, start_time: at(10, 20), end_time: at(10, 23) },
+      { id: 2, start_time: at(9, 1), end_time: at(12, 1) },
+      { id: 3, start_time: at(10, 1), end_time: at(10, 18) },
+      { id: 4, start_time: at(10, 17), end_time: at(10, 19) },
+    ]
+    const { running, upcoming } = splitByRunning(events, now)
+    expect(running.map((e) => e.id)).toEqual([3, 2]) // ending soonest first
+    expect(upcoming.map((e) => e.id)).toEqual([4, 1])
+    expect(formatRange(events[2], now)).toMatch(/^until /)
+    expect(formatRange(events[0], now)).toMatch(/–/)
   })
 
   it('groups by day, running events first', () => {

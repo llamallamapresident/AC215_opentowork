@@ -79,6 +79,36 @@ export function eventSpan(event) {
   return { start, end, last, allDay, multiDay, days: multiDay ? days : 1 }
 }
 
+/** True for exhibitions, festivals, conferences: events that span several days (eventSpan). */
+export const isMultiDay = (event) => eventSpan(event).multiDay
+
+/** True when the event runs on any part of the given day, in the viewer's time zone. */
+export function runsOn(event, day) {
+  const span = eventSpan(event)
+  const d = startOfDay(day)
+  return startOfDay(span.start) <= d && d <= startOfDay(span.last)
+}
+
+/**
+ * Multi-day events split for their own view: `now` are already running, the soonest to
+ * end first; `upcoming` have not started, the soonest to start first.
+ */
+export function splitByRunning(events, now = new Date()) {
+  const running = []
+  const upcoming = []
+  for (const event of events) (new Date(event.start_time) <= now ? running : upcoming).push(event)
+  running.sort((a, b) => eventSpan(a).last - eventSpan(b).last)
+  upcoming.sort((a, b) => new Date(a.start_time) - new Date(b.start_time))
+  return { running, upcoming }
+}
+
+/** "until Sun, Mar 21" or "Sat, Oct 24 – Sun, Oct 25": a multi-day event's dates, for short lists. */
+export function formatRange(event, now = new Date()) {
+  const span = eventSpan(event)
+  if (span.start <= now) return `until ${shortDate(span.last)}`
+  return `${shortDate(span.start)} – ${shortDate(span.last)}`
+}
+
 /** "4 days", "3 weeks", "About 10 months": how long a multi-day event runs. */
 export function formatDuration(days) {
   if (days <= 13) return `${days} days`
@@ -124,7 +154,8 @@ const dayKey = (d) =>
 
 /**
  * Events grouped into days for the "By date" view, soonest first:
- *   [{ key, title, subtitle, events }]
+ *   [{ key, day, title, subtitle, events }]
+ * `day` is the group's date at midnight; for "Happening now" it is today.
  * Events that began before today and are still listed (exhibitions, conference weeks)
  * go first under "Happening now", instead of under a day that has passed.
  */
@@ -147,7 +178,7 @@ export function groupByDay(events, now = new Date()) {
       if (key === 'now') [title, subtitle] = ['Happening now', 'Started earlier, still running']
       else if (offset === 0) [title, subtitle] = ['Today', longDate(day)]
       else if (offset === 1) [title, subtitle] = ['Tomorrow', longDate(day)]
-      return { key, title, subtitle, events: [...list].sort(byStart) }
+      return { key, day: key === 'now' ? today : day, title, subtitle, events: [...list].sort(byStart) }
     })
 }
 

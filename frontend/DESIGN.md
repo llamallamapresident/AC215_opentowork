@@ -11,22 +11,25 @@ about. Section 6 is the build order.
 
 ## 1. Screens
 
-Four routes plus a query parameter for the detail panel. Everything except sign in needs a token.
+Five routes plus a query parameter for the detail panel. Everything except sign in needs a token.
 
 | Route | Screen | What it shows |
 |---|---|---|
 | `/login`, `/register` | Sign in | Centered card: email, password, one button, link to the other form. |
 | `/` | Discover | Every upcoming event, in the order the backend returns it ("For you"), or with `?sort=date` grouped under a header per day, events still running from earlier days first under "Happening now". Two-column list of square thumbnails. |
+| `/multi-day` | Multi-day | Exhibitions, festivals and conferences that run for days, which Discover does not show as tiles: "Happening now" (ending soonest first), then "Coming up". Same tiles and panel. |
 | `/mine` | My list | Events the user marked **Must go** or **Might go**, soonest first. The same "By date" switch as Discover. |
 | `/?event=<id>`, `/mine?event=<id>` | Event detail | Everything about one event plus the three decision buttons. On wide screens it slides in as a column to the right of the list, which stays visible and usable beside it; on phones (under 900px) it slides in over the list, full screen. The link is shareable and Back closes it. |
 
 Every tile, on Discover and My list, marks an event on the user's list with an icon on the thumbnail's corner: a check on crimson for **Must go**, a star on amber for **Might go**. Every tile also has the **I'm interested** heart.
 
+Multi-day events are not tiles on Discover, where a months-long exhibition would sit at the top of every day. A **Multi-day** button above the list opens a short, scrollable menu of all of them, and in the By date view each day's header has one listing those running that day. Choosing one opens the panel; the menu links to the Multi-day page.
+
 Every tile's date line includes the end: a time range, "All day", a date range for a multi-day event, or "Ongoing · until <date>" once it has started. Multi-day events carry a "Multi-day · 4 days" badge on the tile and the panel. Tiles show as many tags as fit on one line.
 
 Movement: opening, switching and closing an event, the By date switch, page changes, and a tile leaving the list all animate with the browser's View Transitions API. The tiles glide to their new places rather than jumping (`src/motion.js`, "View transitions" in `styles.css`). Browsers without it get a plain CSS slide for the panel, and reduced-motion settings turn all of it off.
 
-Every signed-in screen has the same top bar: logo, Discover, My list, the user's email, Sign out.
+Every signed-in screen has the same top bar: logo, Discover, Multi-day, My list, the user's email, Sign out.
 
 ### Sign in
 

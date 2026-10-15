@@ -13,13 +13,16 @@ export default function Layout() {
         <div className="topbar-inner">
           <Link to="/" className="brand">
             <img src="/logo.svg" alt="" />
-            Yardbird
+            <span>Yardbird</span>
           </Link>
           <nav className="nav">
             {/* `end` stops "/" from counting as active on every other path. */}
             {/* viewTransition: switching pages cross-fades, and tiles present on both glide. */}
             <NavLink to="/" end viewTransition>
               Discover
+            </NavLink>
+            <NavLink to="/multi-day" viewTransition>
+              Multi-day
             </NavLink>
             <NavLink to="/mine" viewTransition>
               My list

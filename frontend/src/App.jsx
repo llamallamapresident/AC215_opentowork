@@ -8,6 +8,7 @@ import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
 import Discover from './pages/Discover.jsx'
 import MyList from './pages/MyList.jsx'
+import MultiDay from './pages/MultiDay.jsx'
 
 function NotFound() {
   return (
@@ -31,6 +32,7 @@ export const routes = createRoutesFromElements(
     <Route element={<RequireAuth />}>
       <Route element={<Layout />}>
         <Route path="/" element={<Discover />} />
+        <Route path="/multi-day" element={<MultiDay />} />
         <Route path="/mine" element={<MyList />} />
       </Route>
     </Route>

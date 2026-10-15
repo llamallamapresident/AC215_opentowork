@@ -83,8 +83,9 @@ src/
   format.js           dates, initials, maps and calendar links
   styles.css          the theme (CSS variables) and every component's styles
   *.test.js           Vitest: format.js, and mock.js against the contract
-  components/         Layout (top bar), RequireAuth, AuthForm, EventTile, Thumbnail, EventPanel
-  pages/              Login, Register, Discover, MyList
+  components/         Layout (top bar), RequireAuth, AuthForm, EventList, EventTile, Thumbnail, EventPanel,
+                      Dropdown (animated menu), MultiDayMenu, icons
+  pages/              Login, Register, Discover, MultiDay, MyList
 Dockerfile            Node builds the bundle, nginx serves it
 nginx.conf            fallback to index.html for app routes, caching headers
 ```
