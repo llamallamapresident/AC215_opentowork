@@ -17,12 +17,14 @@ Four routes plus a query parameter for the detail panel. Everything except sign 
 |---|---|---|
 | `/login`, `/register` | Sign in | Centered card: email, password, one button, link to the other form. |
 | `/` | Discover | Every upcoming event, in the order the backend returns it ("For you"), or with `?sort=date` grouped under a header per day, events still running from earlier days first under "Happening now". Two-column list of square thumbnails. |
-| `/mine` | My list | Events the user marked **Must go** or **Might go**, soonest first, with a badge saying which. The same "By date" switch as Discover. |
+| `/mine` | My list | Events the user marked **Must go** or **Might go**, soonest first. The same "By date" switch as Discover. |
+| `/?event=<id>`, `/mine?event=<id>` | Event detail | Everything about one event plus the three decision buttons. On wide screens it slides in as a column to the right of the list, which stays visible and usable beside it; on phones (under 900px) it slides in over the list, full screen. The link is shareable and Back closes it. |
+
+Every tile, on Discover and My list, marks an event on the user's list with an icon on the thumbnail's corner: a check on crimson for **Must go**, a star on amber for **Might go**. Every tile also has the **I'm interested** heart.
 
 Every tile's date line includes the end: a time range, "All day", a date range for a multi-day event, or "Ongoing · until <date>" once it has started. Multi-day events carry a "Multi-day · 4 days" badge on the tile and the panel. Tiles show as many tags as fit on one line.
 
 Movement: opening, switching and closing an event, the By date switch, page changes, and a tile leaving the list all animate with the browser's View Transitions API. The tiles glide to their new places rather than jumping (`src/motion.js`, "View transitions" in `styles.css`). Browsers without it get a plain CSS slide for the panel, and reduced-motion settings turn all of it off.
-| `/?event=<id>`, `/mine?event=<id>` | Event detail | Everything about one event plus the three decision buttons. On wide screens it slides in as a column to the right of the list, which stays visible and usable beside it; on phones (under 900px) it slides in over the list, full screen. The link is shareable and Back closes it. |
 
 Every signed-in screen has the same top bar: logo, Discover, My list, the user's email, Sign out.
 
@@ -125,7 +127,7 @@ panel. The thumbnail falls back to a colored square with the event's initials wh
   +--------+  Student Union                  [ Remove ]
 ```
 
-Same tile as Discover, plus the badge and a Remove button. Empty state: "Nothing saved
+Same tile as Discover, with a Remove button. Empty state: "Nothing saved
 yet. Mark something Must go or Might go on Discover."
 
 ## 2. The three decisions

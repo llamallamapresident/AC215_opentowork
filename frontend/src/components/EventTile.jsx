@@ -1,4 +1,5 @@
-// One row in Discover or My list: thumbnail left, then the date line (with its end, or the
+// One row in Discover or My list: thumbnail left (with a corner icon when the event is on
+// the user's list: a check for Must go, a star for Might go), then the date line (with its end, or the
 // date range of a multi-day event), title, organizer and place, as many tags as fit on
 // one line, and a footer with badges, the I'm interested heart, and one action button.
 //
@@ -15,12 +16,29 @@ import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
 import { eventSpan, formatDuration, formatWhen, prettySourceId, prettyTag } from '../format.js'
-import { HeartIcon } from './icons.jsx'
+import { CheckIcon, HeartIcon, StarIcon } from './icons.jsx'
 import { mustGo, removeFromList, toggleInterest } from '../decisions.js'
 import { tileTransitionName, useNearViewport } from '../motion.js'
 
 // Said by the date line or the badge already.
 const TAGS_SHOWN_ELSEWHERE = new Set(['multi-day', 'all-day'])
+
+// The icon on the thumbnail's corner for each rsvp_status.
+const STATUS = {
+  going: { label: 'Must go', Icon: CheckIcon },
+  interested: { label: 'Maybe going', Icon: StarIcon },
+}
+
+/** The thumbnail's corner icon. Keyed by status, so a change replays its pop-in. */
+export function StatusIcon({ status }) {
+  const shown = STATUS[status]
+  if (!shown) return null
+  return (
+    <span key={status} className={`status-icon status-${status}`} role="img" aria-label={shown.label} title={shown.label}>
+      <shown.Icon size={14} />
+    </span>
+  )
+}
 
 export default function EventTile({ event, onChange, mode = 'discover', active = false }) {
   const [busy, setBusy] = useState(false)
@@ -83,7 +101,10 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
       // every tile's transition at once.
       style={near ? { viewTransitionName: tileTransitionName(event.id), viewTransitionClass: 'tile' } : undefined}
     >
-      <Thumbnail event={event} />
+      <div className="tile-media">
+        <Thumbnail event={event} />
+        <StatusIcon status={event.rsvp_status} />
+      </div>
       <div className="tile-body">
         <p className="tile-date">{formatWhen(event)}</p>
         <h3 className="tile-title">
@@ -105,8 +126,6 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
         <div className="tile-foot">
           {span.multiDay && <span className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</span>}
           {event.category && <span className={`badge badge-${event.category}`}>{event.category}</span>}
-          {event.rsvp_status === 'going' && <span className="badge badge-going">Going</span>}
-          {event.rsvp_status === 'interested' && <span className="badge badge-maybe">Maybe</span>}
           {error && <span className="error small">{error}</span>}
           <span className="tile-actions">
             <button
