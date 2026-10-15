@@ -175,8 +175,9 @@ def to_event_card(row: dict) -> dict:
         "source_url": row["source_url"],
         "rsvp_url": row["rsvp_url"],
         "tags": list(row["tags"] or []),
-        # Filled in by the queries in db.py that join this user's RSVP.
+        # Filled in by the queries in db.py that join this user's RSVP and interactions.
         "rsvp_status": row.get("rsvp_status", "none"),
+        "liked": bool(row.get("liked", False)),
     }
 
 

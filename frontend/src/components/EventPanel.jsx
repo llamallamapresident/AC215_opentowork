@@ -10,7 +10,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
-import { mustGo, mightGo, notForMe } from '../decisions.js'
+import { HeartIcon } from './icons.jsx'
+import { mustGo, mightGo, notForMe, toggleInterest } from '../decisions.js'
 import {
   eventSpan,
   formatDuration,
@@ -82,6 +83,18 @@ export default function EventPanel({ event, onChange, onClose }) {
       setError(err.message)
     } finally {
       setBusy(null)
+    }
+  }
+
+  // Flips at once, and back if the call fails, like the tile's heart.
+  async function interest() {
+    setError(null)
+    onChange({ ...event, liked: !event.liked })
+    try {
+      await toggleInterest(event)
+    } catch (err) {
+      onChange(event)
+      setError(err.message)
     }
   }
 
@@ -229,6 +242,18 @@ export default function EventPanel({ event, onChange, onClose }) {
           </button>
         </div>
         <p className="decision-note">{signUp}</p>
+        <div className="interest-row">
+          <button
+            type="button"
+            className={`btn interest-btn${event.liked ? ' on' : ''}`}
+            aria-pressed={Boolean(event.liked)}
+            onClick={interest}
+          >
+            <HeartIcon filled={event.liked} />
+            {event.liked ? 'Interested' : "I'm interested"}
+          </button>
+          <span className="decision-note">More events like this in your feed. Nothing is saved to My list.</span>
+        </div>
         {error && <p className="form-error">{error}</p>}
       </div>
 

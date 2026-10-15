@@ -113,7 +113,7 @@ cd llm-service && pip install -r requirements.txt && uvicorn main:app --port 800
 | `backend` ingest + schema | Real logic, stub-grade | Validates against the schema, upserts. Alembic migrations run on container start | Service credential on ingest |
 | `backend` auth | **Real** | Register, login, JWT bearer tokens (Argon2 hashes, 24h expiry). Temporary `ALLOW_ANONYMOUS` shim serves token-less feed and interaction requests as the demo user; its code default is on, compose sets it to false | Delete the shim |
 | `backend` `/feed` | Real logic, stub-grade | Upcoming events the user has not disliked, soonest first, with real `rsvp_status`. Ignores `limit`/`cursor` | Cursor paging, per-user ranking |
-| `backend` `/events/{id}/interaction` | **Real** | Records for the token's user, 404 on unknown id | |
+| `backend` `/events/{id}/interaction` | **Real** | Records for the token's user, 404 on unknown id. `EventCard.liked` ("I'm interested") is true while the latest one is `like`; the frontend sends `skip` to take it back | Recommender uses the signals |
 | `backend` RSVPs | **Real** | `POST`/`DELETE /events/{id}/rsvp` with `going` or `interested`, `GET /me/rsvps`. Always need a token | |
 | `backend` `/ask` | Missing | Not implemented | Per `openapi.yaml` |
 | `extractor` | **Real** | Structured sources through their APIs/feeds/JSON-LD; other pages through llm-service (skipped while it is in stub mode). Normalizes, validates, posts per target, writes a run report. `--fixtures` posts the fixture file | Pagination and detail pages for LLM sources, cross-source dedupe, images and emails |

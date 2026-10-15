@@ -24,10 +24,11 @@ export default function MyList() {
 
   // The updated card stays in place; null (Remove, Not for me) drops it from the list,
   // and the tiles after it glide up.
+  // An update in place (a status icon, the heart) animates on its own, without a
+  // whole-page transition.
   function replaceEvent(id, next) {
-    withViewTransition(() =>
-      setEvents((list) => (next ? list.map((e) => (e.id === id ? next : e)) : list.filter((e) => e.id !== id))),
-    )
+    if (next) setEvents((list) => list.map((e) => (e.id === id ? next : e)))
+    else withViewTransition(() => setEvents((list) => list.filter((e) => e.id !== id)))
   }
 
   return (

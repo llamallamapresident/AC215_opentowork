@@ -12,6 +12,7 @@
   --crimson: #a51c30;         /* Harvard crimson, matches the logo */
   --crimson-hover: #c0233b;
   --danger: #ff6b6b;
+  --heart: #ff5c7a;           /* I'm interested */
   --radius: 12px;
   --page-width: 960px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -185,7 +186,21 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .tile-tags .tag { font-size: 11px; line-height: 16px; padding: 1px 7px; white-space: nowrap; }
 .tile-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: auto; padding-top: 8px; }
-.tile-foot .btn { position: relative; z-index: 1; margin-left: auto; } /* above the stretched link */
+/* Above the stretched link, so these do not also open the panel. */
+.tile-actions { position: relative; z-index: 1; margin-left: auto; display: flex; align-items: center; gap: 6px; }
+
+/* Round icon buttons: the I'm interested heart. It fills and pops when switched on. */
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; padding: 0; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+  transition: background-color var(--quick) ease, border-color var(--quick) ease, color var(--quick) ease, transform var(--quick) var(--ease);
+}
+.icon-btn:hover { color: var(--text); background: var(--surface-hover); }
+.icon-btn:active { transform: scale(0.9); }
+.heart.on { color: var(--heart); border-color: rgba(255, 92, 122, 0.45); background: rgba(255, 92, 122, 0.12); }
+.heart.on svg, .interest-btn.on svg { animation: pop 320ms var(--ease); }
+@keyframes pop { 40% { transform: scale(1.3); } }
 .btn-small { padding: 4px 10px; font-size: 13px; }
 .small { font-size: 12px; }
 
@@ -280,6 +295,11 @@ a.fact-sub:hover { text-decoration: underline; }
 .decision-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .decision-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .decision-box .form-error { margin: 10px 0 0; }
+.interest-row { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.interest-row .decision-note { margin: 0; flex: 1; min-width: 180px; }
+.interest-btn svg { color: var(--muted); transition: color var(--quick) ease; }
+.interest-btn.on { border-color: rgba(255, 92, 122, 0.45); background: rgba(255, 92, 122, 0.12); }
+.interest-btn.on svg { color: var(--heart); }
 .btn-outline { border-color: var(--crimson); color: #ff8da1; }
 .section { margin-bottom: 22px; }
 .section h3 { margin: 0 0 6px; font-size: 15px; }

@@ -1,9 +1,10 @@
 // One row in Discover or My list: thumbnail left, then the date line (with its end, or the
 // date range of a multi-day event), title, organizer and place, as many tags as fit on
-// one line, and a footer with badges and one action button.
+// one line, and a footer with badges, the I'm interested heart, and one action button.
 //
 // mode="discover" (default) shows the Must go shortcut; mode="mine" shows Remove. Both
 // report the event's new state through onChange: the updated card, or null to remove it.
+// The heart is on every tile and flips at once; it flips back if the call fails.
 //
 // Clicking anywhere on the tile opens the detail panel by adding ?event=<id> to the
 // current URL, keeping its other parameters (sort=date). The title is the real link and
@@ -14,7 +15,8 @@ import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
 import { eventSpan, formatDuration, formatWhen, prettySourceId, prettyTag } from '../format.js'
-import { mustGo, removeFromList } from '../decisions.js'
+import { HeartIcon } from './icons.jsx'
+import { mustGo, removeFromList, toggleInterest } from '../decisions.js'
 import { tileTransitionName, useNearViewport } from '../motion.js'
 
 // Said by the date line or the badge already.
@@ -43,6 +45,17 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
       setError(err.message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function interest() {
+    setError(null)
+    onChange({ ...event, liked: !event.liked })
+    try {
+      await toggleInterest(event)
+    } catch (err) {
+      onChange(event)
+      setError(err.message)
     }
   }
 
@@ -95,7 +108,19 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
           {event.rsvp_status === 'going' && <span className="badge badge-going">Going</span>}
           {event.rsvp_status === 'interested' && <span className="badge badge-maybe">Maybe</span>}
           {error && <span className="error small">{error}</span>}
-          {action}
+          <span className="tile-actions">
+            <button
+              type="button"
+              className={`icon-btn heart${event.liked ? ' on' : ''}`}
+              aria-pressed={Boolean(event.liked)}
+              aria-label="I'm interested"
+              title={event.liked ? 'Interested. Click to take it back.' : "I'm interested: show me more like this"}
+              onClick={interest}
+            >
+              <HeartIcon filled={event.liked} />
+            </button>
+            {action}
+          </span>
         </div>
       </div>
     </article>

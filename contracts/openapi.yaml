@@ -159,7 +159,10 @@ paths:
       summary: Record a like, dislike, or skip
       description: |
         Stores one signal from the user about this event. Signals feed the
-        recommender. Posting again for the same event appends another row;
+        recommender. The frontend sends `like` for "I'm interested" (and with
+        every Must go and Might go), `skip` to take that interest back, and
+        `dislike` for "Not for me". An `EventCard`'s `liked` is true while the
+        latest signal is `like`. Posting again for the same event appends another row;
         the recommender decides how to weigh repeats.
       parameters:
         - $ref: "#/components/parameters/EventId"
@@ -446,6 +449,13 @@ components:
           description: |
             Whether the event is on the current user's list: `going` (Must go),
             `interested` (Might go), or `none`.
+        liked:
+          type: boolean
+          description: |
+            Optional. True when the current user's latest interaction with the
+            event is `like`: they said "I'm interested" (or Must go / Might go)
+            and have not taken it back with a `skip`. Not the same as
+            `rsvp_status: interested`, which is Might go.
 
     RsvpRequest:
       type: object

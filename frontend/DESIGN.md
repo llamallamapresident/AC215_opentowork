@@ -139,12 +139,18 @@ recommender learns from, and it decides which list the event sits in.
 | **Might go** | Save it so I don't forget. | Marks the event *interested* and puts it on My list. | `POST /events/{id}/rsvp` `{status: "interested"}` and `POST /events/{id}/interaction` `{action: "like"}` |
 | **Not for me** | Hide it. Show me less like this. | Removes it from Discover (and from My list if it was there). | `POST /events/{id}/interaction` `{action: "dislike"}`, plus `DELETE /events/{id}/rsvp` if it was saved |
 
+Beside the three, every event has **I'm interested** (a heart on each tile, a button in the
+panel): "show me more like this", with no commitment and nothing saved to My list. It sends
+`{action: "like"}`; pressing it again sends `{action: "skip"}` to take it back. The card's
+`liked` field (true while the latest interaction is a like) keeps the heart filled across
+reloads. The recommender's use of it comes later.
+
 Notes:
 
 - The interaction row is the recommender's signal; the RSVP row is the user's list. Sending
   both keeps Simon's two tables independent. The alternative is for the backend to derive a
   like from every RSVP. Either works; decide with Simon.
-- `skip` exists in the contract but no button sends it. Scrolling past an event is the skip.
+- `skip` is sent only to take back I'm interested. Scrolling past an event is not recorded.
 - The order of Discover is the backend's job (`GET /feed` ranks by the user's preferences;
   MVP weights by liked sources). The frontend never sorts Discover. My list is sorted by
   `start_time` on the client.

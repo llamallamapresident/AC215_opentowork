@@ -22,10 +22,11 @@ export default function Discover() {
 
   // A tile or the panel reports an event's new state here: the updated card, or null
   // to remove it from the list. Animated, so the tiles after a removed one glide up.
+  // An update in place (a status icon, the heart) animates on its own, without a
+  // whole-page transition.
   function replaceEvent(id, next) {
-    withViewTransition(() =>
-      setEvents((list) => (next ? list.map((e) => (e.id === id ? next : e)) : list.filter((e) => e.id !== id))),
-    )
+    if (next) setEvents((list) => list.map((e) => (e.id === id ? next : e)))
+    else withViewTransition(() => setEvents((list) => list.filter((e) => e.id !== id)))
   }
 
   return (

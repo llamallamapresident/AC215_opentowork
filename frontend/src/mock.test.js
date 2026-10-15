@@ -93,8 +93,13 @@ describe('feed and My list', () => {
     expect(events).toHaveLength(24)
   })
 
-  it('a like changes nothing visible', async () => {
+  it("a like marks I'm interested and a skip takes it back, hiding nothing", async () => {
+    const liked = async () => (await mock.getFeed()).events.find((e) => e.id === 1).liked
+    expect(await liked()).toBe(false)
     await mock.recordInteraction(1, 'like')
+    expect(await liked()).toBe(true)
+    await mock.recordInteraction(1, 'skip')
+    expect(await liked()).toBe(false)
     expect((await mock.getFeed()).events).toHaveLength(25)
   })
 

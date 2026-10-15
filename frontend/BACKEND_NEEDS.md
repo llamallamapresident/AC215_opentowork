@@ -56,6 +56,7 @@ and the mock ever disagree, the mock is what the frontend was tested against.
 | **Must go** | `POST /events/{id}/rsvp` `{status: "going"}` and `POST /events/{id}/interaction` `{action: "like"}` | `rsvps` row set to going, one `interactions` row |
 | **Might go** | `POST /events/{id}/rsvp` `{status: "interested"}` and the same like | `rsvps` row set to interested, one `interactions` row |
 | **Not for me** | `POST /events/{id}/interaction` `{action: "dislike"}`, plus `DELETE /events/{id}/rsvp` if it was saved | One `interactions` row. The event stops appearing in this user's feed. |
+| **I'm interested** (heart) | `POST /events/{id}/interaction` `{action: "like"}`; again: `{action: "skip"}` | One `interactions` row. `liked` on the card follows the latest one. |
 | Open My list | `GET /me/rsvps` | Nothing. Read only. |
 | **Remove** on My list | `DELETE /events/{id}/rsvp` | `rsvps` row deleted. No interaction is sent. |
 | Sign out | Nothing | Nothing. The browser forgets the token. |
@@ -123,7 +124,9 @@ The skeleton returns every event, newest first, with `rsvp_status` always `none`
 
 - Record it for the signed-in user instead of user 1.
 - `404` for an unknown event. Today that is a 500 from the foreign key.
-- The frontend sends `like` and `dislike`. It never sends `skip`.
+- The frontend sends `like` and `dislike`, and `skip` only to take back I'm interested.
+- **Done 2026-10-15:** every `EventCard` carries `liked`, true while the user's latest
+  interaction with the event is `like`. Optional in `openapi.yaml`.
 - Mock reference: `recordInteraction()`.
 
 ## Display fields: the UI hides a section until its field exists
