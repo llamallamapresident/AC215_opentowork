@@ -52,9 +52,11 @@ ul { margin: 0; padding: 0; list-style: none; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .brand img { width: 28px; height: 28px; }
 .nav { display: flex; gap: 4px; }
-.nav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); }
+/* isolation: the active link's pill (z-index -1) sits behind its text, not the top bar. */
+.nav a { position: relative; isolation: isolate; padding: 6px 12px; border-radius: 8px; color: var(--muted); }
 .nav a:hover { color: var(--text); background: var(--surface-hover); }
-.nav a.active { color: var(--text); background: var(--surface); }
+.nav a.active { color: var(--text); }
+.nav-pill { position: absolute; inset: 0; z-index: -1; border-radius: 8px; background: rgba(255, 255, 255, 0.07); } /* translucent: it slides over the link text */
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
 .topbar-right span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 600px) {
@@ -449,8 +451,9 @@ a.fact-sub:hover { text-decoration: underline; }
 /* Moving tiles and the order switch show only their new look, at its natural size from the
    top left, while they glide. Cross-fading old into new would show two copies of any text
    that rewraps when the tile's width changes. */
-::view-transition-old(*.tile), ::view-transition-old(sort-toggle) { animation: none; opacity: 0; }
-::view-transition-new(*.tile), ::view-transition-new(sort-toggle) {
+/* The toolbar too: it changes height when tag chips come and go. */
+::view-transition-old(*.tile), ::view-transition-old(sort-toggle), ::view-transition-old(toolbar) { animation: none; opacity: 0; }
+::view-transition-new(*.tile), ::view-transition-new(sort-toggle), ::view-transition-new(toolbar) {
   animation: none; height: 100%; width: auto; object-fit: none; object-position: left top;
 }
 /* The page title (page-title) keeps the default: it glides when the page widens for the
@@ -461,6 +464,8 @@ a.fact-sub:hover { text-decoration: underline; }
 ::view-transition-new(*):only-child { animation: fade-in 280ms ease-out both; }
 ::view-transition-old(*):only-child { animation: vt-fade-out 200ms ease-in both; opacity: 1; }
 @keyframes vt-fade-out { to { opacity: 0; } }
+/* The nav highlight slides from the old page's link to the new one, at its own speed. */
+::view-transition-group(nav-pill) { animation-duration: 360ms; }
 /* The panel slides in from the right while the list moves left, and slides back out. */
 ::view-transition-new(event-panel):only-child { animation: vt-panel-in var(--move) var(--ease) both; }
 ::view-transition-old(event-panel):only-child { animation: vt-panel-out 300ms var(--ease) both; }

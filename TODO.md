@@ -10,7 +10,7 @@ IMPORTANT: CREATE A SEPARATE COMMIT FOR EACH MAJOR FEATURE; CHECK OFF FEATURES A
 - [x] Images aren't being framed correctly in cards. Render them as squares instead
 - [x] There's currently an "add to Google Calendar" option, but there should also be an option to add to an Outlook or iOS calendar.
 - [x] Headers like "Discover" or "My List" regenerate when sorting or opening a card. These shouldn't regenerate - keep them smooth throughout.
-- [ ] Ensure smooth animations throughout.
+- [x] Ensure smooth animations throughout.
 
 IGNORE EVERYTHING BELOW THIS TEXT - CONSIDERATIONS FOR LATER
 - Create onboarding - select interests (e.g., tech, art, etc.). ALSO, users should be able to select their interests through a settings page at any time.

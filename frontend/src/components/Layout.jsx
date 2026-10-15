@@ -3,6 +3,12 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../AuthContext.jsx'
 
+const NAV = [
+  { to: '/', label: 'Discover' },
+  { to: '/multi-day', label: 'Multi-day' },
+  { to: '/mine', label: 'My list' },
+]
+
 export default function Layout() {
   const { session, signOut } = useAuth()
 
@@ -18,15 +24,18 @@ export default function Layout() {
           <nav className="nav">
             {/* `end` stops "/" from counting as active on every other path. */}
             {/* viewTransition: switching pages cross-fades, and tiles present on both glide. */}
-            <NavLink to="/" end viewTransition>
-              Discover
-            </NavLink>
-            <NavLink to="/multi-day" viewTransition>
-              Multi-day
-            </NavLink>
-            <NavLink to="/mine" viewTransition>
-              My list
-            </NavLink>
+            {/* The active link's highlight is one named element (nav-pill), so moving
+                between pages slides it from link to link (styles.css). */}
+            {NAV.map(({ to, label }) => (
+              <NavLink key={to} to={to} end viewTransition>
+                {({ isActive }) => (
+                  <>
+                    {isActive && <span className="nav-pill" style={{ viewTransitionName: 'nav-pill' }} />}
+                    {label}
+                  </>
+                )}
+              </NavLink>
+            ))}
           </nav>
           <div className="topbar-right">
             <span>{session.email}</span>
