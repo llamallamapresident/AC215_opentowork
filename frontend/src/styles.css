@@ -308,10 +308,9 @@ a.fact-sub:hover { text-decoration: underline; }
 ::view-transition-new(*.tile), ::view-transition-new(sort-toggle) {
   animation: none; height: 100%; width: auto; object-fit: none; object-position: left top;
 }
-/* The page title changes text between views and pages: old fades out, then new fades in,
-   so the two never overlap. */
-::view-transition-old(page-title) { animation: vt-fade-out 140ms ease-in both; }
-::view-transition-new(page-title) { animation: fade-in 220ms ease-out 110ms both; }
+/* The page title (page-title) keeps the default: it glides when the page widens for the
+   panel and cross-fades only when the text really changes, between pages. Within a page
+   its text never changes, so sorting and opening an event leave it perfectly still. */
 /* Something that appears or disappears (a tile after "Not for me", a new day header)
    fades instead of popping. These come after the rules above so they win for tiles too. */
 ::view-transition-new(*):only-child { animation: fade-in 280ms ease-out both; }

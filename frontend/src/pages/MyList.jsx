@@ -33,10 +33,10 @@ export default function MyList() {
   return (
     <>
       <div className="page-head">
-        {/* Named, so the title glides with the page instead of cross-fading (styles.css). */}
+        {/* Named, and its text fixed for the page, so sorting or opening an event never redraws it. */}
         <div style={{ viewTransitionName: 'page-title' }}>
           <h1>My list</h1>
-          <p className="subtitle">{byDate ? 'Events you saved, day by day.' : 'Events you saved. Soonest first.'}</p>
+          <p className="subtitle">Events you saved.</p>
         </div>
         <SortToggle byDate={byDate} onChange={setByDate} defaultLabel="Soonest" />
       </div>

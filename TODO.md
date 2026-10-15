@@ -9,7 +9,7 @@ IMPORTANT: CREATE A SEPARATE COMMIT FOR EACH MAJOR FEATURE; CHECK OFF FEATURES A
 - [ ] All events should also have a button for "I'm Interested" - not necessarily commited to "Must Go" or "Maybe Going" but a way to express to the algorithm that they want to see more of these types of events in the future. The logic for this algorithm will added later.
 - [x] Images aren't being framed correctly in cards. Render them as squares instead
 - [ ] There's currently an "add to Google Calendar" option, but there should also be an option to add to an Outlook or iOS calendar.
-- [ ] Headers like "Discover" or "My List" regenerate when sorting or opening a card. These shouldn't regenerate - keep them smooth throughout.
+- [x] Headers like "Discover" or "My List" regenerate when sorting or opening a card. These shouldn't regenerate - keep them smooth throughout.
 - [ ] Ensure smooth animations throughout.
 
 IGNORE EVERYTHING BELOW THIS TEXT - CONSIDERATIONS FOR LATER
