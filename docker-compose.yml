@@ -57,9 +57,11 @@ services:
     environment:
       # Unset on your machine means STUB MODE: the gateway synthesises
       # schema-valid responses and needs no credentials, so a fresh clone
-      # still comes up. Export these in your shell to call the real model:
-      #   export UPSTREAM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
-      #   export UPSTREAM_API_KEY=...
+      # still comes up. To call the real model, put these two lines in a
+      # repo-root .env (see .env.example; compose reads it automatically) or
+      # export them in your shell. llm-service/.env is NOT read here.
+      #   UPSTREAM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+      #   UPSTREAM_API_KEY=...
       UPSTREAM_BASE_URL: ${UPSTREAM_BASE_URL:-}
       UPSTREAM_API_KEY: ${UPSTREAM_API_KEY:-}
       # Per-route overrides. Phase 2 points chat at self-hosted vLLM while

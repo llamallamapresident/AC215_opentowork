@@ -46,6 +46,7 @@ docker-compose.yml  postgres + backend + llm-service + extractor (one-shot) + fr
 ```bash
 docker compose up --build          # everything; frontend at http://localhost:5173
 docker compose logs extractor      # ends with a per-source table; structured sources need internet, LLM sources need a Gemini key on llm-service
+cp .env.example .env               # then set UPSTREAM_BASE_URL / UPSTREAM_API_KEY there for the real model (compose reads the ROOT .env; llm-service/.env is ignored by compose)
 EXTRACTOR_ARGS=--fixtures docker compose up --build   # offline: extractor posts the 25 fixture events instead
 curl -i http://localhost:8000/feed # 401: every route but /health, /auth/*, and ingest needs a token
 docker compose down -v             # stop and wipe the database
@@ -59,6 +60,7 @@ One service outside Docker (for fast iteration), with the rest in compose:
 cd backend && cp .env.example .env && pip install -r requirements.txt && uvicorn app.main:app --reload
 cd frontend && cp .env.example .env && npm install && npm run dev
 cd extractor && cp .env.example .env && pip install -r requirements.txt && python main.py
+cd llm-service && pip install -r requirements.txt && uvicorn main:app --port 8001 --env-file .env   # llm-service has no load_dotenv; --env-file is what reads llm-service/.env
 ```
 
 ## How to test

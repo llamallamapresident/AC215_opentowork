@@ -25,7 +25,7 @@ python main.py --offline                  # replay the last saved snapshots, no 
 python main.py --force                    # call the LLM even for pages whose text has not changed
 ```
 
-LLM targets need llm-service in proxy mode (`UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` set on it; see `llm-service/README.md`). With the gateway in stub mode they are **skipped**, because stub mode makes up values and those would reach the feed. The structured sources need no LLM and work from a fresh clone, given internet access.
+LLM targets need llm-service in proxy mode: put `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` in the repo-root `.env` (copy `.env.example`), which compose reads. A key in `llm-service/.env` is not seen by compose. Checked on 2026-10-15 with the real model: Career Services, HKS and the i-lab gave 44 events, none rejected, about 29k tokens (1–2 cents), in 40 s, with correct offsets after DST ends. With the gateway in stub mode they are **skipped**, because stub mode makes up values and those would reach the feed. The structured sources need no LLM and work from a fresh clone, given internet access.
 
 To exercise the LLM path without a key, [`dev/fake_gemini.py`](dev/fake_gemini.py) stands in for Gemini behind the real gateway. Its docstring explains how to run it.
 
