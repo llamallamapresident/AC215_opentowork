@@ -17,23 +17,28 @@ export default function Dropdown({ label, ariaLabel, buttonClassName = 'btn btn-
   const close = () => setState((s) => (s === 'open' ? (reduceMotion() ? 'closed' : 'closing') : s))
   const toggle = () => (state === 'open' ? close() : setState('open'))
 
+  // Listened for on document, not the menu, so Escape works even after the focused
+  // element went away (a chosen tag leaves the list). Document hears it before window,
+  // where the panel listens, so stopping it here keeps the panel open.
   useEffect(() => {
     if (state !== 'open') return undefined
     const onPointer = (e) => ref.current && !ref.current.contains(e.target) && close()
-    document.addEventListener('pointerdown', onPointer)
-    return () => document.removeEventListener('pointerdown', onPointer)
-  }, [state])
-
-  function onKeyDown(e) {
-    if (e.key === 'Escape' && state === 'open') {
-      e.stopPropagation() // the panel listens for Escape on window
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
       close()
       ref.current?.querySelector('.dropdown-button')?.focus()
     }
-  }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [state])
 
   return (
-    <div ref={ref} className={`dropdown${state === 'open' ? ' dropdown-open' : ''}`} onKeyDown={onKeyDown}>
+    <div ref={ref} className={`dropdown${state === 'open' ? ' dropdown-open' : ''}`}>
       <button
         type="button"
         className={`${buttonClassName} dropdown-button`}

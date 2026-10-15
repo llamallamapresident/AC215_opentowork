@@ -6,16 +6,17 @@
 // day's header (MultiDayMenu), and have their own page. They stay in `events`, so the
 // panel can still open one.
 //
-// The search (?q=) narrows both the tiles and the multi-day menus. Results show in either
-// order, For you or By date.
+// The search (?q=) and the tag filter (?tags=) narrow both the tiles and the multi-day
+// menus. Results show in either order, For you or By date.
 import { useEffect, useMemo, useState } from 'react'
 import api from '../api.js'
 import EventList, { SortToggle, useByDate } from '../components/EventList.jsx'
 import EventPanel, { useOpenEvent } from '../components/EventPanel.jsx'
 import MultiDayMenu from '../components/MultiDayMenu.jsx'
 import SearchBar, { useQuery } from '../components/SearchBar.jsx'
-import { matchesQuery } from '../filters.js'
-import { isMultiDay } from '../format.js'
+import TagFilter, { SelectedTags, useTags } from '../components/TagFilter.jsx'
+import { matchesQuery, matchesTags } from '../filters.js'
+import { isMultiDay, prettyTag } from '../format.js'
 import { withViewTransition } from '../motion.js'
 
 export default function Discover() {
@@ -24,11 +25,12 @@ export default function Discover() {
   const [byDate, setByDate] = useByDate()
   const panel = useOpenEvent(events) // which event ?event=<id> points at, if any
   const [query, setQuery] = useQuery()
-  const filtering = query.trim() !== ''
+  const [tags, setTags] = useTags()
+  const filtering = query.trim() !== '' || tags.length > 0
   const [regular, multiDay] = useMemo(() => {
-    const shown = (events ?? []).filter((e) => matchesQuery(e, query))
+    const shown = (events ?? []).filter((e) => matchesQuery(e, query) && matchesTags(e, tags))
     return [shown.filter((e) => !isMultiDay(e)), shown.filter(isMultiDay)]
-  }, [events, query])
+  }, [events, query, tags])
 
   useEffect(() => {
     api
@@ -60,15 +62,26 @@ export default function Discover() {
       {/* Named, so view transitions leave it in place. */}
       <div className="toolbar" style={{ viewTransitionName: 'toolbar' }}>
         <SearchBar query={query} onChange={setQuery} />
+        <TagFilter events={events ?? []} selected={tags} onChange={setTags} />
         <MultiDayMenu events={multiDay} grouped />
+        <SelectedTags selected={tags} onChange={setTags} />
       </div>
 
       {events && filtering && regular.length + multiDay.length > 0 && (
         <p className="results-line fade-in" key={`${regular.length}-${multiDay.length}`}>
           {regular.length} {regular.length === 1 ? 'event' : 'events'}
-          {multiDay.length > 0 && ` and ${multiDay.length} multi-day`} match “{query.trim()}”
-          <button type="button" className="link-button" onClick={() => setQuery('')}>
-            Clear
+          {multiDay.length > 0 && ` and ${multiDay.length} multi-day`}
+          {query.trim() && ` match “${query.trim()}”`}
+          {tags.length > 0 && ` tagged ${tags.map(prettyTag).join(' or ')}`}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              setQuery('')
+              setTags([])
+            }}
+          >
+            Clear all
           </button>
         </p>
       )}
@@ -77,7 +90,7 @@ export default function Discover() {
       {!events && !error && <p className="muted fade-in">Loading…</p>}
       {events && regular.length === 0 && (
         <div className="placeholder fade-in">
-          {filtering ? 'No events match your search. Try fewer or different words.' : 'Nothing upcoming. Check back later.'}
+          {filtering ? 'No events match. Try fewer words or other tags.' : 'Nothing upcoming. Check back later.'}
         </div>
       )}
 

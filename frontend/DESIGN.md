@@ -27,6 +27,8 @@ Multi-day events are not tiles on Discover, where a months-long exhibition would
 
 **Search** sits above the list on Discover: every word must appear somewhere in the event (title, description, place, organizer, category, tags), accents and case ignored. It is kept in the URL as `?q=`, narrows the tiles and the multi-day menus alike, and works with both orders, For you and By date. It filters the feed the browser already has, so no backend call is involved (`src/filters.js`).
 
+**Tags** is the button beside the search. Its menu offers two ways to pick: type, and matching tag names come up as you type (most common first; arrows and Enter work), or tap a recommended tag. Recommended tags come from the events the user marked Must go, Might go or I'm interested (Must go weighs most); until there are any, the most common tags in the feed show instead, as "Popular right now". Selected tags show as removable chips under the toolbar and live in the URL as `?tags=a,b`; an event shows when it has any of them. They combine with the search.
+
 Every tile's date line includes the end: a time range, "All day", a date range for a multi-day event, or "Ongoing · until <date>" once it has started. Multi-day events carry a "Multi-day · 4 days" badge on the tile and the panel. Tiles show as many tags as fit on one line.
 
 Movement: opening, switching and closing an event, the By date switch, page changes, and a tile leaving the list all animate with the browser's View Transitions API. The tiles glide to their new places rather than jumping (`src/motion.js`, "View transitions" in `styles.css`). Browsers without it get a plain CSS slide for the panel, and reduced-motion settings turn all of it off.

@@ -173,6 +173,43 @@ ul { margin: 0; padding: 0; list-style: none; }
 .results-line { margin: -8px 0 16px; font-size: 14px; color: var(--muted); }
 .link-button { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 
+/* Tag filter (TagFilter.jsx) */
+.count-badge {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--crimson); color: #fff; font-size: 11px; font-weight: 600;
+  animation: pop-in 300ms var(--ease) both;
+}
+.tag-menu { padding-bottom: 10px; }
+.tag-input { padding: 10px 10px 4px; }
+.tag-input input {
+  width: 100%; padding: 8px 10px; border-radius: 8px; font-size: 14px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); outline: none;
+  transition: border-color var(--quick) ease;
+}
+.tag-input input:focus { border-color: var(--muted); }
+.tag-suggestions { max-height: 220px; overflow-y: auto; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.tag-suggestions li {
+  display: flex; justify-content: space-between; gap: 8px; padding: 7px 14px;
+  font-size: 14px; cursor: pointer; transition: background-color var(--quick) ease;
+  animation: fade-in 160ms ease-out both;
+}
+.tag-suggestions li.active { background: var(--surface-hover); }
+.tag-suggestions .menu-empty { cursor: default; color: var(--muted); }
+.tag-count { color: var(--muted); font-size: 12px; }
+.tag-choices { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 14px 6px; }
+button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px; cursor: pointer; }
+.tag.tag-choice:hover { color: var(--text); border-color: var(--muted); background: var(--surface-hover); }
+.tag.tag-selected {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: #ffd0d8; border-color: rgba(165, 28, 48, 0.7); background: rgba(165, 28, 48, 0.22);
+  animation: pop-in 280ms var(--ease) both;
+}
+.tag.tag-selected:hover { background: rgba(165, 28, 48, 0.4); }
+/* The selected tags take their own line at the bottom of the toolbar. */
+.selected-tags { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.selected-tags .link-button { font-size: 13px; color: var(--muted); }
+
 /* Dropdowns (Dropdown.jsx): a menu under its button that eases in and out. */
 .dropdown { position: relative; }
 .dropdown-button .chevron { transition: transform 240ms var(--ease); }

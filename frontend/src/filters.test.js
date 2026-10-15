@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesQuery, queryWords } from './filters.js'
+import { matchesQuery, matchesTags, parseTags, queryWords, recommendedTags, suggestTags, tagCounts } from './filters.js'
 
 const event = {
   title: 'Café Chat: AI in Healthcare',
@@ -23,5 +23,47 @@ describe('search', () => {
     expect(matchesQuery(event, 'seas')).toBe(true) // the source name stands in for the organizer
     expect(matchesQuery(event, 'free food')).toBe(true) // tags as shown on the chips
     expect(matchesQuery(event, 'ai career')).toBe(false)
+  })
+})
+
+describe('tags', () => {
+  const feed = [
+    { id: 1, tags: ['ai', 'workshop', 'multi-day'], rsvp_status: 'none' },
+    { id: 2, tags: ['ai', 'free-food'], rsvp_status: 'none' },
+    { id: 3, tags: ['music', 'free-food'], rsvp_status: 'none' },
+    { id: 4, tags: ['ai', 'networking'], rsvp_status: 'none' },
+  ]
+
+  it('reads the URL and matches any selected tag', () => {
+    expect(parseTags('ai, free-food,')).toEqual(['ai', 'free-food'])
+    expect(parseTags(null)).toEqual([])
+    expect(matchesTags(feed[2], [])).toBe(true)
+    expect(matchesTags(feed[2], ['ai', 'music'])).toBe(true)
+    expect(matchesTags(feed[2], ['ai'])).toBe(false)
+  })
+
+  it('counts tags, most common first, without multi-day', () => {
+    expect(tagCounts(feed).slice(0, 2)).toEqual([
+      { tag: 'ai', count: 3 },
+      { tag: 'free-food', count: 2 },
+    ])
+    expect(tagCounts(feed).some(({ tag }) => tag === 'multi-day')).toBe(false)
+  })
+
+  it('recommends the tags of saved and hearted events first', () => {
+    expect(recommendedTags(feed)).toMatchObject({ personal: false, tags: ['ai', 'free-food', 'music', 'networking', 'workshop'] })
+    const signals = [{ ...feed[2], liked: true }, { ...feed[3], rsvp_status: 'going' }, feed[0], feed[1]]
+    const { tags, personal } = recommendedTags(signals, ['networking'], 3)
+    expect(personal).toBe(true)
+    expect(tags).toEqual(['ai', 'free-food', 'music']) // networking is already selected
+  })
+
+  it('suggests tags as they are typed, prefix matches first', () => {
+    const counts = tagCounts([...feed, { tags: ['food-truck', 'fair'] }])
+    expect(suggestTags(counts, 'f').map((s) => s.tag)).toEqual(['free-food', 'fair', 'food-truck'])
+    expect(suggestTags(counts, 'food').map((s) => s.tag)).toEqual(['free-food', 'food-truck'])
+    expect(suggestTags(counts, 'free f').map((s) => s.tag)).toEqual(['free-food'])
+    expect(suggestTags(counts, 'f', ['free-food']).map((s) => s.tag)).toEqual(['fair', 'food-truck'])
+    expect(suggestTags(counts, '  ')).toEqual([])
   })
 })
