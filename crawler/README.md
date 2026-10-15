@@ -30,6 +30,8 @@ The crawler emits a JSON array in exactly the format of `contracts/fixtures/targ
 | `geo_hint` | Optional `{lat, lng}` or place name the extractor can use when a page has no address. `null` if unknown. |
 | `discovered_at` | ISO 8601 timestamp of when the crawler found or last confirmed the target. |
 
+The full schema is [`contracts/target.schema.json`](../contracts/target.schema.json). It also defines optional extractor hints the crawler may set when it knows them: `parse` (`localist`, `trumba`, `tribe`, `ics`, `jsonld`, `llm`, `auto`), `fetch` (`httpx` / `playwright`), `timezone`, `category` and `name`. Leave them out and the extractor fetches with httpx and detects JSON-LD itself, falling back to the LLM. Platform markers worth detecting while crawling, which make extraction free and exact, are listed in [`extractor/SOURCES.md`](../extractor/SOURCES.md#adding-a-source). The extractor reads any file of targets: `python main.py --targets <file>`.
+
 ## Suggested first version
 
 1. Start from a seed list of university domains.

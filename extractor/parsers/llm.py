@@ -1,0 +1,249 @@
+"""Pages without structured data: cleaned page text through llm-service.
+
+Two steps, so the expensive one can be skipped:
+
+    prepare(html)  -> cleaned text, its fingerprint, and the URLs on the page (free)
+    extract(page)  -> one chat completion with a JSON schema (costs credits)
+
+The pipeline compares the fingerprint with the last successful run and only
+calls extract() when the page's text actually changed.
+
+The response schema is derived from contracts/event.schema.json, so category
+values, location fields, and tags follow the contract automatically. Two
+deliberate differences:
+
+- Times are local wall-clock strings with no offset (start_local/end_local).
+  The model gets offsets wrong across a DST boundary, so normalize.py attaches
+  the venue's zone in code.
+- URL fields are plain strings, not format=uri. The gateway validates the
+  reply against this schema, and one malformed link would otherwise fail the
+  whole page with a 502. Links are checked in code instead (validate.py).
+
+No retries here: the gateway owns them. A 502 means it already retried.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from urllib.parse import urljoin
+
+import httpx
+from bs4 import BeautifulSoup
+
+import config
+from cache import sha256
+from normalize import Candidate
+
+SYSTEM_PROMPT = (
+    "You extract event listings from web pages for a campus events app. "
+    "You report only what the page states and never invent events, times, places, or links."
+)
+
+USER_PROMPT = """Extract every event listed on this page.
+
+Rules:
+- Include only events that appear on this page.
+- start_local and end_local: the local wall-clock time at the venue, formatted
+  YYYY-MM-DDTHH:MM. Never add a UTC offset or "Z"; the venue's time zone
+  ({timezone}) is applied afterwards. If the page gives a date but no time, use
+  YYYY-MM-DD. If the year is not shown, use the next occurrence on or after
+  today. end_local is null if the page gives no end.
+- If an event is listed with several dates, return it once per date.
+- event_url, rsvp_url, image_url: copy a URL exactly as it appears on the page
+  (links appear as [text](url), images as ![alt](url)). Use null if there is
+  none. event_url is the event's own detail page; rsvp_url is a registration,
+  ticket, or sign-up link.
+- registration: "required" if the page says registration, an RSVP, or a ticket
+  is needed; "walk_in" if it says drop-in, walk-in, or no registration needed;
+  otherwise "unknown".
+- description: one to three sentences from the page text; null if the page
+  says nothing beyond the title.
+- tags: up to five short topic keywords, such as "consulting" or "ai".
+- location.lat and location.lng: null unless the page states coordinates.
+
+Page URL: {url}
+Today: {today}
+
+Page content:
+\"\"\"
+{text}
+\"\"\""""
+
+# Not <form>: some sites (ASP.NET) wrap the whole page in one.
+_DROP_TAGS = ["script", "style", "noscript", "svg", "iframe", "template", "head",
+              "button", "select", "input", "textarea", "nav", "footer"]
+
+
+class LLMError(Exception):
+    """A failed model call. Never retried by the extractor; see module docstring."""
+
+
+@dataclass
+class PreparedPage:
+    url: str
+    text: str
+    fingerprint: str
+    urls: set[str] = field(default_factory=set)
+    truncated: bool = False
+
+
+def prepare(html: str, base_url: str, max_chars: int = config.LLM_MAX_CHARS) -> PreparedPage:
+    """Strip a page to readable text, keeping links and images as markdown."""
+    soup = BeautifulSoup(html, "lxml")
+    for tag in soup(_DROP_TAGS):
+        tag.decompose()
+    for tag in soup.select('[role="navigation"], [aria-hidden="true"], .visually-hidden, .sr-only'):
+        tag.decompose()
+    # Site-wide headers carry menus, not events. Headers inside an article are kept.
+    for tag in soup.find_all("header"):
+        if not tag.find_parent(["article", "main", "section"]):
+            tag.decompose()
+
+    urls: set[str] = set()
+    for img in soup.find_all("img"):
+        src = img.get("src") or img.get("data-src") or ""
+        if src.startswith("data:") or not src or re.search(r"\.(svg|gif)(\?|$)", src, re.I):
+            img.decompose()
+            continue
+        src = urljoin(base_url, src)
+        urls.add(src)
+        alt = (img.get("alt") or "").strip()
+        img.replace_with(f" ![{alt}]({src}) ")
+    for a in soup.find_all("a"):
+        href = (a.get("href") or "").strip()
+        text = a.get_text(" ", strip=True)
+        if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
+            a.replace_with(f" {text} " if text else " ")
+            continue
+        href = urljoin(base_url, href)
+        urls.add(href)
+        a.replace_with(f" [{text}]({href}) " if text else " ")
+
+    root = soup.body or soup
+    lines = [re.sub(r"[ \t\xa0]+", " ", line).strip() for line in root.get_text("\n").splitlines()]
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(line if line else "" for line in lines)).strip()
+    truncated = len(text) > max_chars
+    text = text[:max_chars]
+    return PreparedPage(url=base_url, text=text, fingerprint=sha256(text), urls=urls, truncated=truncated)
+
+
+def response_schema(event_schema: dict) -> dict:
+    props = event_schema["properties"]
+    nullable_string = {"type": ["string", "null"]}
+    item = {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "The event's title as written on the page."},
+            "start_local": {"type": "string", "description": "YYYY-MM-DDTHH:MM local time, or YYYY-MM-DD. No offset."},
+            "end_local": {**nullable_string, "description": "YYYY-MM-DDTHH:MM local time, YYYY-MM-DD, or null."},
+            "description": nullable_string,
+            "category": props["category"],
+            "location": props["location"],
+            "event_url": nullable_string,
+            "rsvp_url": nullable_string,
+            "image_url": nullable_string,
+            "registration": {"type": "string", "enum": ["required", "walk_in", "unknown"]},
+            "tags": props["tags"],
+        },
+        "required": ["title", "start_local", "end_local", "description", "category", "location",
+                     "event_url", "rsvp_url", "image_url", "registration", "tags"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "object",
+        "properties": {"events": {"type": "array", "items": item}},
+        "required": ["events"],
+        "additionalProperties": False,
+    }
+
+
+def gateway_mode(client: httpx.Client) -> str | None:
+    """'stub' or 'proxy' for llm-service; None for any other OpenAI-compatible endpoint."""
+    root = config.LLM_BASE_URL.removesuffix("/v1")
+    try:
+        response = client.get(f"{root}/health", timeout=10)
+        return response.json().get("mode") if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+
+
+@dataclass
+class LLMResult:
+    candidates: list[Candidate]
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    gateway_retries: int = 0
+
+
+def extract(page: PreparedPage, *, timezone: str, today: datetime, event_schema: dict,
+            client: httpx.Client) -> LLMResult:
+    body = {
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": USER_PROMPT.format(
+                timezone=timezone, url=page.url,
+                today=today.strftime("%A %Y-%m-%d"), text=page.text)},
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "EventList", "schema": response_schema(event_schema)},
+        },
+        "temperature": 0,
+    }
+    if config.LLM_MODEL:
+        body["model"] = config.LLM_MODEL
+    headers = {"Authorization": f"Bearer {config.LLM_API_KEY}"} if config.LLM_API_KEY else {}
+
+    try:
+        response = client.post(f"{config.LLM_BASE_URL}/chat/completions", json=body,
+                               headers=headers, timeout=config.LLM_TIMEOUT_S)
+    except httpx.HTTPError as exc:
+        raise LLMError(f"could not reach the LLM at {config.LLM_BASE_URL}: {exc}") from exc
+
+    if response.status_code == 502:
+        raise LLMError(f"gateway gave up after its own retry (502): {response.text[:300]}")
+    if response.status_code == 429:
+        raise LLMError("gateway rate limit (429); re-run this target later")
+    if response.status_code != 200:
+        raise LLMError(f"LLM returned HTTP {response.status_code}: {response.text[:300]}")
+
+    try:
+        payload = response.json()
+        events = json.loads(payload["choices"][0]["message"]["content"])["events"]
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise LLMError(f"LLM response was not the expected JSON: {exc}") from exc
+
+    usage = payload.get("usage") or {}
+    return LLMResult(
+        candidates=[_candidate(e) for e in events if isinstance(e, dict)],
+        prompt_tokens=usage.get("prompt_tokens", 0),
+        completion_tokens=usage.get("completion_tokens", 0),
+        gateway_retries=int(response.headers.get("X-Yardbird-Retries", 0) or 0),
+    )
+
+
+def _candidate(e: dict) -> Candidate:
+    location = e.get("location") or {}
+    tags = list(e.get("tags") or [])
+    if e.get("registration") == "required":
+        tags.append("registration-required")
+    elif e.get("registration") == "walk_in":
+        tags.append("walk-in")
+    return Candidate(
+        method="llm",
+        title=e.get("title") or "",
+        start=e.get("start_local") or "",
+        end=e.get("end_local"),
+        description=e.get("description"),
+        url=e.get("event_url"),
+        location_name=location.get("name"),
+        location_address=location.get("address"),
+        lat=location.get("lat"),
+        lng=location.get("lng"),
+        image_url=e.get("image_url"),
+        rsvp_url=e.get("rsvp_url"),
+        category=e.get("category"),
+        tags=tags,
+    )

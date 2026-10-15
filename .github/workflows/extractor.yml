@@ -1,0 +1,25 @@
+name: extractor
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Extractor tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        working-directory: extractor
+        run: pip install -r requirements-dev.txt
+
+      # Saved pages and API responses only: no network, no LLM key, no backend.
+      - name: Run tests
+        working-directory: extractor
+        run: python -m pytest -q

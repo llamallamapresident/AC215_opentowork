@@ -1,0 +1,49 @@
+"""Settings, all from environment variables (see .env.example)."""
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+HERE = Path(__file__).resolve().parent
+
+CONTRACTS_DIR = Path(os.environ.get("CONTRACTS_DIR", HERE.parent / "contracts"))
+TARGETS_FILE = Path(os.environ.get("TARGETS_FILE", CONTRACTS_DIR / "fixtures" / "targets.json"))
+EVENT_SCHEMA_FILE = CONTRACTS_DIR / "event.schema.json"
+TARGET_SCHEMA_FILE = CONTRACTS_DIR / "target.schema.json"
+
+BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8000").rstrip("/")
+INGEST_BATCH_SIZE = int(os.environ.get("INGEST_BATCH_SIZE", "100"))
+
+# OpenAI-compatible root including /v1, like the OpenAI SDK's base_url.
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "http://localhost:8001/v1").rstrip("/")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
+# Empty: let the gateway use its pinned model.
+LLM_MODEL = os.environ.get("LLM_MODEL", "")
+LLM_TIMEOUT_S = float(os.environ.get("LLM_TIMEOUT_S", "180"))
+# Cleaned page text sent to the model is cut at this many characters.
+LLM_MAX_CHARS = int(os.environ.get("LLM_MAX_CHARS", "120000"))
+# In stub mode the gateway invents values, so LLM targets are skipped unless this is on.
+LLM_ALLOW_STUB = os.environ.get("LLM_ALLOW_STUB", "false").lower() in {"1", "true", "yes"}
+
+# Raw snapshots, change fingerprints, and per-run reports.
+CACHE_DIR = Path(os.environ.get("CACHE_DIR", HERE / ".cache"))
+SNAPSHOTS_KEPT = int(os.environ.get("SNAPSHOTS_KEPT", "5"))
+
+USER_AGENT = os.environ.get(
+    "USER_AGENT",
+    "YardbirdBot/0.1 (Harvard AC215 class project; +https://github.com/llamallamapresident/opentowork)",
+)
+FETCH_TIMEOUT_S = float(os.environ.get("FETCH_TIMEOUT_S", "30"))
+# Minimum gap between requests to one host. robots.txt Crawl-Delay wins if larger.
+MIN_HOST_DELAY_S = float(os.environ.get("MIN_HOST_DELAY_S", "1.0"))
+
+# Events are kept if they end no earlier than this many days ago...
+PAST_DAYS = int(os.environ.get("PAST_DAYS", "1"))
+# ...and start no later than this many days ahead. Structured APIs are asked for this window.
+LOOKAHEAD_DAYS = int(os.environ.get("LOOKAHEAD_DAYS", "90"))
+# Localist pages of 100; a cap so a misconfigured target cannot page forever.
+MAX_API_PAGES = int(os.environ.get("MAX_API_PAGES", "10"))
+
+DEFAULT_TIMEZONE = "America/New_York"

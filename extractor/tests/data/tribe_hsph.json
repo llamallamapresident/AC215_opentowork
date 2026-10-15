@@ -1,0 +1,466 @@
+{
+ "events": [
+  {
+   "id": 111350099999,
+   "global_id": "hsph.harvard.edu?id=111350099999",
+   "global_id_lineage": [
+    "hsph.harvard.edu?id=111350099999"
+   ],
+   "author": "890",
+   "status": "publish",
+   "date": "2026-09-17 13:56:11",
+   "date_utc": "2026-09-17 17:56:11",
+   "modified": "2026-09-28 09:45:00",
+   "modified_utc": "2026-09-28 13:45:00",
+   "url": "https://hsph.harvard.edu/events/research-updates-mcnamara-lab-neafsey-lab/",
+   "rest_url": "https://hsph.harvard.edu/wp-json/tribe/events/v1/events/111350099999",
+   "title": "Research Updates &#8211; McNamara Lab/Neafsey Lab",
+   "description": "<div class=\"alignfull event-detail-topper has-primary-background-color wp-block-hsph-event-detail-topper\">\n\n\n<div class=\"breadcrumbs wp-block-hsph-breadcrumbs\">\n\t<span property=\"itemListElement\" typeof=\"ListItem\"><a property=\"item\" typeof=\"WebPage\" title=\"Go to Harvard T.H. Chan School of Public Health.\" href=\"https://hsph.harvard.edu\" class=\"home\" aria-current=\"page\"><span property=\"name\">Home</span></a><meta property=\"position\" content=\"1\"></span></div>\n\n\n\n<div class=\"wp-block-columns alignwide is-layout-flex wp-container-core-columns-is-layout-8f761849 wp-block-columns-is-layout-flex\">\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\"><div >\n\t\t\t<span class=\"event-detail-topper__date event-detail-topper__date--start\">\n\t\t\t\t\t</span>\n\t\n\t\t\t\t\t\t\n\t</div>\n\n\n\n\n\n</div>\n\n\n\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\"></div>\n</div>\n\n\n\n<div class=\"wp-block-group event-detail-topper__meta is-content-justification-space-between is-nowrap is-layout-flex wp-container-core-group-is-layout-b0ffac9c wp-block-group-is-layout-flex\"><div  class=\"event-detail-topper__location\" >\n\t\n\t\n\t</div>\n\n\n\n<div class=\"wp-block-group mt-zero event-detail-topper__type is-layout-flow wp-block-group-is-layout-flow\">\n<p class=\"event-detail-topper__meta-label has-block-animation has-fly-in-animation wp-block-paragraph\">Event Type</p>\n\n\n<div >\n\t\n\t\t\t\t\t\t\t\t<span class=\"event-detail-topper__time event-detail-topper__time--start\">\n\t\t\t\t\t\t\t</span>\n\t\t\t\n\t</div>\n</div>\n\n\n\n<div class=\"wp-block-group mt-zero event-detail-topper__links wp-block-buttons is-layout-flow wp-block-group-is-layout-flow\">\n<p class=\"event-detail-topper__meta-label has-block-animation has-fly-in-animation wp-block-paragraph\">Event Type</p>\n\n\n</div>\n\n\n\n<div class=\"wp-block-group mt-zero event-detail-topper__links wp-block-buttons is-layout-flow wp-block-group-is-layout-flow\">\n\n\n\n\t<div  class=\"event-detail-topper__subscribe mt-zero\" >\n\t\t<div class=\"tribe-events-c-subscribe-dropdown__container\">\n\t\t\t<div class=\"tribe-events-c-subscribe-dropdown\">\n\t\t\t\t<div class=\"tribe-common-c-btn-border tribe-events-c-subscribe-dropdown__button\">\n\t\t\t\t\t<button\n\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__button-text button-reset\"\n\t\t\t\t\t\taria-expanded=\"false\"\n\t\t\t\t\t\taria-controls=\"tribe-events-subscribe-dropdown-content\"\n\t\t\t\t\t\taria-label=\"\"\n\t\t\t\t\t>\n\t\t\t\t\t\t+ Add to calendar\t\t\t\t\t</button>\n\t\t\t\t</div>\n\t\t\t\t<div id=\"tribe-events-subscribe-dropdown-content\" class=\"tribe-events-c-subscribe-dropdown__content\">\n\t\t\t\t\t<ul class=\"tribe-events-c-subscribe-dropdown__list\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tGoogle Calendar\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tiCalendar\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tOutlook 365\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tOutlook Live\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t</ul>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t</div>\n\t</div>\n\n</div>\n</div>\n\n</div>\n\n\n\n<div class=\"wp-block-columns alignwide is-layout-flex wp-container-core-columns-is-layout-8f761849 wp-block-columns-is-layout-flex\">\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\" style=\"flex-basis:33.33%\">\n<h2 class=\"wp-block-heading has-xxs-font-size has-block-animation has-fly-in-animation\">Title Talk</h2>\n</div>\n\n\n\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\" style=\"flex-basis:66.66%\">\n<h2 class=\"wp-block-heading has-block-animation has-fly-in-animation\">&#8220;<strong>TBC</strong>&#8220;</h2>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\"><em>McNamara Lab</em></p>\n</div>\n</div>\n\n\n\n<div class=\"wp-block-columns alignwide is-layout-flex wp-container-core-columns-is-layout-8f761849 wp-block-columns-is-layout-flex\">\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\" style=\"flex-basis:33.33%\">\n<h2 class=\"wp-block-heading has-xxs-font-size has-block-animation has-fly-in-animation\">Title Talk</h2>\n</div>\n\n\n\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\" style=\"flex-basis:66.66%\">\n<h2 class=\"wp-block-heading has-block-animation has-fly-in-animation\">&#8220;<strong>TBC</strong>&#8220;</h2>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\"><em>Neafsey Lab</em></p>\n</div>\n</div>\n\n\n\n<p class=\"has-text-align-center has-block-animation has-fly-in-animation wp-block-paragraph\"><em>THE SPEAKERS WILL BE IN PERSON IN &nbsp;FXB 301.&nbsp;</em></p>\n\n\n\n\n\n<div class=\"alignwide wp-block-hsph-page-footer-cta has-primary-background-color has-block-animation has-fly-in-animation has-block-animation has-fly-in-animation\">\n\t<div class=\"wp-block-cover alignwide has-custom-content-position is-position-center-left page-footer-cta has-background-pattern has-bottom-cta-background-pattern\" style=\"mask-position:bottom right\">\n\t\t<span aria-hidden=\"true\" class=\"wp-block-cover__background has-primary-background-color has-background-dim-100 has-background-dim\"></span>\n\t\t<div class=\"wp-block-cover__inner-container is-layout-flow wp-block-cover-is-layout-flow\">\n\t\t\t<div class=\"wp-block-columns is-layout-flex wp-block-columns-is-layout-flex\">\n\t\t\t\t<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\">\n\t\t\t\t\t<h2 class=\"wp-block-heading has-flecha-m-font-family has-m-font-size\">\n\t\t\t\t\t\tUnleash your potential at Harvard Chan School.\t\t\t\t\t</h2>\n\t\t\t\t\t<p>In addition to our degree programs, we offer highly targeted programs through our Advanced Learning Academy, directed and taught by Harvard faculty.</p>\n\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-buttons is-vertical is-layout-flex wp-block-buttons-is-layout-flex\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-button is-style-text-link\">\n\t\t\t\t\t\t\t\t\t<a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/program-finder/\" >\n\t\t\t\t\t\t\t\t\t\tDegree Programs\t\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-button is-style-text-link\">\n\t\t\t\t\t\t\t\t\t<a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/admissions/\" >\n\t\t\t\t\t\t\t\t\t\tHow to Apply\t\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-button is-style-text-link\">\n\t\t\t\t\t\t\t\t\t<a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/advanced-learning-academy/\" >\n\t\t\t\t\t\t\t\t\t\tAdvanced Learning Academy\t\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\"></div>\n\t\t\t</div>\n\t\t</div>\n\t</div>\n\n</div>",
+   "excerpt": "<p>Research Updates &#8211; McNamara Lab &#8211; Neafsey Lab</p>",
+   "slug": "research-updates-mcnamara-lab-neafsey-lab",
+   "image": {
+    "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/Research-Updates-16x9_photo.jpg",
+    "id": 111350100390,
+    "extension": "jpg",
+    "width": 2223,
+    "height": 1251,
+    "filesize": 781196,
+    "sizes": {
+     "medium": {
+      "width": 300,
+      "height": 169,
+      "mime-type": "image/jpeg",
+      "filesize": 38358,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/Research-Updates-16x9_photo-300x169.jpg"
+     },
+     "large": {
+      "width": 1024,
+      "height": 576,
+      "mime-type": "image/jpeg",
+      "filesize": 90352,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/Research-Updates-16x9_photo-1024x576.jpg"
+     },
+     "thumbnail": {
+      "width": 150,
+      "height": 150,
+      "mime-type": "image/jpeg",
+      "filesize": 33518,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/Research-Updates-16x9_photo-150x150.jpg"
+     },
+     "medium_large": {
+      "width": 768,
+      "height": 432,
+      "mime-type": "image/jpeg",
+      "filesize": 69079,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/Research-Updates-16x9_photo-768x432.jpg"
+     },
+     "1536x1536": {
+      "width": 1536,
+      "height": 864,
+      "mime-type": "image/jpeg",
+      "filesize": 139997,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/Research-Updates-16x9_photo-1536x864.jpg"
+     },
+     "2048x2048": {
+      "width": 2048,
+      "height": 1153,
+      "mime-type": "image/jpeg",
+      "filesize": 201345,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/Research-Updates-16x9_photo-2048x1153.jpg"
+     },
+     "hsph_events_image": {
+      "width": 450,
+      "height": 300,
+      "mime-type": "image/jpeg",
+      "filesize": 49601,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/Research-Updates-16x9_photo-450x300.jpg"
+     }
+    }
+   },
+   "all_day": false,
+   "start_date": "2026-10-14 12:00:00",
+   "start_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "12",
+    "minutes": "00",
+    "seconds": "00"
+   },
+   "end_date": "2026-10-14 13:00:00",
+   "end_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "13",
+    "minutes": "00",
+    "seconds": "00"
+   },
+   "utc_start_date": "2026-10-14 16:00:00",
+   "utc_start_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "16",
+    "minutes": "00",
+    "seconds": "00"
+   },
+   "utc_end_date": "2026-10-14 17:00:00",
+   "utc_end_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "17",
+    "minutes": "00",
+    "seconds": "00"
+   },
+   "timezone": "America/New_York",
+   "timezone_abbr": "",
+   "cost": "",
+   "cost_details": {
+    "currency_symbol": "$",
+    "currency_code": "USD",
+    "currency_position": "prefix",
+    "values": []
+   },
+   "website": "",
+   "show_map": false,
+   "show_map_link": false,
+   "hide_from_listings": false,
+   "sticky": false,
+   "featured": false,
+   "categories": [],
+   "tags": [
+    {
+     "name": "Event – IID – Research Updates",
+     "slug": "event-iid-research-updates",
+     "term_group": 0,
+     "term_taxonomy_id": 218876,
+     "taxonomy": "post_tag",
+     "description": "",
+     "parent": 0,
+     "count": 16,
+     "filter": "raw",
+     "id": 218876,
+     "urls": {
+      "self": "https://hsph.harvard.edu/wp-json/tribe/events/v1/tags/218876",
+      "collection": "https://hsph.harvard.edu/wp-json/tribe/events/v1/tags"
+     }
+    }
+   ],
+   "venue": {
+    "id": 312304,
+    "author": "890",
+    "status": "publish",
+    "date": "2025-05-07 10:01:10",
+    "date_utc": "0000-00-00 00:00:00",
+    "modified": "2025-05-07 10:01:10",
+    "modified_utc": "2025-05-07 14:01:10",
+    "url": "https://hsph.harvard.edu/venue/",
+    "venue": "FXB 301",
+    "show_map": true,
+    "show_map_link": true,
+    "global_id": "hsph.harvard.edu?id=312304",
+    "global_id_lineage": [
+     "hsph.harvard.edu?id=312304"
+    ]
+   },
+   "organizer": [],
+   "custom_fields": [],
+   "is_virtual": false,
+   "virtual_url": null,
+   "virtual_video_source": ""
+  },
+  {
+   "id": 111350095998,
+   "global_id": "hsph.harvard.edu?id=111350095998",
+   "global_id_lineage": [
+    "hsph.harvard.edu?id=111350095998"
+   ],
+   "author": "698",
+   "status": "publish",
+   "date": "2026-08-28 11:29:16",
+   "date_utc": "2026-08-28 15:29:16",
+   "modified": "2026-10-01 11:31:40",
+   "modified_utc": "2026-10-01 15:31:40",
+   "url": "https://hsph.harvard.edu/health-happiness/events/trust-well-being-with-dr-lauren-taylor/",
+   "rest_url": "https://hsph.harvard.edu/wp-json/tribe/events/v1/events/111350095998",
+   "title": "Trustworthiness in a Compromised World",
+   "description": "<div class=\"alignfull event-detail-topper has-primary-background-color wp-block-hsph-event-detail-topper\">\n\n\n<div class=\"breadcrumbs wp-block-hsph-breadcrumbs\">\n\t<span property=\"itemListElement\" typeof=\"ListItem\"><a property=\"item\" typeof=\"WebPage\" title=\"Go to Harvard T.H. Chan School of Public Health.\" href=\"https://hsph.harvard.edu\" class=\"home\" aria-current=\"page\"><span property=\"name\">Home</span></a><meta property=\"position\" content=\"1\"></span></div>\n\n\n\n<div class=\"wp-block-columns alignwide is-layout-flex wp-container-core-columns-is-layout-8f761849 wp-block-columns-is-layout-flex\">\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\"><div >\n\t\t\t<span class=\"event-detail-topper__date event-detail-topper__date--start\">\n\t\t\t\t\t</span>\n\t\n\t\t\t\t\t\t\n\t</div>\n\n\n\n\n\n</div>\n\n\n\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\"></div>\n</div>\n\n\n\n<div class=\"wp-block-group event-detail-topper__meta is-content-justification-space-between is-nowrap is-layout-flex wp-container-core-group-is-layout-b0ffac9c wp-block-group-is-layout-flex\"><div  class=\"event-detail-topper__location\" >\n\t\n\t\n\t</div>\n\n\n\n<div class=\"wp-block-group mt-zero event-detail-topper__type is-layout-flow wp-block-group-is-layout-flow\">\n<p class=\"event-detail-topper__meta-label has-block-animation has-fly-in-animation wp-block-paragraph\">Event Type</p>\n\n\n<div >\n\t\n\t\t\t\t\t\t\t\t<span class=\"event-detail-topper__time event-detail-topper__time--start\">\n\t\t\t\t\t\t\t</span>\n\t\t\t\n\t</div>\n</div>\n\n\n\n<div class=\"wp-block-group mt-zero event-detail-topper__links wp-block-buttons is-layout-flow wp-block-group-is-layout-flow\">\n<p class=\"event-detail-topper__meta-label has-block-animation has-fly-in-animation wp-block-paragraph\">Event Type</p>\n\n\n</div>\n\n\n\n<div class=\"wp-block-group mt-zero event-detail-topper__links wp-block-buttons is-layout-flow wp-block-group-is-layout-flow\">\n\n\n\n\t<div  class=\"event-detail-topper__subscribe mt-zero\" >\n\t\t<div class=\"tribe-events-c-subscribe-dropdown__container\">\n\t\t\t<div class=\"tribe-events-c-subscribe-dropdown\">\n\t\t\t\t<div class=\"tribe-common-c-btn-border tribe-events-c-subscribe-dropdown__button\">\n\t\t\t\t\t<button\n\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__button-text button-reset\"\n\t\t\t\t\t\taria-expanded=\"false\"\n\t\t\t\t\t\taria-controls=\"tribe-events-subscribe-dropdown-content\"\n\t\t\t\t\t\taria-label=\"\"\n\t\t\t\t\t>\n\t\t\t\t\t\t+ Add to calendar\t\t\t\t\t</button>\n\t\t\t\t</div>\n\t\t\t\t<div id=\"tribe-events-subscribe-dropdown-content\" class=\"tribe-events-c-subscribe-dropdown__content\">\n\t\t\t\t\t<ul class=\"tribe-events-c-subscribe-dropdown__list\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tGoogle Calendar\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tiCalendar\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tOutlook 365\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tOutlook Live\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t</ul>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t</div>\n\t</div>\n\n</div>\n</div>\n\n</div>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\">On <strong>Wednesday, October 14th from 1-1:50 PM in FXB G12 and online, </strong>please join us for the second installment in our <strong>Trust and Well-being </strong>Seminar Series, featuring <strong>Dr. Lauren Taylor.</strong></p>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\">All are welcome. <em>Lunch provided. </em></p>\n\n\n\n<div class=\"wp-block-buttons is-layout-flex wp-block-buttons-is-layout-flex\">\n<div class=\"wp-block-button has-block-animation has-fly-in-animation\"><a class=\"wp-block-button__link wp-element-button\" href=\"https://harvard.az1.qualtrics.com/jfe/form/SV_7PUowkxfk6mlgJ8\" target=\"_blank\" rel=\"noopener\">RSVP TODAY</a></div>\n</div>\n\n\n\n<h2 class=\"wp-block-heading has-block-animation has-fly-in-animation\">Event Description</h2>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\">Dr. Taylor explores what it means for leaders and institutions to remain worthy of trust when the world is compromised, pressured, and morally messy. Rather than treating trustworthiness as a simple matter of displaying familiar virtues like competence, empathy, or benevolence, this talk asks what trustworthiness can realistically look like under conditions of scarcity, hierarchy, politics, uncertainty, and inherited institutional failure. </p>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\">Drawing on the metaphor of a lantern, Dr. Taylor argues that leaders rarely have the power to produce &#8220;clean&#8221; solutions. What they can do is act with integrity: reason honestly with others, name what is hard, separate real constraints from excuses, acknowledge residual harms, and choose the next serious step toward better ground. The talk reframes trust not as something institutions can simply ask for, but as something they earn through disciplined practices of integrity under non-ideal conditions.</p>\n\n\n\n<h2 class=\"wp-block-heading has-block-animation has-fly-in-animation\">Speaker Biography</h2>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\"><strong><a href=\"https://med.nyu.edu/faculty/lauren-taylor\" target=\"_blank\" rel=\"noopener\">Lauren Taylor</a></strong>, PhD, MDiv, is an Assistant Professor in the Department of Population Health at NYU Grossman School of Medicine, with joint appointments in the Division of Healthcare Delivery Science and the Division of Medical Ethics. Her research examines how healthcare is governed beyond formal law, with particular attention to the institutional, organizational, and market structures that shape access to care, practical freedom, and democratic accountability. She studies how hospitals, health systems, and other stakeholders actively make and remake policy through governance design, delegated authority, political influence, and routine managerial decisions. Dr. Taylor earned her PhD from Harvard Business School, as well as master’s degrees from Harvard Divinity School and the Yale School of Public Health, and is a former AcademyHealth Trust Scholar in Residence and a 2026 Greenwall Faculty Scholar.</p>\n\n\n\n<div class=\"wp-block-columns alignwide is-layout-flex wp-container-core-columns-is-layout-8f761849 wp-block-columns-is-layout-flex\">\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\" style=\"flex-basis:33.33%\">\n<h2 class=\"wp-block-heading has-xxs-font-size has-block-animation has-fly-in-animation\">Speaker Information</h2>\n</div>\n\n\n\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\" style=\"flex-basis:66.66%\">\n<div class=\"columns-1 wp-block-hsph-featured-people\">\n\t<div class=\"wp-block-hsph-featured-people__inner\">\n\t\t\n<div class=\"wp-block-hsph-featured-people-card has-block-animation has-fly-in-animation\">\n\t<div class=\"wp-block-hsph-featured-people-card__content\">\n\t\t<h3 class=\"wp-block-hsph-featured-people-card__name has-xxs-font-size\">\n\t\t\t\t\t\t<a href=\"https://med.nyu.edu/faculty/lauren-taylor%20\" class=\"wp-block-hsph-featured-people-card__link\" target=\"_blank\" rel=\"noopener noreferrer\">\n\t\t\t\t\t\t\tDr. Lauren Taylor\t\t\t\t\t\t</a>\n\t\t\t\t\t</h3>\n\t\t\t\t<span class=\"wp-block-hsph-featured-people-card__meta has-body-small-font-size\">Assistant Professor, NYU Grossman School of Medicine</span>\n\t\t\t</div>\n\t\t\t<figure class=\"wp-block-hsph-featured-people-card__image\">\n\t\t\t\t\t\t\t<img loading=\"lazy\" decoding=\"async\" width=\"1080\" height=\"1080\" src=\"https://hsph.harvard.edu/wp-content/uploads/2026/08/Headshots-8.png\" class=\"attachment-full size-full\" alt=\"Dr. Lauren Taylor\" sizes=\"auto, 160px\" srcset=\"https://hsph.harvard.edu/wp-content/uploads/2026/08/Headshots-8.png 1080w, https://hsph.harvard.edu/wp-content/uploads/2026/08/Headshots-8-300x300.png 300w, https://hsph.harvard.edu/wp-content/uploads/2026/08/Headshots-8-1024x1024.png 1024w, https://hsph.harvard.edu/wp-content/uploads/2026/08/Headshots-8-150x150.png 150w, https://hsph.harvard.edu/wp-content/uploads/2026/08/Headshots-8-768x768.png 768w\" />\t\t\t\t\t</figure>\n\t</div>\n\n\t</div>\n</div>\n</div>\n</div>\n\n\n\n<div class=\"wp-block-columns alignwide is-layout-flex wp-container-core-columns-is-layout-8f761849 wp-block-columns-is-layout-flex\">\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\" style=\"flex-basis:33.33%\">\n<h2 class=\"wp-block-heading has-xxs-font-size has-block-animation has-fly-in-animation\">Organizers</h2>\n</div>\n\n\n\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\" style=\"flex-basis:66.66%\">\n<div class=\"wp-block-buttons is-vertical is-layout-flex wp-container-core-buttons-is-layout-4fc3f8e1 wp-block-buttons-is-layout-flex\">\n<div class=\"wp-block-button is-style-secondary-quick-link has-block-animation has-fly-in-animation\"><a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/research/health-happiness/\"><span>Lee Kum Sheung Center for Health and Happiness</span></a></div>\n</div>\n</div>\n</div>\n\n\n\n\n\n<div class=\"alignwide wp-block-hsph-page-footer-cta has-primary-background-color has-block-animation has-fly-in-animation has-block-animation has-fly-in-animation\">\n\t<div class=\"wp-block-cover alignwide has-custom-content-position is-position-center-left page-footer-cta has-background-pattern has-bottom-cta-background-pattern\" style=\"mask-position:bottom right\">\n\t\t<span aria-hidden=\"true\" class=\"wp-block-cover__background has-primary-background-color has-background-dim-100 has-background-dim\"></span>\n\t\t<div class=\"wp-block-cover__inner-container is-layout-flow wp-block-cover-is-layout-flow\">\n\t\t\t<div class=\"wp-block-columns is-layout-flex wp-block-columns-is-layout-flex\">\n\t\t\t\t<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\">\n\t\t\t\t\t<h2 class=\"wp-block-heading has-flecha-m-font-family has-m-font-size\">\n\t\t\t\t\t\tUnleash your potential at Harvard Chan School.\t\t\t\t\t</h2>\n\t\t\t\t\t<p>In addition to our degree programs, we offer highly targeted programs through our Advanced Learning Academy, directed and taught by Harvard faculty.</p>\n\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-buttons is-vertical is-layout-flex wp-block-buttons-is-layout-flex\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-button is-style-text-link\">\n\t\t\t\t\t\t\t\t\t<a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/program-finder/\">\n\t\t\t\t\t\t\t\t\t\tDegree Programs\t\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-button is-style-text-link\">\n\t\t\t\t\t\t\t\t\t<a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/admissions/\">\n\t\t\t\t\t\t\t\t\t\tHow to Apply\t\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-button is-style-text-link\">\n\t\t\t\t\t\t\t\t\t<a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/advanced-learning-academy/\">\n\t\t\t\t\t\t\t\t\t\tAdvanced Learning Academy\t\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\"></div>\n\t\t\t</div>\n\t\t</div>\n\t</div>\n\n</div>",
+   "excerpt": "",
+   "slug": "trust-well-being-with-dr-lauren-taylor",
+   "image": {
+    "url": "https://hsph.harvard.edu/wp-content/uploads/2026/08/Copy-of-Virtues-for-Well-being-Seminar-Speakers-4.png",
+    "id": 111350095830,
+    "extension": "png",
+    "width": 1500,
+    "height": 1000,
+    "filesize": 1378831,
+    "sizes": {
+     "medium": {
+      "width": 300,
+      "height": 200,
+      "mime-type": "image/png",
+      "filesize": 39004,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/08/Copy-of-Virtues-for-Well-being-Seminar-Speakers-4-300x200.png"
+     },
+     "large": {
+      "width": 1024,
+      "height": 683,
+      "mime-type": "image/png",
+      "filesize": 484379,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/08/Copy-of-Virtues-for-Well-being-Seminar-Speakers-4-1024x683.png"
+     },
+     "thumbnail": {
+      "width": 150,
+      "height": 150,
+      "mime-type": "image/png",
+      "filesize": 21977,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/08/Copy-of-Virtues-for-Well-being-Seminar-Speakers-4-150x150.png"
+     },
+     "medium_large": {
+      "width": 768,
+      "height": 512,
+      "mime-type": "image/png",
+      "filesize": 261230,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/08/Copy-of-Virtues-for-Well-being-Seminar-Speakers-4-768x512.png"
+     },
+     "hsph_events_image": {
+      "width": 450,
+      "height": 300,
+      "mime-type": "image/png",
+      "filesize": 86812,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/08/Copy-of-Virtues-for-Well-being-Seminar-Speakers-4-450x300.png"
+     }
+    }
+   },
+   "all_day": false,
+   "start_date": "2026-10-14 13:00:00",
+   "start_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "13",
+    "minutes": "00",
+    "seconds": "00"
+   },
+   "end_date": "2026-10-14 13:50:00",
+   "end_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "13",
+    "minutes": "50",
+    "seconds": "00"
+   },
+   "utc_start_date": "2026-10-14 17:00:00",
+   "utc_start_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "17",
+    "minutes": "00",
+    "seconds": "00"
+   },
+   "utc_end_date": "2026-10-14 17:50:00",
+   "utc_end_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "17",
+    "minutes": "50",
+    "seconds": "00"
+   },
+   "timezone": "America/New_York",
+   "timezone_abbr": "",
+   "cost": "",
+   "cost_details": {
+    "currency_symbol": "$",
+    "currency_code": "USD",
+    "currency_position": "prefix",
+    "values": []
+   },
+   "website": "",
+   "show_map": false,
+   "show_map_link": false,
+   "hide_from_listings": false,
+   "sticky": false,
+   "featured": false,
+   "categories": [],
+   "tags": [],
+   "venue": {
+    "id": 111350097279,
+    "author": "698",
+    "status": "publish",
+    "date": "2026-09-03 11:21:07",
+    "date_utc": "0000-00-00 00:00:00",
+    "modified": "2026-09-03 11:21:07",
+    "modified_utc": "0000-00-00 00:00:00",
+    "url": "https://hsph.harvard.edu/venue/",
+    "venue": "FXB G12",
+    "address": "677 Huntington Ave",
+    "city": "Boston",
+    "province": "Massachusetts",
+    "state": "Massachusetts",
+    "zip": "02115",
+    "phone": "2677644643",
+    "stateprovince": "Massachusetts",
+    "show_map": true,
+    "show_map_link": true,
+    "global_id": "hsph.harvard.edu?id=111350097279",
+    "global_id_lineage": [
+     "hsph.harvard.edu?id=111350097279"
+    ]
+   },
+   "organizer": [],
+   "custom_fields": [],
+   "is_virtual": false,
+   "virtual_url": null,
+   "virtual_video_source": ""
+  },
+  {
+   "id": 111350100189,
+   "global_id": "hsph.harvard.edu?id=111350100189",
+   "global_id_lineage": [
+    "hsph.harvard.edu?id=111350100189"
+   ],
+   "author": "818",
+   "status": "publish",
+   "date": "2026-09-18 14:59:23",
+   "date_utc": "2026-09-18 18:59:23",
+   "modified": "2026-09-18 14:59:26",
+   "modified_utc": "2026-09-18 18:59:26",
+   "url": "https://hsph.harvard.edu/community-engagement-in-public-health-research-and-practice-concentration/events/community-engaged-learning-fellowships-fall-seminar/",
+   "rest_url": "https://hsph.harvard.edu/wp-json/tribe/events/v1/events/111350100189",
+   "title": "Community Engaged Learning Fellowships &#8211; Fall Seminar",
+   "description": "<div class=\"alignfull event-detail-topper has-primary-background-color wp-block-hsph-event-detail-topper\">\n\n\n<div class=\"breadcrumbs wp-block-hsph-breadcrumbs\">\n\t<span property=\"itemListElement\" typeof=\"ListItem\"><a property=\"item\" typeof=\"WebPage\" title=\"Go to Harvard T.H. Chan School of Public Health.\" href=\"https://hsph.harvard.edu\" class=\"home\" aria-current=\"page\"><span property=\"name\">Home</span></a><meta property=\"position\" content=\"1\"></span></div>\n\n\n\n<div class=\"wp-block-columns alignwide is-layout-flex wp-container-core-columns-is-layout-8f761849 wp-block-columns-is-layout-flex\">\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\"><div >\n\t\t\t<span class=\"event-detail-topper__date event-detail-topper__date--start\">\n\t\t\t\t\t</span>\n\t\n\t\t\t\t\t\t\n\t</div>\n\n\n\n\n\n</div>\n\n\n\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\"></div>\n</div>\n\n\n\n<div class=\"wp-block-group event-detail-topper__meta is-content-justification-space-between is-nowrap is-layout-flex wp-container-core-group-is-layout-b0ffac9c wp-block-group-is-layout-flex\"><div  class=\"event-detail-topper__location\" >\n\t\n\t\n\t</div>\n\n\n\n<div class=\"wp-block-group mt-zero event-detail-topper__type is-layout-flow wp-block-group-is-layout-flow\">\n<p class=\"event-detail-topper__meta-label has-block-animation has-fly-in-animation wp-block-paragraph\">Event Type</p>\n\n\n<div >\n\t\n\t\t\t\t\t\t\t\t<span class=\"event-detail-topper__time event-detail-topper__time--start\">\n\t\t\t\t\t\t\t</span>\n\t\t\t\n\t</div>\n</div>\n\n\n\n<div class=\"wp-block-group mt-zero event-detail-topper__links wp-block-buttons is-layout-flow wp-block-group-is-layout-flow\">\n<p class=\"event-detail-topper__meta-label has-block-animation has-fly-in-animation wp-block-paragraph\">Event Type</p>\n\n\n</div>\n\n\n\n<div class=\"wp-block-group mt-zero event-detail-topper__links wp-block-buttons is-layout-flow wp-block-group-is-layout-flow\">\n\n\n\n\t<div  class=\"event-detail-topper__subscribe mt-zero\" >\n\t\t<div class=\"tribe-events-c-subscribe-dropdown__container\">\n\t\t\t<div class=\"tribe-events-c-subscribe-dropdown\">\n\t\t\t\t<div class=\"tribe-common-c-btn-border tribe-events-c-subscribe-dropdown__button\">\n\t\t\t\t\t<button\n\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__button-text button-reset\"\n\t\t\t\t\t\taria-expanded=\"false\"\n\t\t\t\t\t\taria-controls=\"tribe-events-subscribe-dropdown-content\"\n\t\t\t\t\t\taria-label=\"\"\n\t\t\t\t\t>\n\t\t\t\t\t\t+ Add to calendar\t\t\t\t\t</button>\n\t\t\t\t</div>\n\t\t\t\t<div id=\"tribe-events-subscribe-dropdown-content\" class=\"tribe-events-c-subscribe-dropdown__content\">\n\t\t\t\t\t<ul class=\"tribe-events-c-subscribe-dropdown__list\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tGoogle Calendar\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tiCalendar\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tOutlook 365\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<li class=\"tribe-events-c-subscribe-dropdown__list-item\">\n\t\t\t\t\t\t\t\t<a\n\t\t\t\t\t\t\t\t\thref=\"\"\n\t\t\t\t\t\t\t\t\tclass=\"tribe-events-c-subscribe-dropdown__list-item-link\"\n\t\t\t\t\t\t\t\t\ttarget=\"_blank\"\n\t\t\t\t\t\t\t\t\trel=\"noopener noreferrer nofollow noindex\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\tOutlook Live\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t\t\t\t\t</ul>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t</div>\n\t</div>\n\n</div>\n</div>\n\n</div>\n\n\n\n<h2 class=\"wp-block-heading has-block-animation has-fly-in-animation\"><strong>What Counts as Knowledge? </strong></h2>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\">Public health training teaches us how to evaluate evidence. But how do we decide what &#8211; and whose &#8211; knowledge counts as evidence when seeking to understand a community&#8217;s public health issue rigorously and ethically?</p>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\">Drawing on their community-engaged field experiences, Rose and Winokur fellows will share moments when lived experience, local knowledge, relationships, culture, practice, or place challenged what they thought they knew, and changed how they understood their work.</p>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\">Participants will be invited to reflect, exchange ideas, and consider how diverse ways of knowing can strengthen public health research and practice.</p>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\"><strong>All Harvard Chan community are welcome.</strong></p>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\">Interested in the Rose or Winokur Fellowship? Come meet returning Fellows and learn how community-engaged learning can expand your public health education.</p>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\"></p>\n\n\n\n<p class=\"has-block-animation has-fly-in-animation wp-block-paragraph\">A light lunch will be provided.</p>\n\n\n\n<div class=\"wp-block-columns alignwide is-layout-flex wp-container-core-columns-is-layout-8f761849 wp-block-columns-is-layout-flex\">\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\" style=\"flex-basis:33.33%\">\n<h2 class=\"wp-block-heading has-xxs-font-size has-block-animation has-fly-in-animation\">Organizers</h2>\n</div>\n\n\n\n<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\" style=\"flex-basis:66.66%\">\n<div class=\"wp-block-buttons is-vertical is-layout-flex wp-container-core-buttons-is-layout-4fc3f8e1 wp-block-buttons-is-layout-flex\">\n<div class=\"wp-block-button is-style-secondary-quick-link has-block-animation has-fly-in-animation\"><a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/office/field-education-and-practice/\"><span>Office of Field Education and Practice</span></a></div>\n\n\n\n\n</div>\n</div>\n</div>\n\n\n\n\n\n<div class=\"alignwide wp-block-hsph-page-footer-cta has-primary-background-color has-block-animation has-fly-in-animation has-block-animation has-fly-in-animation\">\n\t<div class=\"wp-block-cover alignwide has-custom-content-position is-position-center-left page-footer-cta has-background-pattern has-bottom-cta-background-pattern\" style=\"mask-position:bottom right\">\n\t\t<span aria-hidden=\"true\" class=\"wp-block-cover__background has-primary-background-color has-background-dim-100 has-background-dim\"></span>\n\t\t<div class=\"wp-block-cover__inner-container is-layout-flow wp-block-cover-is-layout-flow\">\n\t\t\t<div class=\"wp-block-columns is-layout-flex wp-block-columns-is-layout-flex\">\n\t\t\t\t<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\">\n\t\t\t\t\t<h2 class=\"wp-block-heading has-flecha-m-font-family has-m-font-size\">\n\t\t\t\t\t\tUnleash your potential at Harvard Chan School.\t\t\t\t\t</h2>\n\t\t\t\t\t<p>In addition to our degree programs, we offer highly targeted programs through our Advanced Learning Academy, directed and taught by Harvard faculty.</p>\n\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-buttons is-vertical is-layout-flex wp-block-buttons-is-layout-flex\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-button is-style-text-link\">\n\t\t\t\t\t\t\t\t\t<a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/program-finder/\">\n\t\t\t\t\t\t\t\t\t\tDegree Programs\t\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-button is-style-text-link\">\n\t\t\t\t\t\t\t\t\t<a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/admissions/\">\n\t\t\t\t\t\t\t\t\t\tHow to Apply\t\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div class=\"wp-block-button is-style-text-link\">\n\t\t\t\t\t\t\t\t\t<a class=\"wp-block-button__link wp-element-button\" href=\"https://hsph.harvard.edu/advanced-learning-academy/\">\n\t\t\t\t\t\t\t\t\t\tAdvanced Learning Academy\t\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t<div class=\"wp-block-column is-layout-flow wp-block-column-is-layout-flow\"></div>\n\t\t\t</div>\n\t\t</div>\n\t</div>\n\n</div>",
+   "excerpt": "",
+   "slug": "community-engaged-learning-fellowships-fall-seminar",
+   "image": {
+    "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/What-Counts-as-Knowledge-poster.jpg",
+    "id": 111350100194,
+    "extension": "jpg",
+    "width": 1280,
+    "height": 720,
+    "filesize": 241959,
+    "sizes": {
+     "medium": {
+      "width": 300,
+      "height": 169,
+      "mime-type": "image/jpeg",
+      "filesize": 11762,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/What-Counts-as-Knowledge-poster-300x169.jpg"
+     },
+     "large": {
+      "width": 1024,
+      "height": 576,
+      "mime-type": "image/jpeg",
+      "filesize": 107794,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/What-Counts-as-Knowledge-poster-1024x576.jpg"
+     },
+     "thumbnail": {
+      "width": 150,
+      "height": 150,
+      "mime-type": "image/jpeg",
+      "filesize": 5786,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/What-Counts-as-Knowledge-poster-150x150.jpg"
+     },
+     "medium_large": {
+      "width": 768,
+      "height": 432,
+      "mime-type": "image/jpeg",
+      "filesize": 65943,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/What-Counts-as-Knowledge-poster-768x432.jpg"
+     },
+     "hsph_events_image": {
+      "width": 450,
+      "height": 300,
+      "mime-type": "image/jpeg",
+      "filesize": 30393,
+      "url": "https://hsph.harvard.edu/wp-content/uploads/2026/09/What-Counts-as-Knowledge-poster-450x300.jpg"
+     }
+    }
+   },
+   "all_day": false,
+   "start_date": "2026-10-14 13:00:00",
+   "start_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "13",
+    "minutes": "00",
+    "seconds": "00"
+   },
+   "end_date": "2026-10-14 14:00:00",
+   "end_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "14",
+    "minutes": "00",
+    "seconds": "00"
+   },
+   "utc_start_date": "2026-10-14 17:00:00",
+   "utc_start_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "17",
+    "minutes": "00",
+    "seconds": "00"
+   },
+   "utc_end_date": "2026-10-14 18:00:00",
+   "utc_end_date_details": {
+    "year": "2026",
+    "month": "10",
+    "day": "14",
+    "hour": "18",
+    "minutes": "00",
+    "seconds": "00"
+   },
+   "timezone": "America/New_York",
+   "timezone_abbr": "",
+   "cost": "",
+   "cost_details": {
+    "currency_symbol": "$",
+    "currency_code": "USD",
+    "currency_position": "prefix",
+    "values": []
+   },
+   "website": "https://intranet.hsph.harvard.edu/field-practice/event/community-engaged-learning-fellowships-fall-seminar/",
+   "show_map": false,
+   "show_map_link": false,
+   "hide_from_listings": false,
+   "sticky": false,
+   "featured": false,
+   "categories": [],
+   "tags": [],
+   "venue": {
+    "id": 111350100193,
+    "author": "818",
+    "status": "publish",
+    "date": "2026-09-18 13:42:44",
+    "date_utc": "0000-00-00 00:00:00",
+    "modified": "2026-09-18 13:42:44",
+    "modified_utc": "0000-00-00 00:00:00",
+    "url": "https://hsph.harvard.edu/venue/",
+    "venue": "Kresge 202A",
+    "show_map": true,
+    "show_map_link": true,
+    "global_id": "hsph.harvard.edu?id=111350100193",
+    "global_id_lineage": [
+     "hsph.harvard.edu?id=111350100193"
+    ]
+   },
+   "organizer": [],
+   "custom_fields": [],
+   "is_virtual": false,
+   "virtual_url": null,
+   "virtual_video_source": ""
+  }
+ ],
+ "rest_url": "https://hsph.harvard.edu/wp-json/tribe/events/v1/events/?page=1&per_page=3&start_date=2026-10-14 00:00:00&end_date=2028-10-15 23:59:59&status=publish",
+ "next_rest_url": null,
+ "total": 66,
+ "total_pages": 22
+}

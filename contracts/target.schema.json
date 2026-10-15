@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/llamallamapresident/opentowork/contracts/target.schema.json",
+  "title": "Target",
+  "description": "One page or site the extractor reads. fixtures/targets.json is an array of these, and it is the format the crawler emits. The crawler only has to fill the first five fields; the rest are optional extractor hints with defaults.",
+  "type": "object",
+  "properties": {
+    "source_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Short snake_case name of the source. Stable across runs; every event extracted from this target carries it."
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Page to fetch. For parse=localist or tribe, the site root or a full API URL whose filters are kept. For trumba, the feed URL (https://www.trumba.com/calendars/<name>.json). For ics, the feed URL."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["html", "image", "email"],
+      "description": "What the URL points at. html covers web pages and web feeds (APIs, ICS); image and email are planned."
+    },
+    "geo_hint": {
+      "description": "Optional {lat, lng} or place name to use when a page gives no address. null if unknown.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+            "lng": { "type": "number", "minimum": -180, "maximum": 180 }
+          },
+          "required": ["lat", "lng"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "discovered_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "When the crawler found or last confirmed the target."
+    },
+    "name": {
+      "type": "string",
+      "description": "Human-readable name of the source, for logs and docs."
+    },
+    "fetch": {
+      "type": "string",
+      "enum": ["httpx", "playwright"],
+      "default": "httpx",
+      "description": "httpx for server-rendered pages and APIs; playwright for pages that build their event list in JavaScript."
+    },
+    "parse": {
+      "type": "string",
+      "enum": ["auto", "localist", "trumba", "tribe", "ics", "jsonld", "llm"],
+      "default": "auto",
+      "description": "How to read the source. localist, trumba, tribe: that calendar platform's public JSON API. ics: an iCalendar feed. jsonld: schema.org Event markup in the page. llm: cleaned page text through llm-service. auto: jsonld if the page has Event markup, otherwise llm."
+    },
+    "timezone": {
+      "type": "string",
+      "default": "America/New_York",
+      "description": "IANA zone of the venue. Times without an offset are read in this zone, in code, so daylight saving is handled correctly."
+    },
+    "category": {
+      "type": "string",
+      "enum": ["career", "social", "academic", "other"],
+      "description": "Category to use when neither the source nor the keywords say. Omit to let the extractor guess."
+    }
+  },
+  "required": ["source_id", "url", "kind"],
+  "additionalProperties": false
+}

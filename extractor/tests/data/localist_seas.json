@@ -1,0 +1,548 @@
+{
+ "events": [
+  {
+   "event": {
+    "id": 53982749656941,
+    "title": "Allstonway @ ERC - Food Truck Thursdays",
+    "url": "https://allstonway.com/events",
+    "updated_at": "2026-10-14T07:56:12-04:00",
+    "created_at": "2026-09-15T09:34:49-04:00",
+    "facebook_id": null,
+    "first_date": "2026-09-17",
+    "last_date": "2026-10-15",
+    "hashtag": null,
+    "urlname": "allstonway-erc-food-truck-thursdays",
+    "user_id": 42702566827975,
+    "directions": null,
+    "allows_reviews": true,
+    "allows_attendance": true,
+    "location": "",
+    "room_number": null,
+    "location_name": "",
+    "status": "live",
+    "experience": "inperson",
+    "stream_url": null,
+    "stream_info": null,
+    "stream_embed_code": null,
+    "created_by": 42702566827975,
+    "updated_by": 42702566827975,
+    "conference_event_id": null,
+    "kind": "standalone",
+    "address": "",
+    "school_id": 275,
+    "campus_id": null,
+    "recurring": true,
+    "free": false,
+    "private": false,
+    "verified": true,
+    "rejected": false,
+    "sponsored": false,
+    "venue_id": null,
+    "ticket_url": null,
+    "ticket_cost": null,
+    "has_register": true,
+    "keywords": [],
+    "tags": [],
+    "description": "<p>&nbsp;</p>\n\n<p><b>Allstonway Food Truck Series:</b> Join us every Thursday from 11:30 a.m. to 1:30 p.m. for a rotating selection of food trucks at Allstonway located on the new Enterprise Research Campus in Allston.&nbsp; Food trucks visiting will be:</p>\n\n<p>9/17 - Work Hard Eat Good</p>\n\n<p>9/24 - The Sausage Guy</p>\n\n<p>10/1 - The Crepe Shop</p>\n\n<p>10/8 - Work Hard Eat Good</p>\n\n<p>10/15 - The Sausage Guy</p>\n",
+    "description_text": "Allstonway Food Truck Series: Join us every Thursday from 11:30 a.m. to 1:30 p.m. for a rotating selection of food trucks at Allstonway located on the new Enterprise Research Campus in Allston.  Food trucks visiting will be:\n\n9/17 - Work Hard Eat Good\n\n9/24 - The Sausage Guy\n\n10/1 - The Crepe Shop\n\n10/8 - Work Hard Eat Good\n\n10/15 - The Sausage Guy",
+    "photo_id": 53982758237058,
+    "speaker_ids": [],
+    "feedback_enabled": true,
+    "feedback_goal_ids": [
+     36157712329674,
+     36157732300761,
+     36157741711873,
+     36157754951232
+    ],
+    "featured_section_ids": [],
+    "detail_views": 244,
+    "featured": false,
+    "publish_status": "published",
+    "geo": {
+     "latitude": null,
+     "longitude": null,
+     "street": null,
+     "city": null,
+     "state": null,
+     "country": null,
+     "zip": null
+    },
+    "filters": {},
+    "custom_fields": {
+     "host": "Allstonway",
+     "contact": "Events @ Allstonway",
+     "contact_email": "hello@allstonway.com"
+    },
+    "event_instances": [
+     {
+      "event_instance": {
+       "id": 53982749682546,
+       "event_id": 53982749656941,
+       "start": "2026-10-15T11:30:00-04:00",
+       "end": "2026-10-15T13:30:00-04:00",
+       "ranking": 0.04,
+       "all_day": false,
+       "num_attending": 0
+      }
+     }
+    ],
+    "localist_url": "https://events.seas.harvard.edu/event/allstonway-erc-food-truck-thursdays",
+    "localist_ics_url": "https://events.seas.harvard.edu/event/allstonway-erc-food-truck-thursdays.ics",
+    "photo_url": "https://localist-images.azureedge.net/photos/53982758237058/huge/ce0630688696b016a1ede485f24cc379cc1507c5.jpg"
+   }
+  },
+  {
+   "event": {
+    "id": 53798767222652,
+    "title": "​​​​​​​ From Coordination to Collaboration in Multi-Robot Systems: Lessons from Ecology",
+    "url": "",
+    "updated_at": "2026-10-14T07:45:25-04:00",
+    "created_at": "2026-08-25T14:29:46-04:00",
+    "facebook_id": null,
+    "first_date": "2026-10-15",
+    "last_date": "2026-10-15",
+    "hashtag": "",
+    "urlname": "computer-science-colloquium-series-magnus-egerstedt-unc",
+    "user_id": 45871606908587,
+    "directions": "",
+    "allows_reviews": true,
+    "allows_attendance": true,
+    "location": "",
+    "room_number": "LL2.224",
+    "location_name": "Science and Engineering Complex (SEC)",
+    "status": "live",
+    "experience": "inperson",
+    "stream_url": null,
+    "stream_info": null,
+    "stream_embed_code": null,
+    "created_by": 45871606908587,
+    "updated_by": 45871606908587,
+    "conference_event_id": null,
+    "kind": "standalone",
+    "address": "150 Western Avenue, Allston, MA 02134",
+    "school_id": 275,
+    "campus_id": null,
+    "recurring": false,
+    "free": false,
+    "private": false,
+    "verified": true,
+    "rejected": false,
+    "sponsored": false,
+    "venue_id": 38254903915972,
+    "ticket_url": "",
+    "ticket_cost": "",
+    "has_register": false,
+    "keywords": [],
+    "tags": [],
+    "description": "<p><b>Title:</b>&nbsp;From Coordination to Collaboration in Multi-Robot Systems: Lessons from Ecology</p>\r\n\r\n<p>&nbsp;</p>\r\n\r\n<p><b>Speaker:</b> Magnus Egerstedt, &nbsp;Harry Watson Distinguished Professor and Executive Vice Chancellor and Provost at the University of North Carolina</p>\r\n\r\n<p>&nbsp;</p>\r\n\r\n<p><b>Abstract:</b>&nbsp;The standard approach to multi-robot systems is to divide the team-level tasks into suitable building blocks and have the robots solve their respective subtasks, such as forming shapes or covering areas, in a coordinated manner. However, by bringing together robots of different types, it should be possible to arrive at completely new capabilities and skill sets. In other words, the whole could become greater than the sum of its parts. Inspired by the ecological concept of a mutualism, i.e. the interaction between two or more species that benefit everyone involved, this idea is formalized through the composition of barrier functions for encoding collaborative arrangements in terms of expansions and contractions of relevant safe sets. Contextualized in a long-duration setting for robots deployed over long time scales, where optimality has to take a backseat to &ldquo;survivability&rdquo;, example scenarios include robotic environmental monitoring, safe learning, and remote access in the Robotarium, which is a multi-robot lab that has been in (almost) continuous operation for over eight years.</p>\r\n\r\n<p>&nbsp;</p>\r\n\r\n<p><b>Speaker Bio:</b>&nbsp;Dr. Magnus Egerstedt is the Executive Vice Chancellor and Provost at the University of North Carolina, Chapel Hill. He previously served as the Stacey Nicholas Dean of Engineering in the Samueli School of Engineering at the University of California, Irvine. Prior to UCI, Egerstedt was on the faculty at the Georgia Institute of Technology, serving as the School Chair in the School of Electrical and Computer Engineering and the Director of Georgia Tech&#39;s Institute for Robotics and Intelligent Machines. He received the M.S. degree in Engineering Physics and the Ph.D. degree in Applied Mathematics from the Royal Institute of Technology, Stockholm, Sweden, the B.A. degree in Philosophy from Stockholm University, and was a Postdoctoral Scholar at Harvard University. Dr. Egerstedt conducts research in the areas of control theory and robotics, with particular focus on control and coordination of multi-robot systems. Magnus Egerstedt is a Fellow of IEEE and IFAC, a member of the Royal Swedish Academy of Engineering Science, and the past president of the IEEE Control Systems Society.&nbsp;</p>\r\n",
+    "description_text": "Title: From Coordination to Collaboration in Multi-Robot Systems: Lessons from Ecology\n\n \n\nSpeaker: Magnus Egerstedt,  Harry Watson Distinguished Professor and Executive Vice Chancellor and Provost at the University of North Carolina\n\n \n\nAbstract: The standard approach to multi-robot systems is to divide the team-level tasks into suitable building blocks and have the robots solve their respective subtasks, such as forming shapes or covering areas, in a coordinated manner. However, by bringing together robots of different types, it should be possible to arrive at completely new capabilities and skill sets. In other words, the whole could become greater than the sum of its parts. Inspired by the ecological concept of a mutualism, i.e. the interaction between two or more species that benefit everyone involved, this idea is formalized through the composition of barrier functions for encoding collaborative arrangements in terms of expansions and contractions of relevant safe sets. Contextualized in a long-duration setting for robots deployed over long time scales, where optimality has to take a backseat to “survivability”, example scenarios include robotic environmental monitoring, safe learning, and remote access in the Robotarium, which is a multi-robot lab that has been in (almost) continuous operation for over eight years.\n\n \n\nSpeaker Bio: Dr. Magnus Egerstedt is the Executive Vice Chancellor and Provost at the University of North Carolina, Chapel Hill. He previously served as the Stacey Nicholas Dean of Engineering in the Samueli School of Engineering at the University of California, Irvine. Prior to UCI, Egerstedt was on the faculty at the Georgia Institute of Technology, serving as the School Chair in the School of Electrical and Computer Engineering and the Director of Georgia Tech's Institute for Robotics and Intelligent Machines. He received the M.S. degree in Engineering Physics and the Ph.D. degree in Applied Mathematics from the Royal Institute of Technology, Stockholm, Sweden, the B.A. degree in Philosophy from Stockholm University, and was a Postdoctoral Scholar at Harvard University. Dr. Egerstedt conducts research in the areas of control theory and robotics, with particular focus on control and coordination of multi-robot systems. Magnus Egerstedt is a Fellow of IEEE and IFAC, a member of the Royal Swedish Academy of Engineering Science, and the past president of the IEEE Control Systems Society.",
+    "photo_id": 54115311194468,
+    "speaker_ids": [],
+    "feedback_enabled": true,
+    "feedback_goal_ids": [
+     36157712329674,
+     36157732300761,
+     36157741711873,
+     36157754951232
+    ],
+    "featured_section_ids": [],
+    "detail_views": 777,
+    "featured": false,
+    "publish_status": "published",
+    "geo": {
+     "latitude": "42.363197",
+     "longitude": "-71.127278",
+     "street": "150 Western Avenue",
+     "city": "Boston",
+     "state": "MA",
+     "country": "US",
+     "zip": "02134"
+    },
+    "filters": {
+     "event_academics": [
+      {
+       "name": "Computer Science",
+       "id": 30972648855535
+      }
+     ],
+     "event_lecture_other_series": [
+      {
+       "name": "Computer Science Lecture Series",
+       "id": 30342718139330
+      }
+     ],
+     "event_organization": [
+      {
+       "name": "Academic Areas",
+       "id": 144066
+      },
+      {
+       "name": "Computer Science",
+       "id": 144068
+      }
+     ],
+     "event_target_audience": [
+      {
+       "name": "General Public",
+       "id": 30342713163845
+      },
+      {
+       "name": "Harvard Community",
+       "id": 31159497714108
+      },
+      {
+       "name": "SEAS Community",
+       "id": 31159499317000
+      }
+     ],
+     "event_types": [
+      {
+       "name": "Colloquia / Seminar / Lecture",
+       "id": 30342705740552
+      }
+     ]
+    },
+    "custom_fields": {
+     "contact": "Kim LaSpina",
+     "contact_email": "klaspina@seas.harvard.edu"
+    },
+    "event_instances": [
+     {
+      "event_instance": {
+       "id": 53798767223677,
+       "event_id": 53798767222652,
+       "start": "2026-10-15T14:45:00-04:00",
+       "end": "2026-10-15T15:45:00-04:00",
+       "ranking": 0.24,
+       "all_day": false,
+       "num_attending": 0
+      }
+     }
+    ],
+    "localist_url": "https://events.seas.harvard.edu/event/computer-science-colloquium-series-magnus-egerstedt-unc",
+    "localist_ics_url": "https://events.seas.harvard.edu/event/computer-science-colloquium-series-magnus-egerstedt-unc.ics",
+    "photo_url": "https://localist-images.azureedge.net/photos/54115311194468/huge/978b786246a9409512564d8f5dcc7d190551a17b.jpg",
+    "venue_url": "https://events.seas.harvard.edu/SEC"
+   }
+  },
+  {
+   "event": {
+    "id": 54106960405325,
+    "title": "2026 Dr. Martin Luther King, Jr. Commemorative Lecture at Harvard",
+    "url": "",
+    "updated_at": "2026-10-14T08:03:39-04:00",
+    "created_at": "2026-09-29T10:31:25-04:00",
+    "facebook_id": null,
+    "first_date": "2026-10-15",
+    "last_date": "2026-10-15",
+    "hashtag": "",
+    "urlname": "2026-dr-martin-luther-king-jr-commemorative-lecture-at-harvard",
+    "user_id": 48286381469153,
+    "directions": "",
+    "allows_reviews": true,
+    "allows_attendance": true,
+    "location": "Memorial Church, 1 Harvard Yard, Cambridge, MA",
+    "room_number": "",
+    "location_name": "Memorial Church, 1 Harvard Yard, Cambridge, MA",
+    "status": "live",
+    "experience": "inperson",
+    "stream_url": null,
+    "stream_info": null,
+    "stream_embed_code": null,
+    "created_by": 48286381469153,
+    "updated_by": 48286381469153,
+    "conference_event_id": null,
+    "kind": "standalone",
+    "address": "Memorial Church, 1 Harvard Yard, Cambridge, MA",
+    "school_id": 275,
+    "campus_id": null,
+    "recurring": false,
+    "free": false,
+    "private": false,
+    "verified": true,
+    "rejected": false,
+    "sponsored": false,
+    "venue_id": null,
+    "ticket_url": "",
+    "ticket_cost": "",
+    "has_register": false,
+    "keywords": [],
+    "tags": [],
+    "description": "<p style=\"text-align:start\"><span style=\"font-size:16px\"><span><span><span style=\"font-style:normal\"><span><span><span style=\"text-decoration:none\">Renowned physician scientist, public health leader, and educator <span><a href=\"https://ccl.harvard.edu/across-harvard/mlk-lecture\" style=\"text-decoration:underline\">Paula A. Johnson</a></span> is the 2026 Dr. Martin Luther King, Jr. Commemorative Lecturer. Harvard President Emerita Drew Gilpin Faust will moderate a conversation with the honoree.</span></span></span></span></span></span></span></p>\r\n\r\n<p style=\"text-align:start\"><span style=\"font-size:16px\"><span><span><span style=\"font-style:normal\"><span><span><span style=\"text-decoration:none\">&nbsp;</span></span></span></span></span></span></span></p>\r\n\r\n<p style=\"text-align:start\"><span style=\"font-size:16px\"><span><span><span style=\"font-style:normal\"><span><span><span style=\"text-decoration:none\">In her lecture, &quot;Awakening the Dream Deferred,&quot; Dr. Johnson will explore the character, courage, and civic purpose of higher education, and its role in sustaining democracy.</span></span></span></span></span></span></span></p>\r\n\r\n<p style=\"text-align:start\">&nbsp;</p>\r\n\r\n<p style=\"text-align:start\"><span style=\"font-size:16px\"><span><span><span style=\"font-style:normal\"><span><span><span style=\"text-decoration:none\">The lecture will take place in the Memorial Church sanctuary followed by a community reception with refreshments.</span></span></span></span></span></span></span></p>\r\n\r\n<p style=\"text-align:start\"><span style=\"font-size:16px\"><span><span><span style=\"font-style:normal\"><span><span><span style=\"text-decoration:none\">&nbsp;</span></span></span></span></span></span></span></p>\r\n\r\n<p style=\"text-align:start\"><span style=\"font-size:16px\"><span><span><span style=\"font-style:normal\"><span><span><span style=\"text-decoration:none\">This event is free and open to the public. Space is limited, please <span><a href=\"https://events.ringcentral.com/canvas/events/2026-dr-martin-luther-king-jr-commemorative-lecture-at-harvard/registration\" style=\"text-decoration:underline\">register</a></span>.</span></span></span></span></span></span></span></p>\r\n\r\n<p style=\"text-align:start\"><span style=\"font-size:16px\"><span><span><span style=\"font-style:normal\"><span><span><span style=\"text-decoration:none\"><b>&nbsp;</b></span></span></span></span></span></span></span></p>\r\n\r\n<p style=\"text-align:start\"><span style=\"font-size:16px\"><span><span><span style=\"font-style:normal\"><span><span><span style=\"text-decoration:none\"><i>Harvard University welcomes individuals with disabilities to participate in its programs and activities. American Sign Language and live captioning are&nbsp;provided. Slides&nbsp;with alt text may be emailed&nbsp;by request. If you would like to request accommodations or have questions about the physical space, please email <span><a href=\"mailto:ccl@harvard.edu\" style=\"text-decoration:underline\">ccl@harvard.edu</a></span></i> <i>in advance of your participation.</i></span></span></span></span></span></span></span></p>\r\n\r\n<p style=\"text-align:start\"><span style=\"font-size:16px\"><span><span><span style=\"font-style:normal\"><span><span><span style=\"text-decoration:none\">&nbsp;</span></span></span></span></span></span></span></p>\r\n\r\n<p style=\"text-align:start\"><span style=\"font-size:16px\"><span><span><span style=\"font-style:normal\"><span><span><span style=\"text-decoration:none\">The Dr. Martin Luther King, Jr. Commemorative Lecture is hosted by the Office of the President and administered by Community and Campus Life.</span></span></span></span></span></span></span></p>\r\n",
+    "description_text": "Renowned physician scientist, public health leader, and educator Paula A. Johnson is the 2026 Dr. Martin Luther King, Jr. Commemorative Lecturer. Harvard President Emerita Drew Gilpin Faust will moderate a conversation with the honoree.\n\n \n\nIn her lecture, \"Awakening the Dream Deferred,\" Dr. Johnson will explore the character, courage, and civic purpose of higher education, and its role in sustaining democracy.\n\n \n\nThe lecture will take place in the Memorial Church sanctuary followed by a community reception with refreshments.\n\n \n\nThis event is free and open to the public. Space is limited, please register.\n\n \n\nHarvard University welcomes individuals with disabilities to participate in its programs and activities. American Sign Language and live captioning are provided. Slides with alt text may be emailed by request. If you would like to request accommodations or have questions about the physical space, please email ccl@harvard.edu in advance of your participation.\n\n \n\nThe Dr. Martin Luther King, Jr. Commemorative Lecture is hosted by the Office of the President and administered by Community and Campus Life.",
+    "photo_id": 54106960564051,
+    "speaker_ids": [],
+    "feedback_enabled": true,
+    "feedback_goal_ids": [
+     36157712329674,
+     36157732300761,
+     36157741711873,
+     36157754951232
+    ],
+    "featured_section_ids": [],
+    "detail_views": 266,
+    "featured": false,
+    "publish_status": "published",
+    "geo": {
+     "latitude": "42.37439",
+     "longitude": "-71.1167",
+     "street": "2 Kirkland Street",
+     "city": "Cambridge",
+     "state": "MA",
+     "country": "US",
+     "zip": "02138"
+    },
+    "filters": {
+     "event_lecture_other_series": [
+      {
+       "name": "Belonging",
+       "id": 42713343277394
+      }
+     ],
+     "event_target_audience": [
+      {
+       "name": "Harvard Community",
+       "id": 31159497714108
+      }
+     ],
+     "event_types": [
+      {
+       "name": "Colloquia / Seminar / Lecture",
+       "id": 30342705740552
+      }
+     ]
+    },
+    "custom_fields": {
+     "contact": "Office of the President and administered by Community and Campus Life",
+     "contact_email": "ccl@harvard.edu"
+    },
+    "event_instances": [
+     {
+      "event_instance": {
+       "id": 54106960407374,
+       "event_id": 54106960405325,
+       "start": "2026-10-15T17:30:00-04:00",
+       "end": "2026-10-15T19:00:00-04:00",
+       "ranking": 0.24,
+       "all_day": false,
+       "num_attending": 0
+      }
+     }
+    ],
+    "localist_url": "https://events.seas.harvard.edu/event/2026-dr-martin-luther-king-jr-commemorative-lecture-at-harvard",
+    "localist_ics_url": "https://events.seas.harvard.edu/event/2026-dr-martin-luther-king-jr-commemorative-lecture-at-harvard.ics",
+    "photo_url": "https://localist-images.azureedge.net/photos/54106960564051/huge/cb408a50aa0fae156ffc32ed78359f4a70aa7f8a.jpg"
+   }
+  },
+  {
+   "event": {
+    "id": 54106744277589,
+    "title": "Applying to STEM PhD Programs 101",
+    "url": "",
+    "updated_at": "2026-10-14T08:03:39-04:00",
+    "created_at": "2026-09-29T09:56:14-04:00",
+    "facebook_id": null,
+    "first_date": "2026-10-15",
+    "last_date": "2026-10-15",
+    "hashtag": "PhD application workshop",
+    "urlname": "applying-to-stem-phd-programs-101-5303",
+    "user_id": 48286381469153,
+    "directions": null,
+    "allows_reviews": true,
+    "allows_attendance": true,
+    "location": "",
+    "room_number": null,
+    "location_name": "",
+    "status": "live",
+    "experience": "virtual",
+    "stream_url": "",
+    "stream_info": "<p><a href=\"https://harvard.zoom.us/webinar/register/WN_gS0exQj5S5ap5uKC2wmuFQ\" style=\"text-decoration:none\"><span style=\"font-size:11pt\"><span><span><span><span style=\"font-style:normal\"><u style=\"text-decoration:underline\"><span><span>Register here</span></span></u></span></span></span></span></span></a>.</p>\r\n",
+    "stream_embed_code": "",
+    "created_by": 48286381469153,
+    "updated_by": 48286381469153,
+    "conference_event_id": null,
+    "kind": "standalone",
+    "address": "",
+    "school_id": 275,
+    "campus_id": null,
+    "recurring": false,
+    "free": false,
+    "private": false,
+    "verified": true,
+    "rejected": false,
+    "sponsored": false,
+    "venue_id": null,
+    "ticket_url": "",
+    "ticket_cost": "",
+    "has_register": false,
+    "keywords": [],
+    "tags": [],
+    "description": "<p><span style=\"font-size:11pt\"><span><span><span><span style=\"font-style:normal\"><span style=\"text-decoration:none\">This Zoom-based workshop, led by Dr. Vinothan N. Manoharan, is designed for students interested in applying to PhD Programs in STEM fields. Over a 60-minute live session, we&rsquo;ll demystify the application process by walking participants through key components such as, transcripts, research-focused CVs, statements of purpose, personal statements, and letters of recommendation. By the end of the workshop, attendees will leave with tools to personalize their application journey and craft a compelling STEM graduate application. </span></span></span></span></span></span><a href=\"https://harvard.zoom.us/webinar/register/WN_gS0exQj5S5ap5uKC2wmuFQ\" style=\"text-decoration:none\"><span style=\"font-size:11pt\"><span><span><span><span style=\"font-style:normal\"><u style=\"text-decoration:underline\"><span><span>Register here</span></span></u></span></span></span></span></span></a><span style=\"font-size:11pt\"><span><span><span><span style=\"font-style:normal\"><span style=\"text-decoration:none\">. </span></span></span></span></span></span></p>\r\n\r\n<p>&nbsp;</p>\r\n\r\n<p><span style=\"font-size:11pt\"><span><span><span><span style=\"font-style:normal\"><span style=\"text-decoration:none\">Please note that is not an admissions webinar/Q&amp;A. The workshop is offered by the Office for Belonging, Engagement, and Community to give students general tips about the PhD application process.</span></span></span></span></span></span></p>\r\n",
+    "description_text": "This Zoom-based workshop, led by Dr. Vinothan N. Manoharan, is designed for students interested in applying to PhD Programs in STEM fields. Over a 60-minute live session, we’ll demystify the application process by walking participants through key components such as, transcripts, research-focused CVs, statements of purpose, personal statements, and letters of recommendation. By the end of the workshop, attendees will leave with tools to personalize their application journey and craft a compelling STEM graduate application. Register here. \n\n \n\nPlease note that is not an admissions webinar/Q&A. The workshop is offered by the Office for Belonging, Engagement, and Community to give students general tips about the PhD application process.",
+    "photo_id": 54106744501851,
+    "speaker_ids": [],
+    "feedback_enabled": true,
+    "feedback_goal_ids": [
+     36157712329674,
+     36157732300761,
+     36157741711873,
+     36157754951232
+    ],
+    "featured_section_ids": [],
+    "detail_views": 120,
+    "featured": false,
+    "publish_status": "published",
+    "geo": {
+     "latitude": null,
+     "longitude": null,
+     "street": null,
+     "city": null,
+     "state": null,
+     "country": null,
+     "zip": null
+    },
+    "filters": {
+     "event_lecture_other_series": [
+      {
+       "name": "Belonging",
+       "id": 42713343277394
+      }
+     ],
+     "event_target_audience": [
+      {
+       "name": "General Public",
+       "id": 30342713163845
+      }
+     ],
+     "event_types": [
+      {
+       "name": "Training / Workshop",
+       "id": 30342705746264
+      }
+     ]
+    },
+    "custom_fields": {
+     "contact": "SEAS OBEC",
+     "contact_email": "belonging@seas.harvard.edu"
+    },
+    "event_instances": [
+     {
+      "event_instance": {
+       "id": 54106744281686,
+       "event_id": 54106744277589,
+       "start": "2026-10-15T17:30:00-04:00",
+       "end": "2026-10-15T18:30:00-04:00",
+       "ranking": 0.24,
+       "all_day": false,
+       "num_attending": 0
+      }
+     }
+    ],
+    "localist_url": "https://events.seas.harvard.edu/event/applying-to-stem-phd-programs-101-5303",
+    "localist_ics_url": "https://events.seas.harvard.edu/event/applying-to-stem-phd-programs-101-5303.ics",
+    "photo_url": "https://localist-images.azureedge.net/photos/54106744501851/huge/b006777fc5352c0ebc5e03a5410066c07a9750e0.jpg"
+   }
+  },
+  {
+   "event": {
+    "id": 54187205837905,
+    "title": "Graduate School Application Workshop: Applying to STEM PhD Programs 101",
+    "url": "",
+    "updated_at": "2026-10-14T08:11:04-04:00",
+    "created_at": "2026-10-08T12:12:12-04:00",
+    "facebook_id": null,
+    "first_date": "2026-10-15",
+    "last_date": "2026-10-15",
+    "hashtag": "",
+    "urlname": "graduate-school-application-workshop-applying-to-stem-phd-programs-101",
+    "user_id": 54187147424507,
+    "directions": null,
+    "allows_reviews": true,
+    "allows_attendance": true,
+    "location": "",
+    "room_number": null,
+    "location_name": "",
+    "status": "live",
+    "experience": "virtual",
+    "stream_url": "",
+    "stream_info": "",
+    "stream_embed_code": "",
+    "created_by": 54187147424507,
+    "updated_by": 742278,
+    "conference_event_id": null,
+    "kind": "standalone",
+    "address": "",
+    "school_id": 275,
+    "campus_id": null,
+    "recurring": false,
+    "free": false,
+    "private": false,
+    "verified": true,
+    "rejected": false,
+    "sponsored": false,
+    "venue_id": null,
+    "ticket_url": "",
+    "ticket_cost": "",
+    "has_register": false,
+    "keywords": [],
+    "tags": [],
+    "description": "<p><span style=\"font-size:11pt\"><span><span><span><span style=\"font-style:normal\"><span style=\"text-decoration:none\">This Zoom-based workshop, led by Dr. Vinothan N. Manoharan, is designed for students interested in applying to PhD Programs in STEM fields. Over a 60-minute live session, we&rsquo;ll demystify the application process by walking participants through key components such as, transcripts, research-focused CVs, statements of purpose, personal statements, and letters of recommendation. By the end of the workshop, attendees will leave with tools to personalize their application journey and craft a compelling STEM graduate application. </span></span></span></span></span></span><a href=\"https://harvard.zoom.us/webinar/register/WN_gS0exQj5S5ap5uKC2wmuFQ\" style=\"text-decoration:none\"><span style=\"font-size:11pt\"><span><span><span><span style=\"font-style:normal\"><u style=\"text-decoration:underline\"><span><span>Register here</span></span></u></span></span></span></span></span></a><span style=\"font-size:11pt\"><span><span><span><span style=\"font-style:normal\"><span style=\"text-decoration:none\">.</span></span></span></span></span></span></p>\r\n",
+    "description_text": "This Zoom-based workshop, led by Dr. Vinothan N. Manoharan, is designed for students interested in applying to PhD Programs in STEM fields. Over a 60-minute live session, we’ll demystify the application process by walking participants through key components such as, transcripts, research-focused CVs, statements of purpose, personal statements, and letters of recommendation. By the end of the workshop, attendees will leave with tools to personalize their application journey and craft a compelling STEM graduate application. Register here.",
+    "photo_id": null,
+    "speaker_ids": [],
+    "feedback_enabled": true,
+    "feedback_goal_ids": [
+     36157712329674,
+     36157732300761,
+     36157741711873,
+     36157754951232
+    ],
+    "featured_section_ids": [],
+    "detail_views": 52,
+    "featured": false,
+    "publish_status": "published",
+    "geo": {
+     "latitude": null,
+     "longitude": null,
+     "street": null,
+     "city": null,
+     "state": null,
+     "country": null,
+     "zip": null
+    },
+    "filters": {},
+    "custom_fields": {
+     "host": "Dr. Vinothan N. Manoharan",
+     "contact": "SEAS Office of Belonging, Engagement, and Community",
+     "contact_email": "belonging@seas.harvard.edu"
+    },
+    "event_instances": [
+     {
+      "event_instance": {
+       "id": 54187205838930,
+       "event_id": 54187205837905,
+       "start": "2026-10-15T17:30:00-04:00",
+       "end": "2026-10-15T18:30:00-04:00",
+       "ranking": 0.24,
+       "all_day": false,
+       "num_attending": 0
+      }
+     }
+    ],
+    "localist_url": "https://events.seas.harvard.edu/event/graduate-school-application-workshop-applying-to-stem-phd-programs-101",
+    "localist_ics_url": "https://events.seas.harvard.edu/event/graduate-school-application-workshop-applying-to-stem-phd-programs-101.ics",
+    "photo_url": "https://localist-images.azureedge.net/photos/41775337349670/huge/699518e17901feab8cf7e731cd03e6f28e7ae79c.jpg"
+   }
+  }
+ ],
+ "page": {
+  "current": 1,
+  "size": 5,
+  "total": 1,
+  "total_items": 5
+ },
+ "date": {
+  "first": "2026-10-15",
+  "last": "2026-11-14"
+ }
+}

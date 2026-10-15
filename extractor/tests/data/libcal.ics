@@ -1,0 +1,167 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Springshare//LibCal//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Harvard Library Events
+X-WR-CALDESC:All events hosted by Harvard Library for the Harvard 
+ community. Includes events open to the public\, Harvard ID holders\, and 
+ staff.
+X-WR-TIMEZONE:America/New_York
+X-PUBLISHED-TTL:PT15M
+BEGIN:VEVENT
+DTSTART:20260911T130000Z
+DTEND:20260925T203000Z
+DTSTAMP:20260911T000000Z
+SUMMARY:Data Carpentry
+DESCRIPTION:\n\nRegistration for Data Carpentry has now closed. To be 
+ notified when the spring workshop is open for registration\, subscribe to 
+ the HKS Library & Research Services newsletter.\n\n \n\nData Carpentry is a 
+ two-day\, beginner-friendly workshop that will give you the foundational 
+ knowledge to take on data-intensive research with confidence. Data and 
+ technical skills are in high demand in the public policy field and beyond. 
+ You'll be able to use the basic tools and concepts taught in this workshop 
+ in your coursework and your career. Plus\, you'll get free breakfast and 
+ lunch on both days\, and build community with other Harvard learners and 
+ researchers!\n\n \n\nHere's what you'll learn and when:\n\n\n	Friday\, 
+ September 11\, 9:00AM-4:30PM: Tidy Data\, OpenRefine\, and Intro to 
+ R\n\n	\n		Learn best practices for organizing your data to prepare it for 
+ analysis.\n		Learn how to clean and fix errors in your data.\n		Learn how 
+ to navigate the R interface\, use basic R code syntax\, and navigate data 
+ file structures in R.\n	\n	\n	Friday\, September 25\, 9:00AM-4:30PM: R for 
+ Data Analysis and Visualization\n	\n		Learn how to use R to analyze your 
+ data in a reproducible way.\n		Learn how to use R to visualize your data in 
+ an aesthetically pleasing and persuasive way.\n	\n	\n\n\n \n\nWho Can 
+ Join?: This workshop is limited to Harvard affiliates\, and is geared 
+ toward graduate students and other researchers. You don't need to have any 
+ previous knowledge of the tools presented at this workshop.\n\n 
+ \n\nRequirements: Bring a laptop with a Mac\, Linux\, or Windows operating 
+ system (not a tablet\, Chromebook\, etc.) on which you have administrative 
+ privileges. Before the workshop\, you'll need to download the programs 
+ we'll be using. Details will be provided after your register.\n\n 
+ \n\nAccessibility: Harvard University welcomes individuals with 
+ disabilities to participate in its programs and activities. If you would 
+ like to request accommodations or have questions about the physical access 
+ provided\, please contact library_research@hks.harvard.edu in advance of 
+ your participation or visit. Requests for American Sign Language 
+ interpreters and/or CART providers should be made at least two weeks in 
+ advance\, if possible. Please note that the University will make every 
+ effort to secure services\, but that services are subject to availability.
+LOCATION:HKS Library & Research Services
+ORGANIZER;CN="Alessandra Seiter":MAILTO:alessandra_seiter@hks.harvard.edu
+CATEGORIES:Research Data Services, Workshop
+UID:LibCal-15049-17204614
+URL:https://libcal.library.harvard.edu/calendar/main/data-carpentry-fall26
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20260915T143000Z
+DTEND:20260915T153000Z
+DTSTAMP:20260915T000000Z
+SUMMARY:Zotero Basics (online)
+DESCRIPTION:\n\nZotero is a free\, easy-to-use software program with a 
+ browser plugin that allows quick\, effortless saving of citations and 
+ PDFs\, plus Word and Google Docs integration for bibliographies.\n\n 
+ \n\nLearn to:\n\n\n	Set up Zotero\n	Save references to your Zotero 
+ library\n	Create citations\, footnotes\, and bibliographies\n	Organize your 
+ research\n\n\n \n\nThis virtual session is open to the Harvard community 
+ (registrants will receive a Zoom link). Extension school students who do 
+ not have a physical ID are welcome to attend this online workshop.\n\n 
+ \n\nPlease make sure to install and sign up for a Zotero account ahead of 
+ time so that you’re able to participate fully in the class. Follow the 
+ instructions at https://guides.library.harvard.edu/zotero under “Download 
+ & Installation”. \n\nInstructors will be available for an additional 15 
+ minutes following the class period for troubleshooting assistance. 
+ \n\nRegistration will close 24 hours before the class.\n\n\n\n
+ORGANIZER;CN="Anna Assogba":MAILTO:assogba@fas.harvard.edu
+CATEGORIES:Workshop > Citation Management
+UID:LibCal-15049-17162127
+URL:https://libcal.library.harvard.edu/calendar/main/zotero0915am
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20260915T170000Z
+DTEND:20260915T173000Z
+DTSTAMP:20260915T000000Z
+SUMMARY:DASH 101: A Brief Intro to Harvard's Open Access Repository (Online)
+DESCRIPTION:Join Claire Blechman\, Digital Repository Coordinator\, to get 
+ an tour of DASH\, the University's open access repository. \n\nPop in for 
+ this quick half-hour walkthrough to learn about the benefits of sharing 
+ your work openly in DASH\, including an exhibition of DASH's robust – and 
+ updated – features\, after which you’ll take in a quick live demo. 
+ \n\nDASH provides all full-time Harvard affiliates with an avenue to 
+ distribute their scholarship\, for free\, to everyone. All disciplines and 
+ experience levels are welcome.  \n\nCome get your questions answered and 
+ become an active part of the open scholarship community.   \n\nJoin us on 
+ September 15! \n\nEvent Accessibility \n\nHarvard Library is committed to 
+ making our events accessible to everyone. If you require an accommodation 
+ to fully participate in the discussion\, please contact Emily Kilcer to 
+ discuss options.
+ORGANIZER;CN="Emily Kilcer":MAILTO:emily_kilcer@harvard.edu
+CATEGORIES:OSRDS
+UID:LibCal-15049-16790744
+URL:https://libcal.library.harvard.edu/event/16790744
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20260915T190000Z
+DTEND:20260915T200000Z
+DTSTAMP:20260915T000000Z
+SUMMARY:Zotero Basics (online)
+DESCRIPTION:\n\nZotero is a free\, easy-to-use software program with a 
+ browser plugin that allows quick\, effortless saving of citations and 
+ PDFs\, plus Word and Google Docs integration for bibliographies.\n\n 
+ \n\nLearn to:\n\n\n	Set up Zotero\n	Save references to your Zotero 
+ library\n	Create citations\, footnotes\, and bibliographies\n	Organize your 
+ research\n\n\n \n\nThis virtual session is open to the Harvard community 
+ (registrants will receive a Zoom link). Extension school students who do 
+ not have a physical ID are welcome to attend this online workshop.\n\n 
+ \n\nPlease make sure to install and sign up for a Zotero account ahead of 
+ time so that you’re able to participate fully in the class. Follow the 
+ instructions at https://guides.library.harvard.edu/zotero under “Download 
+ & Installation”. \n\nInstructors will be available for an additional 15 
+ minutes following the class period for troubleshooting assistance. 
+ \n\nRegistration will close 24 hours before the class.\n\n\n\n
+ORGANIZER;CN="Anna Assogba":MAILTO:assogba@fas.harvard.edu
+CATEGORIES:Workshop > Citation Management
+UID:LibCal-15049-17162135
+URL:https://libcal.library.harvard.edu/calendar/main/zotero0915pm
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20260916T150000Z
+DTEND:20260916T170000Z
+DTSTAMP:20260916T000000Z
+SUMMARY:Pop-Up Help Desk: Ask a Librarian
+DESCRIPTION:Have a question about research\, citations\, or library 
+ resources? Drop into our mobile help desk and chat one-on-one with science 
+ librarians who are here to help. Bring your curiosity or just stop by to 
+ say hi.
+LOCATION:Cabot Library\, Cabot Science Library
+ORGANIZER;CN="Rebecca Parmer":MAILTO:rebecca_parmer@harvard.edu
+CATEGORIES:Event
+UID:LibCal-15049-17538291
+URL:https://libcal.library.harvard.edu/event/17538291
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20260916T160000Z
+DTEND:20260916T163000Z
+DTSTAMP:20260916T000000Z
+SUMMARY:Data Discussions: Let's Talk Data Services
+DESCRIPTION:Begin Registration\n\nWhat: The "Data Discussions: Let’s Talk 
+ Data!" lunch-time 30 minute webinars are your quick and easy way to learn 
+ key data management practices. This session focuses on Harvard Library Data 
+ Services.\n\nWhy: Harvard Library’s data librarians work in collaboration 
+ with colleagues across the university to offer personalized support to 
+ researchers\, labs\, and departments at every stage of the research 
+ process. Get connected with the expertise\, tools\, and partners you need 
+ to effectively manage\, share\, and preserve your research data.\n\nHow: 
+ This is a free 30 minute webinar\, consisting of a short lecture and 
+ discussion. \n\nWhere: Online via Zoom (link provided upon 
+ registration)\n\nWho: This discussion is open to all. You may want to 
+ review previous "Let's Talk Data!" topics. \n\nInstructor: Julie Goldman\, 
+ BS\, MLIS\, Research Data Services Librarian\, Countway Library\n\nCome 
+ learn\, ask questions\, and discuss this data topic with experts and 
+ colleagues.\n\nRegistration required.
+ORGANIZER;CN="Julie Goldman":MAILTO:julie_goldman@harvard.edu
+CATEGORIES:OSRDS, Research Data Services
+UID:LibCal-15049-16961678
+URL:https://libcal.library.harvard.edu/event/16961678
+END:VEVENT
+END:VCALENDAR
