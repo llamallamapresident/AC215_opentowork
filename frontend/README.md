@@ -82,6 +82,7 @@ src/
   decisions.js        mustGo / mightGo / notForMe / removeFromList
   format.js           dates, initials, maps and calendar links
   filters.js          search, type and tag filters for Discover (pure functions)
+  useEventList.js     a page's events, remembered between tabs for the session
   useFilters.js       those filters in the URL (?q=, ?types=, ?tags=, ?hide_types=, ?hide_tags=),
                       one update per change
   styles.css          the theme (CSS variables) and every component's styles

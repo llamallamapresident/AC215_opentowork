@@ -13,6 +13,7 @@
 // Jump to day (JumpToDay) switches to By date and scrolls to the picked day's header.
 import { useEffect, useMemo, useState } from 'react'
 import api from '../api.js'
+import { useEventList } from '../useEventList.js'
 import EventList, { SortToggle, useByDate } from '../components/EventList.jsx'
 import EventPanel, { useOpenEvent } from '../components/EventPanel.jsx'
 import MultiDayMenu from '../components/MultiDayMenu.jsx'
@@ -24,11 +25,9 @@ import TypeFilter from '../components/TypeFilter.jsx'
 import { isFiltering, matchesFilters } from '../filters.js'
 import { groupByDay, isMultiDay, jumpTarget } from '../format.js'
 import { useFilters } from '../useFilters.js'
-import { withViewTransition } from '../motion.js'
 
 export default function Discover() {
-  const [events, setEvents] = useState(null) // null until the first response
-  const [error, setError] = useState(null)
+  const { events, error, replaceEvent } = useEventList('feed', () => api.getFeed().then((page) => page.events))
   const [byDate, setByDate] = useByDate()
   const panel = useOpenEvent(events) // which event ?event=<id> points at, if any
   const { filters, update, clearAll } = useFilters()
@@ -58,27 +57,11 @@ export default function Discover() {
     header.classList.add('day-flash')
   }, [jump, byDate, regular])
 
-  useEffect(() => {
-    api
-      .getFeed()
-      .then((page) => setEvents(page.events))
-      .catch((err) => setError(err.message))
-  }, [])
-
-  // A tile or the panel reports an event's new state here: the updated card, or null
-  // to remove it from the list. Animated, so the tiles after a removed one glide up.
-  // An update in place (a status icon, the heart) animates on its own, without a
-  // whole-page transition.
-  function replaceEvent(id, next) {
-    if (next) setEvents((list) => list.map((e) => (e.id === id ? next : e)))
-    else withViewTransition(() => setEvents((list) => list.filter((e) => e.id !== id)))
-  }
-
   return (
     <>
       <div className="page-head">
         {/* Named, and its text fixed for the page, so sorting or opening an event never redraws it. */}
-        <div style={{ viewTransitionName: 'page-title' }}>
+        <div style={{ viewTransitionName: 'page-title-discover', viewTransitionClass: 'page-title' }}>
           <h1>Discover</h1>
           <p className="subtitle">Upcoming events around campus.</p>
         </div>
@@ -107,7 +90,7 @@ export default function Discover() {
       )}
 
       {error && <p className="error fade-in">Could not load events: {error}</p>}
-      {!events && !error && <p className="muted fade-in">Loading…</p>}
+      {!events && !error && <p className="muted loading">Loading…</p>}
       {events && regular.length === 0 && (
         <div className="placeholder fade-in">
           {filtering ? 'No events match. Try fewer words, or other types or tags.' : 'Nothing upcoming. Check back later.'}

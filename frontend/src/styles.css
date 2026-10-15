@@ -121,6 +121,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   transition: background-color var(--quick) ease, border-color var(--quick) ease, color var(--quick) ease;
 }
 .fade-in { animation: fade-in 240ms ease-out both; }
+/* "Loading…" only shows if loading takes a while, so a quick load never flashes it. */
+.loading { animation: fade-in 240ms ease-out 400ms both; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } }
 /* Each page eases in when you arrive on it (and the sign-in card on its page). */
@@ -583,9 +585,16 @@ a.fact-sub:hover { text-decoration: underline; }
 ::view-transition-new(*.tile), ::view-transition-new(sort-toggle), ::view-transition-new(toolbar) {
   animation: none; height: 100%; width: auto; object-fit: none; object-position: left top;
 }
-/* The page title (page-title) keeps the default: it glides when the page widens for the
-   panel and cross-fades only when the text really changes, between pages. Within a page
-   its text never changes, so sorting and opening an event leave it perfectly still. */
+/* Page titles: each page names its own (page-title-discover, -multiday, -mine; class
+   page-title). Within a page the title is the same element before and after, so sorting or
+   opening an event leaves it still, or glides it when the page widens for the panel.
+   Between pages the old title and the new one are different elements: the old drifts up
+   and fades, the new rises in just after, at their natural sizes. (One shared name made
+   the browser stretch "Discover" into the size of "My list" while cross-fading.) */
+::view-transition-old(*.page-title):only-child { animation: title-out 180ms ease-in both; }
+::view-transition-new(*.page-title):only-child { animation: title-in 340ms var(--ease) 130ms both; }
+@keyframes title-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes title-in { from { opacity: 0; transform: translateY(8px); } }
 /* Something that appears or disappears (a tile after "Not for me", a new day header)
    fades instead of popping. These come after the rules above so they win for tiles too. */
 ::view-transition-new(*):only-child { animation: fade-in 280ms ease-out both; }
