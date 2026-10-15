@@ -82,7 +82,8 @@ src/
   decisions.js        mustGo / mightGo / notForMe / removeFromList
   format.js           dates, initials, maps and calendar links
   filters.js          search, type and tag filters for Discover (pure functions)
-  useFilters.js       those filters in the URL (?q=, ?types=, ?tags=), one update per change
+  useFilters.js       those filters in the URL (?q=, ?types=, ?tags=, ?hide_types=, ?hide_tags=),
+                      one update per change
   styles.css          the theme (CSS variables) and every component's styles
   *.test.js           Vitest: format.js, filters.js, and mock.js against the contract
   components/         Layout (top bar), RequireAuth, AuthForm, EventList, EventTile, Thumbnail, EventPanel,

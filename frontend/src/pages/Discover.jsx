@@ -6,7 +6,7 @@
 // day's header (MultiDayMenu), and have their own page. They stay in `events`, so the
 // panel can still open one.
 //
-// The search (?q=), the type filter (?types=) and the tag filter (?tags=) narrow both the
+// The search (?q=) and the type and tag filters (show only, or hide) narrow both the
 // tiles and the multi-day menus (useFilters.js). Results show in either order, For you or
 // By date.
 import { useEffect, useMemo, useState } from 'react'
@@ -65,8 +65,8 @@ export default function Discover() {
       {/* Named, so view transitions leave it in place. */}
       <div className="toolbar" style={{ viewTransitionName: 'toolbar' }}>
         <SearchBar query={filters.q} onChange={(q) => update({ q })} />
-        <TypeFilter events={events ?? []} selected={filters.types} onChange={(types, opts) => update({ types }, opts)} />
-        <TagFilter events={events ?? []} selected={filters.tags} onChange={(tags, opts) => update({ tags }, opts)} />
+        <TypeFilter events={events ?? []} filters={filters} update={update} />
+        <TagFilter events={events ?? []} filters={filters} update={update} />
         <MultiDayMenu events={multiDay} grouped />
         <FilterChips filters={filters} update={update} />
       </div>

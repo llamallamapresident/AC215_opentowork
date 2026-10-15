@@ -217,28 +217,47 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 .tag.chip-type-academic { color: #8fe0b8; border-color: rgba(76, 175, 133, 0.6); background: rgba(76, 175, 133, 0.18); }
 .tag.chip-type-other { color: var(--text); border-color: var(--muted); background: var(--surface-hover); }
 
-/* Type filter (TypeFilter.jsx): one row per type. */
-.type-menu { width: 280px; padding-bottom: 4px; }
+/* Type filter (TypeFilter.jsx): one row per type, with Only and Hide. */
+.type-menu { width: 340px; padding-bottom: 4px; }
 .type-rows { padding: 2px 0 4px; }
 .type-row {
-  width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 14px;
-  border: 0; background: transparent; color: var(--text); font-size: 14px; text-align: left;
-  transition: background-color var(--quick) ease;
+  display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 14px;
+  font-size: 14px; transition: opacity var(--quick) ease;
 }
-.type-row:hover { background: var(--surface-hover); }
+.type-row-hidden .type-name { text-decoration: line-through; color: var(--muted); }
 .type-name { flex: 1; }
+.choice-pair { display: flex; gap: 4px; }
+.choice {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px;
+  border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted);
+  transition: background-color var(--quick) ease, border-color var(--quick) ease, color var(--quick) ease;
+}
+.choice:hover { color: var(--text); border-color: var(--muted); }
+.choice-only { color: #fff; background: var(--crimson); border-color: var(--crimson); }
+.choice-hide { color: var(--text); background: var(--surface-hover); border-color: var(--muted); }
+.choice svg { flex: none; }
+
+/* Show only | Hide, at the top of the tag menu. */
+.mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 10px 10px 0; padding: 3px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); }
+.mode-switch button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 13px;
+  transition: background-color var(--quick) ease, color var(--quick) ease;
+}
+.mode-switch button.on { background: var(--surface-hover); color: var(--text); }
+.suggestion-name { display: inline-flex; align-items: center; gap: 6px; }
+.tag.tag-choice-hide:hover { border-color: var(--muted); }
+/* Hidden types and tags: struck through, quiet. */
+.tag.tag-hidden {
+  display: inline-flex; align-items: center; gap: 6px; color: var(--muted);
+  border-style: dashed; animation: pop-in 280ms var(--ease) both;
+}
+.tag.tag-hidden:hover { color: var(--text); border-color: var(--muted); }
 .type-dot { width: 10px; height: 10px; border-radius: 999px; flex: none; }
 .type-dot-career { background: #567ebb; }
 .type-dot-social { background: #e0607e; }
 .type-dot-academic { background: #4caf85; }
 .type-dot-other { background: #7b808a; }
-.type-check {
-  width: 20px; height: 20px; flex: none; border-radius: 6px; border: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: center; color: #fff;
-  transition: background-color var(--quick) ease, border-color var(--quick) ease;
-}
-.type-row.on .type-check { background: var(--crimson); border-color: var(--crimson); }
-.type-check svg { animation: pop-in 240ms var(--ease) both; }
 .menu-note { margin: 0; padding: 8px 14px 6px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
 
 /* Dropdowns (Dropdown.jsx): a menu under its button that eases in and out. */

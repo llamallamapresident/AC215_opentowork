@@ -94,3 +94,14 @@ export function TypeIcon({ size = 16 }) {
     </svg>
   )
 }
+
+/** Hide: an eye, struck through. */
+export function EyeOffIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="2.8" />
+      <path d="M4 20L20 4" />
+    </svg>
+  )
+}

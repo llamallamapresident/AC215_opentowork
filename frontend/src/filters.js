@@ -1,4 +1,5 @@
-// Narrowing Discover down: keyword search (?q=), types (?types=a,b) and tags (?tags=a,b).
+// Narrowing Discover down: keyword search (?q=), types (?types=a,b) and tags (?tags=a,b)
+// to show only, and types and tags to hide (?hide_types=, ?hide_tags=).
 // Pure functions; Discover applies them to the feed it already has, so filtering needs no
 // backend call.
 //
@@ -144,12 +145,36 @@ export function matchesTypes(event, types) {
 // --- All together ----------------------------------------------------------------------
 
 /** The filters as Discover keeps them in the URL. */
-export const NO_FILTERS = { q: '', types: [], tags: [] }
+export const NO_FILTERS = { q: '', types: [], tags: [], hideTypes: [], hideTags: [] }
 
-/** True when the event passes every filter: the search, the types and the tags. */
+/**
+ * True when the event passes every filter: the search, one of the types and tags to
+ * show (when there are any), and none of the types and tags to hide.
+ */
 export function matchesFilters(event, filters) {
-  return matchesQuery(event, filters.q) && matchesTypes(event, filters.types) && matchesTags(event, filters.tags)
+  const own = event.tags ?? []
+  return (
+    matchesQuery(event, filters.q) &&
+    matchesTypes(event, filters.types) &&
+    matchesTags(event, filters.tags) &&
+    !filters.hideTypes.includes(typeOf(event)) &&
+    !filters.hideTags.some((tag) => own.includes(tag))
+  )
 }
 
 /** True when any filter is set. */
-export const isFiltering = (filters) => filters.q.trim() !== '' || filters.types.length > 0 || filters.tags.length > 0
+export const isFiltering = (f) =>
+  f.q.trim() !== '' || [f.types, f.tags, f.hideTypes, f.hideTags].some((list) => list.length > 0)
+
+/**
+ * The lists after showing only, hiding, or releasing one item: a type or tag is in at
+ * most one of the two lists, so picking one takes it out of the other.
+ *   toggleIn('ai', 'hide', { show: ['ai'], hide: [] }) -> { show: [], hide: ['ai'] }
+ * Picking the list it is already in takes it out of both.
+ */
+export function toggleIn(item, where, { show, hide }) {
+  const without = (list) => list.filter((x) => x !== item)
+  const already = (where === 'show' ? show : hide).includes(item)
+  if (already) return { show: without(show), hide: without(hide) }
+  return where === 'show' ? { show: [...without(show), item], hide: without(hide) } : { show: without(show), hide: [...without(hide), item] }
+}

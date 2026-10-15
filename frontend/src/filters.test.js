@@ -11,6 +11,7 @@ import {
   recommendedTags,
   suggestTags,
   tagCounts,
+  toggleIn,
   typeCounts,
   typeOf,
 } from './filters.js'
@@ -101,5 +102,28 @@ describe('types', () => {
     expect(feed.filter((e) => matchesFilters(e, f))).toEqual([feed[3]])
     expect(isFiltering(NO_FILTERS)).toBe(false)
     expect(isFiltering(f)).toBe(true)
+  })
+})
+
+describe('hiding', () => {
+  const feed = [
+    { id: 1, category: 'career', tags: ['ai'] },
+    { id: 2, category: 'social', tags: ['free-food', 'music'] },
+    { id: 3, category: null, tags: ['music'] },
+  ]
+  const ids = (f) => feed.filter((e) => matchesFilters(e, { ...NO_FILTERS, ...f })).map((e) => e.id)
+
+  it('hides events of a hidden type or with any hidden tag', () => {
+    expect(ids({ hideTypes: ['social'] })).toEqual([1, 3])
+    expect(ids({ hideTypes: ['other'] })).toEqual([1, 2]) // no category counts as other
+    expect(ids({ hideTags: ['music'] })).toEqual([1])
+    expect(ids({ tags: ['music'], hideTypes: ['social'] })).toEqual([3])
+    expect(isFiltering({ ...NO_FILTERS, hideTags: ['music'] })).toBe(true)
+  })
+
+  it('keeps an item in at most one list', () => {
+    expect(toggleIn('ai', 'hide', { show: ['ai', 'art'], hide: [] })).toEqual({ show: ['art'], hide: ['ai'] })
+    expect(toggleIn('ai', 'show', { show: [], hide: ['ai'] })).toEqual({ show: ['ai'], hide: [] })
+    expect(toggleIn('ai', 'hide', { show: [], hide: ['ai'] })).toEqual({ show: [], hide: [] })
   })
 })
