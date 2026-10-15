@@ -1,7 +1,6 @@
 THINGS TO FIX NOW 
 
 IMPORTANT: CREATE A SEPARATE COMMIT FOR EACH MAJOR FEATURE; CHECK OFF FEATURES AS THEY'RE COMPLETED, DON'T DELETE THEM. UPDATE CLAUDE.MD AS NEEDED
-- Missing events that actually exist: Some events by the Harvard Career Center are not showing up (e.g., "Pathways to Law School"; verify with https://careerservices.fas.harvard.edu). Understand the source of this discrepancy and make sure all other extractable sources aren't missing events either.
 
 
 
@@ -43,3 +42,4 @@ COMPLETED
 - [x] Add a button to jump back up to the top of the scren.
 - [x] The "Jump to day" calendar should have a number for each day, representing the number of events on that day, taking into account filters, etc.
 - [x] The header animation when switching to a different tab (discover, multi-day, my list) is a bit choppy. Make it smoother.
+- [x] Missing events that actually exist: Some events by the Harvard Career Center are not showing up (e.g., "Pathways to Law School"; verify with https://careerservices.fas.harvard.edu). Understand the source of this discrepancy and make sure all other extractable sources aren't missing events either.

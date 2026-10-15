@@ -122,7 +122,7 @@ Environment variables; see [`.env.example`](.env.example) and [`config.py`](conf
 
 ## Not done yet
 
-- **Pagination on LLM sources.** Each one reads its first listing page only (OCS and HKS list about 10 per page). Either follow next-page links here, or have the crawler emit page 2..N as targets.
+- **Detail pages on LLM sources.** Listings are read page by page (`parsers/paging.py`), but each event's own page, which often has the full description and an image, is not.
 - **Detail pages.** Some listings (OCS) show only a title and time; the description and registration link are on each event's page. Fetching those means one more LLM call per event.
 - **Stale rows.** Ingest only upserts. An event the extractor stops sending (cancelled, or merged into a series) stays in the database until deleted. A prune step, or an ingest that replaces a source's events, would need Simon.
 - **Images and emails** (`kind: image | email`).

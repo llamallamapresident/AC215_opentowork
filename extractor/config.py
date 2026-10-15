@@ -45,5 +45,8 @@ PAST_DAYS = int(os.environ.get("PAST_DAYS", "1"))
 LOOKAHEAD_DAYS = int(os.environ.get("LOOKAHEAD_DAYS", "90"))
 # Localist pages of 100; a cap so a misconfigured target cannot page forever.
 MAX_API_PAGES = int(os.environ.get("MAX_API_PAGES", "10"))
+# Listing pages read for an LLM target (Career Services has about 17, HKS about 13).
+# Each new page is one model call; unchanged pages reuse the cached answer.
+MAX_LISTING_PAGES = int(os.environ.get("MAX_LISTING_PAGES", "25"))
 
 DEFAULT_TIMEZONE = "America/New_York"
