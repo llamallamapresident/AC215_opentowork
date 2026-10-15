@@ -2,7 +2,6 @@ THINGS TO FIX NOW
 
 IMPORTANT: CREATE A SEPARATE COMMIT FOR EACH MAJOR FEATURE; CHECK OFF FEATURES AS THEY'RE COMPLETED, DON'T DELETE THEM. UPDATE CLAUDE.MD AS NEEDED
 
-- I don't see the button to jump back up to the top the screen ("back to today") when scrolling down the events list.
 
 
 IGNORE EVERYTHING BELOW THIS TEXT - CONSIDERATIONS FOR LATER
@@ -49,3 +48,4 @@ COMPLETED
 - [x] The Multi-Day tab should be filterable, in a similar way that the normal Discover events are.
 - [x] The "Not for me" button, when pressed, shouldn't immediately close and hide that event card. It should only hide that event card when a user switches to another view, so that a user can still change their mind and undo their button press if desired.
 - [x] Create a tag for "free food"
+- [x] I don't see the button to jump back up to the top the screen ("back to today") when scrolling down the events list.

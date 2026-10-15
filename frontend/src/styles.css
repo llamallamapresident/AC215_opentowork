@@ -569,26 +569,27 @@ a.fact-sub:hover { text-decoration: underline; }
 .source-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .source-host { color: var(--muted); font-size: 14px; }
 
-/* Back to top (BackToTop.jsx): fades and rises in once the page is scrolled down. */
+/* Back to top (BackToTop.jsx): a crimson pill centered at the bottom of the list. It
+   rises in once the page is scrolled down. */
 .to-top {
-  position: fixed; right: 24px; bottom: 24px; z-index: 15;
-  width: 44px; height: 44px; border-radius: 999px;
-  display: flex; align-items: center; justify-content: center;
-  border: 1px solid var(--border); background: var(--surface); color: var(--text);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  opacity: 0; transform: translateY(12px) scale(0.9); pointer-events: none;
-  transition: opacity 220ms ease, transform 320ms var(--ease), right var(--move) var(--ease), background-color var(--quick) ease, border-color var(--quick) ease;
+  position: fixed; left: 50%; bottom: 24px; z-index: 15;
+  display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px 0 14px;
+  border: 0; border-radius: 999px; background: var(--crimson); color: #fff;
+  font-size: 14px; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  opacity: 0; transform: translate(-50%, 16px) scale(0.92); pointer-events: none;
+  transition: opacity 220ms ease, transform 360ms var(--ease), left var(--move) var(--ease), background-color var(--quick) ease;
   view-transition-name: to-top; /* stays put while pages change */
 }
-.to-top-shown { opacity: 1; transform: none; pointer-events: auto; }
-.to-top:hover { background: var(--surface-hover); border-color: var(--muted); }
-.to-top:hover svg { transform: translateY(-2px); }
+.to-top-shown { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.to-top:hover { background: var(--crimson-hover); }
 .to-top svg { transition: transform var(--quick) var(--ease); }
-/* Wide screens with an event open: keep it left of the panel, over the list. */
+.to-top:hover svg { transform: translateY(-2px); }
+/* Wide screens with an event open: centered over the list, left of the panel. */
 @media (min-width: 900px) {
-  body:has(.split-open) .to-top { right: calc(clamp(420px, 44vw, 700px) + 48px); }
+  body:has(.split-open) .to-top { left: calc((100vw - clamp(420px, 44vw, 700px)) / 2); }
 }
-@media (max-width: 600px) { .to-top { right: 16px; bottom: 16px; } }
+@media (max-width: 600px) { .to-top { bottom: 16px; } }
 
 /* View transitions (motion.js). The browser animates each named element from its old
    place to its new one: tiles (tile-<id>, class "tile"), day headers (day-<date>), the
