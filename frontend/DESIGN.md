@@ -17,7 +17,7 @@ Five routes plus a query parameter for the detail panel. Everything except sign 
 |---|---|---|
 | `/login`, `/register` | Sign in | Centered card: email, password, one button, link to the other form. |
 | `/` | Discover | Every upcoming event, in the order the backend returns it ("For you"), or with `?sort=date` grouped under a header per day, events still running from earlier days first under "Happening now". Two-column list of square thumbnails. |
-| `/multi-day` | Multi-day | Exhibitions, festivals and conferences that run for days, which Discover does not show as tiles: "Happening now" (ending soonest first), then "Coming up". Same tiles and panel. |
+| `/multi-day` | Multi-day | Exhibitions, festivals and conferences that run for days, which Discover does not show as tiles: "Happening now" (ending soonest first), then "Coming up". Same tiles and panel, and the same search, Type and Tags filters as Discover, counting multi-day events only. |
 | `/mine` | My list | Events the user marked **Must go** or **Might go**, soonest first. The same "By date" switch as Discover. |
 | `/?event=<id>`, `/mine?event=<id>` | Event detail | Everything about one event plus the three decision buttons. On wide screens it slides in as a column to the right of the list, which stays visible and usable beside it; on phones (under 900px) it slides in over the list, full screen. The link is shareable and Back closes it. |
 

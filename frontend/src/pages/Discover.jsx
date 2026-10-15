@@ -82,7 +82,8 @@ export default function Discover() {
         <p className="results-line fade-in" key={`${regular.length}-${multiDay.length}`}>
           {regular.length} {regular.length === 1 ? 'event' : 'events'}
           {multiDay.length > 0 && ` and ${multiDay.length} multi-day`}
-          {filters.q.trim() ? ` match “${filters.q.trim()}” and your filters` : ' match your filters'}
+          {` ${regular.length + multiDay.length === 1 ? 'matches' : 'match'}`}
+          {filters.q.trim() ? ` “${filters.q.trim()}” and your filters` : ' your filters'}
           <button type="button" className="link-button" onClick={clearAll}>
             Clear all
           </button>
