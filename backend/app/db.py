@@ -107,16 +107,25 @@ def event_exists(conn, event_id: int) -> bool:
 # with no end time is treated as over once it starts.
 UPCOMING = "COALESCE(e.end_time, e.start_time) >= now()"
 
-FEED_SQL = f"""
+# The keyset predicate. (start_time, id) is compared as a tuple, which is
+# exactly the sort order, so it means "strictly after the last row of the
+# previous page" with no ambiguity when several events start at the same time.
+# Postgres can satisfy it from an index; OFFSET cannot, and OFFSET also skips
+# or repeats rows when the underlying set shifts between pages.
+AFTER_CURSOR = "AND (e.start_time, e.id) > (%(after_start)s::timestamptz, %(after_id)s)"
+
+FEED_SQL = """
 SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status
 FROM events e
 LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
-WHERE {UPCOMING}
+WHERE {upcoming}
   AND NOT EXISTS (
       SELECT 1 FROM interactions i
       WHERE i.user_id = %(user_id)s AND i.event_id = e.id AND i.action = 'dislike'
   )
+  {after}
 ORDER BY e.start_time, e.id
+LIMIT %(limit)s
 """
 
 MY_RSVPS_SQL = f"""
@@ -128,10 +137,22 @@ ORDER BY e.start_time, e.id
 """
 
 
-def feed_rows(conn, user_id: int) -> list[dict]:
-    """Upcoming events this user has not disliked, soonest first, each with the
-    user's `rsvp_status`. No ranking yet; the recommender will reorder this."""
-    return conn.execute(FEED_SQL, {"user_id": user_id}).fetchall()
+def feed_rows(conn, user_id: int, limit: int, after: tuple | None = None) -> list[dict]:
+    """One page of upcoming events this user has not disliked, soonest first,
+    each with the user's `rsvp_status`. No ranking yet; the recommender will
+    reorder this.
+
+    `after` is the (start_time, id) of the last row the caller already has.
+    Fetches one row beyond `limit` so the caller can tell whether another page
+    exists without a second COUNT query.
+    """
+    params = {"user_id": user_id, "limit": limit + 1}
+    clause = ""
+    if after is not None:
+        clause = AFTER_CURSOR
+        params["after_start"], params["after_id"] = after
+    sql = FEED_SQL.format(upcoming=UPCOMING, after=clause)
+    return conn.execute(sql, params).fetchall()
 
 
 def my_rsvp_rows(conn, user_id: int) -> list[dict]:

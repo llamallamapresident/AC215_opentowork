@@ -6,7 +6,7 @@ What it does:
     POST /auth/register             create an account, return a JWT
     POST /auth/login                exchange credentials for a JWT
     POST /api/v1/events/ingest      validate against contracts/event.schema.json, upsert
-    GET  /feed                      upcoming events the caller has not disliked, soonest first
+    GET  /feed                      a page of upcoming events the caller has not disliked
     POST /events/{id}/interaction   record like/dislike/skip for the caller
     POST /events/{id}/rsvp          save to the caller's list as going or interested
     DELETE /events/{id}/rsvp        remove from the caller's list
@@ -14,9 +14,9 @@ What it does:
 Auth is real: every route above except /health and /auth/* acts as whoever the
 bearer token identifies. Ingest is public because the spec marks it
 `security: []`.
-What the real version should do: cursor paging and per-user ranking on /feed
-(MVP: weight by the sources the user likes); a service credential on ingest;
-and POST /ask backed by pgvector plus the LLM at LLM_BASE_URL.
+What the real version should do: per-user ranking on /feed (MVP: weight by
+the sources the user likes); a service credential on ingest; and POST /ask
+backed by pgvector plus the LLM at LLM_BASE_URL.
 """
 import json
 import logging
@@ -26,7 +26,7 @@ from typing import Literal
 
 import psycopg
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jsonschema import Draft202012Validator
@@ -34,6 +34,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 load_dotenv()
 
+from . import cursor as cursor_codec  # noqa: E402
 from . import db, security  # noqa: E402  (both read env vars, so .env must load first)
 
 CONTRACTS_DIR = Path(os.environ.get("CONTRACTS_DIR", Path(__file__).resolve().parents[2] / "contracts"))
@@ -189,12 +190,34 @@ def ingest_events(events: list[dict]):
 
 
 @app.get("/feed")
-def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(get_current_user)):
-    # limit and cursor are accepted but ignored; every upcoming event comes back.
-    # Soonest first until ranking by source weights arrives.
+def get_feed(
+    limit: int = Query(20, ge=1, le=100),
+    cursor: str | None = None,
+    user: dict = Depends(get_current_user),
+):
+    """One page of the feed, soonest first, until ranking by source weights arrives.
+
+    Pages by keyset rather than OFFSET: the cursor carries the sort key of the
+    last row returned, and the next query asks for rows strictly after it. With
+    OFFSET, an event ingested (or disliked) between two requests shifts every
+    later row, so the reader silently skips or repeats events.
+    """
+    after = None
+    if cursor is not None:
+        try:
+            after = cursor_codec.decode(cursor)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Malformed cursor")
+
     with db.connect() as conn:
-        rows = db.feed_rows(conn, user["id"])
-    return {"events": [to_event_card(r) for r in rows], "next_cursor": None}
+        rows = db.feed_rows(conn, user["id"], limit, after)
+
+    # db.feed_rows fetches limit+1. If it came back full there is another page,
+    # and the extra row is not part of this one.
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    next_cursor = cursor_codec.encode(rows[-1]["start_time"], rows[-1]["id"]) if has_more else None
+    return {"events": [to_event_card(r) for r in rows], "next_cursor": next_cursor}
 
 
 @app.post("/events/{event_id}/interaction", status_code=204)

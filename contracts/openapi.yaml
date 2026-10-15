@@ -125,9 +125,13 @@ paths:
         included. Events the user has disliked are left out; saved events stay,
         with their status.
 
-        The current version orders soonest first, ignores `limit` and `cursor`,
-        and always returns `next_cursor: null`. The real version pages with an
-        opaque cursor and ranks events using the user's interactions.
+        Ordered soonest first. Pass `next_cursor` back as `?cursor=` for the
+        following page; it is null on the last one. The cursor is opaque:
+        do not build or parse one, because the sort key changes when ranking
+        arrives. A cursor that cannot be read is a 422.
+
+        The real version additionally ranks events using the user's
+        interactions, which changes the order but not this shape.
       parameters:
         - name: limit
           in: query
@@ -151,6 +155,8 @@ paths:
                 $ref: "#/components/schemas/FeedPage"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /events/{id}/interaction:
     post:
