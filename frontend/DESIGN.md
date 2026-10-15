@@ -21,7 +21,7 @@ Five routes plus a query parameter for the detail panel. Everything except sign 
 | `/mine` | My list | Events the user marked **Must go** or **Might go**, soonest first. The same "By date" switch as Discover. |
 | `/?event=<id>`, `/mine?event=<id>` | Event detail | Everything about one event plus the three decision buttons. On wide screens it slides in as a column to the right of the list, which stays visible and usable beside it; on phones (under 900px) it slides in over the list, full screen. The link is shareable and Back closes it. |
 
-Every tile, on Discover and My list, marks an event on the user's list with an icon on the thumbnail's corner: a check on crimson for **Must go**, a star on amber for **Might go**. Every tile also has the **I'm interested** heart.
+Every tile, on Discover and My list, marks an event on the user's list with an icon on the thumbnail's corner: a check on crimson for **Must go**, a star on amber for **Might go**, with the same words in a colored label first in the tile's footer. Every tile also has the **I'm interested** heart.
 
 Multi-day events are not tiles on Discover, where a months-long exhibition would sit at the top of every day. A **Multi-day** button above the list opens a short, scrollable menu of all of them, and in the By date view each day's header has one listing those running that day. Choosing one opens the panel; the menu links to the Multi-day page.
 

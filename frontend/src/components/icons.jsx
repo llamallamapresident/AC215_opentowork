@@ -30,7 +30,7 @@ export function CheckIcon({ size = 16 }) {
   )
 }
 
-/** Maybe going: a star, "keep an eye on this one". */
+/** Might go: a star, "keep an eye on this one". */
 export function StarIcon({ size = 16 }) {
   return (
     <svg {...base} width={size} height={size} fill="currentColor" strokeWidth={1.5}>

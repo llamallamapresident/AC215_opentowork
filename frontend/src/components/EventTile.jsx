@@ -1,5 +1,6 @@
 // One row in Discover or My list: thumbnail left (with a corner icon when the event is on
-// the user's list: a check for Must go, a star for Might go), then the date line (with its end, or the
+// the user's list: a check for Must go, a star for Might go, named again in words in the
+// footer), then the date line (with its end, or the
 // date range of a multi-day event), title, organizer and place, as many tags as fit on
 // one line, and a footer with badges, the I'm interested heart, and one action button.
 //
@@ -26,7 +27,19 @@ const TAGS_SHOWN_ELSEWHERE = new Set(['multi-day', 'all-day'])
 // The icon on the thumbnail's corner for each rsvp_status.
 const STATUS = {
   going: { label: 'Must go', Icon: CheckIcon },
-  interested: { label: 'Maybe going', Icon: StarIcon },
+  interested: { label: 'Might go', Icon: StarIcon },
+}
+
+/** The footer's words for the corner icon: the same icon, small, and "Must go" or "Might go". */
+export function StatusLabel({ status }) {
+  const shown = STATUS[status]
+  if (!shown) return null
+  return (
+    <span key={status} className={`status-label status-label-${status}`}>
+      <shown.Icon size={12} />
+      {shown.label}
+    </span>
+  )
 }
 
 /** The thumbnail's corner icon. Keyed by status, so a change replays its pop-in. */
@@ -124,6 +137,7 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
           </ul>
         )}
         <div className="tile-foot">
+          <StatusLabel status={event.rsvp_status} />
           {span.multiDay && <span className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</span>}
           {event.category && <span className={`badge badge-${event.category}`}>{event.category}</span>}
           {error && <span className="error small">{error}</span>}

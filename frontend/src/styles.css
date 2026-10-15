@@ -350,7 +350,7 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 .badge-multiday { color: #ffd38a; background: rgba(255, 184, 77, 0.16); text-transform: none; }
 
 /* On the user's list: an icon on the thumbnail's corner instead of a text badge. A check
-   on crimson is Must go, a star on amber is Maybe going. Pops in when the status changes. */
+   on crimson is Must go, a star on amber is Might go. Pops in when the status changes. */
 .tile-media { position: relative; flex: none; align-self: flex-start; }
 .status-icon {
   position: absolute; top: -6px; right: -6px;
@@ -362,6 +362,14 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 .tile:hover .status-icon, .tile-active .status-icon { border-color: var(--surface); }
 .status-going { background: var(--crimson); color: #fff; }
 .status-interested { background: var(--maybe); color: #2a1d00; }
+/* The same status in words, first in the tile's footer. */
+.status-label {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 12px; font-weight: 600; padding: 2px 8px 2px 6px; border-radius: 999px;
+  animation: pop-in 320ms var(--ease) both;
+}
+.status-label-going { color: #ffb3c0; background: rgba(165, 28, 48, 0.3); }
+.status-label-interested { color: var(--maybe); background: rgba(255, 193, 69, 0.14); }
 @keyframes pop-in { from { transform: scale(0.3); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } }
 
 /* List + detail side by side. The panel's column is 0 wide until an event opens. The page
