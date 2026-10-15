@@ -1,29 +1,11 @@
 // The keyword search on Discover. What is typed shows at once; the URL (?q=) and the list
 // follow 250ms after the last keystroke, inside a view transition, so the tiles glide into
 // their new places instead of jumping on every letter. Back and shared links keep the
-// search, because it lives in the URL.
+// search, because it lives in the URL (useFilters.js).
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { CloseIcon, SearchIcon } from './icons.jsx'
 
 const DEBOUNCE_MS = 250
-
-/** [query, setQuery], kept in the URL as ?q=. */
-export function useQuery() {
-  const [params, setParams] = useSearchParams()
-  const query = params.get('q') ?? ''
-  function setQuery(next) {
-    setParams(
-      (p) => {
-        if (next.trim()) p.set('q', next)
-        else p.delete('q')
-        return p
-      },
-      { replace: true, viewTransition: true },
-    )
-  }
-  return [query, setQuery]
-}
 
 export default function SearchBar({ query, onChange }) {
   const [value, setValue] = useState(query)

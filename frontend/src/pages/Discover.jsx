@@ -6,17 +6,21 @@
 // day's header (MultiDayMenu), and have their own page. They stay in `events`, so the
 // panel can still open one.
 //
-// The search (?q=) and the tag filter (?tags=) narrow both the tiles and the multi-day
-// menus. Results show in either order, For you or By date.
+// The search (?q=), the type filter (?types=) and the tag filter (?tags=) narrow both the
+// tiles and the multi-day menus (useFilters.js). Results show in either order, For you or
+// By date.
 import { useEffect, useMemo, useState } from 'react'
 import api from '../api.js'
 import EventList, { SortToggle, useByDate } from '../components/EventList.jsx'
 import EventPanel, { useOpenEvent } from '../components/EventPanel.jsx'
 import MultiDayMenu from '../components/MultiDayMenu.jsx'
-import SearchBar, { useQuery } from '../components/SearchBar.jsx'
-import TagFilter, { SelectedTags, useTags } from '../components/TagFilter.jsx'
-import { matchesQuery, matchesTags } from '../filters.js'
-import { isMultiDay, prettyTag } from '../format.js'
+import FilterChips from '../components/FilterChips.jsx'
+import SearchBar from '../components/SearchBar.jsx'
+import TagFilter from '../components/TagFilter.jsx'
+import TypeFilter from '../components/TypeFilter.jsx'
+import { isFiltering, matchesFilters } from '../filters.js'
+import { isMultiDay } from '../format.js'
+import { useFilters } from '../useFilters.js'
 import { withViewTransition } from '../motion.js'
 
 export default function Discover() {
@@ -24,13 +28,12 @@ export default function Discover() {
   const [error, setError] = useState(null)
   const [byDate, setByDate] = useByDate()
   const panel = useOpenEvent(events) // which event ?event=<id> points at, if any
-  const [query, setQuery] = useQuery()
-  const [tags, setTags] = useTags()
-  const filtering = query.trim() !== '' || tags.length > 0
+  const { filters, update, clearAll } = useFilters()
+  const filtering = isFiltering(filters)
   const [regular, multiDay] = useMemo(() => {
-    const shown = (events ?? []).filter((e) => matchesQuery(e, query) && matchesTags(e, tags))
+    const shown = (events ?? []).filter((e) => matchesFilters(e, filters))
     return [shown.filter((e) => !isMultiDay(e)), shown.filter(isMultiDay)]
-  }, [events, query, tags])
+  }, [events, filters])
 
   useEffect(() => {
     api
@@ -61,26 +64,19 @@ export default function Discover() {
 
       {/* Named, so view transitions leave it in place. */}
       <div className="toolbar" style={{ viewTransitionName: 'toolbar' }}>
-        <SearchBar query={query} onChange={setQuery} />
-        <TagFilter events={events ?? []} selected={tags} onChange={setTags} />
+        <SearchBar query={filters.q} onChange={(q) => update({ q })} />
+        <TypeFilter events={events ?? []} selected={filters.types} onChange={(types, opts) => update({ types }, opts)} />
+        <TagFilter events={events ?? []} selected={filters.tags} onChange={(tags, opts) => update({ tags }, opts)} />
         <MultiDayMenu events={multiDay} grouped />
-        <SelectedTags selected={tags} onChange={setTags} />
+        <FilterChips filters={filters} update={update} />
       </div>
 
       {events && filtering && regular.length + multiDay.length > 0 && (
         <p className="results-line fade-in" key={`${regular.length}-${multiDay.length}`}>
           {regular.length} {regular.length === 1 ? 'event' : 'events'}
           {multiDay.length > 0 && ` and ${multiDay.length} multi-day`}
-          {query.trim() && ` match “${query.trim()}”`}
-          {tags.length > 0 && ` tagged ${tags.map(prettyTag).join(' or ')}`}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              setQuery('')
-              setTags([])
-            }}
-          >
+          {filters.q.trim() ? ` match “${filters.q.trim()}” and your filters` : ' match your filters'}
+          <button type="button" className="link-button" onClick={clearAll}>
             Clear all
           </button>
         </p>
@@ -90,7 +86,7 @@ export default function Discover() {
       {!events && !error && <p className="muted fade-in">Loading…</p>}
       {events && regular.length === 0 && (
         <div className="placeholder fade-in">
-          {filtering ? 'No events match. Try fewer words or other tags.' : 'Nothing upcoming. Check back later.'}
+          {filtering ? 'No events match. Try fewer words, or other types or tags.' : 'Nothing upcoming. Check back later.'}
         </div>
       )}
 

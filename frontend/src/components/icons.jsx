@@ -82,3 +82,15 @@ export function TagIcon({ size = 16 }) {
     </svg>
   )
 }
+
+/** Type: four squares, the main kinds of event. */
+export function TypeIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    </svg>
+  )
+}

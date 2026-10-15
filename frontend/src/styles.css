@@ -208,9 +208,38 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
   animation: pop-in 280ms var(--ease) both;
 }
 .tag.tag-selected:hover { background: rgba(165, 28, 48, 0.4); }
-/* The selected tags take their own line at the bottom of the toolbar. */
-.selected-tags { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.selected-tags .link-button { font-size: 13px; color: var(--muted); }
+/* The active filters take their own line at the bottom of the toolbar (FilterChips.jsx). */
+.filter-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.filter-chips .link-button { font-size: 13px; color: var(--muted); }
+.tag.chip-type { display: inline-flex; align-items: center; gap: 6px; animation: pop-in 280ms var(--ease) both; }
+.tag.chip-type-career { color: #9cc0ff; border-color: rgba(86, 126, 187, 0.6); background: rgba(86, 126, 187, 0.18); }
+.tag.chip-type-social { color: #ff9fb3; border-color: rgba(224, 96, 126, 0.6); background: rgba(224, 96, 126, 0.18); }
+.tag.chip-type-academic { color: #8fe0b8; border-color: rgba(76, 175, 133, 0.6); background: rgba(76, 175, 133, 0.18); }
+.tag.chip-type-other { color: var(--text); border-color: var(--muted); background: var(--surface-hover); }
+
+/* Type filter (TypeFilter.jsx): one row per type. */
+.type-menu { width: 280px; padding-bottom: 4px; }
+.type-rows { padding: 2px 0 4px; }
+.type-row {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+  border: 0; background: transparent; color: var(--text); font-size: 14px; text-align: left;
+  transition: background-color var(--quick) ease;
+}
+.type-row:hover { background: var(--surface-hover); }
+.type-name { flex: 1; }
+.type-dot { width: 10px; height: 10px; border-radius: 999px; flex: none; }
+.type-dot-career { background: #567ebb; }
+.type-dot-social { background: #e0607e; }
+.type-dot-academic { background: #4caf85; }
+.type-dot-other { background: #7b808a; }
+.type-check {
+  width: 20px; height: 20px; flex: none; border-radius: 6px; border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center; color: #fff;
+  transition: background-color var(--quick) ease, border-color var(--quick) ease;
+}
+.type-row.on .type-check { background: var(--crimson); border-color: var(--crimson); }
+.type-check svg { animation: pop-in 240ms var(--ease) both; }
+.menu-note { margin: 0; padding: 8px 14px 6px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
 
 /* Dropdowns (Dropdown.jsx): a menu under its button that eases in and out. */
 .dropdown { position: relative; }
@@ -227,6 +256,11 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 }
 .dropdown-left { left: 0; transform-origin: top left; }
 .dropdown-right { right: 0; transform-origin: top right; }
+/* Phones: a menu spans the screen under its button, wherever the button sits. Fixed
+   with no top or bottom keeps it at its place in the flow, just under the button. */
+@media (max-width: 600px) {
+  .dropdown-menu { position: fixed; top: auto; left: 16px; right: 16px; width: auto; max-width: none; margin-top: 6px; }
+}
 .dropdown-closing { animation: menu-out 140ms ease-in both; pointer-events: none; }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-6px) scale(0.97); } }
 @keyframes menu-out { to { opacity: 0; transform: translateY(-4px) scale(0.98); } }

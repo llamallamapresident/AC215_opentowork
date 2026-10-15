@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { matchesQuery, matchesTags, parseTags, queryWords, recommendedTags, suggestTags, tagCounts } from './filters.js'
+import {
+  NO_FILTERS,
+  isFiltering,
+  matchesFilters,
+  matchesQuery,
+  matchesTags,
+  matchesTypes,
+  parseTags,
+  queryWords,
+  recommendedTags,
+  suggestTags,
+  tagCounts,
+  typeCounts,
+  typeOf,
+} from './filters.js'
 
 const event = {
   title: 'Café Chat: AI in Healthcare',
@@ -65,5 +79,27 @@ describe('tags', () => {
     expect(suggestTags(counts, 'free f').map((s) => s.tag)).toEqual(['free-food'])
     expect(suggestTags(counts, 'f', ['free-food']).map((s) => s.tag)).toEqual(['fair', 'food-truck'])
     expect(suggestTags(counts, '  ')).toEqual([])
+  })
+})
+
+describe('types', () => {
+  const feed = [
+    { category: 'career', tags: ['ai'] },
+    { category: 'social', tags: ['free-food'] },
+    { category: null, tags: [] },
+    { category: 'career', tags: ['free-food'] },
+  ]
+
+  it('counts events without a category as other', () => {
+    expect(typeOf(feed[2])).toBe('other')
+    expect(typeCounts(feed)).toEqual({ academic: 0, career: 2, social: 1, other: 1 })
+  })
+
+  it('matches any selected type, and combines with tags and the search', () => {
+    expect(feed.filter((e) => matchesTypes(e, ['career', 'other']))).toHaveLength(3)
+    const f = { ...NO_FILTERS, types: ['career'], tags: ['free-food'] }
+    expect(feed.filter((e) => matchesFilters(e, f))).toEqual([feed[3]])
+    expect(isFiltering(NO_FILTERS)).toBe(false)
+    expect(isFiltering(f)).toBe(true)
   })
 })

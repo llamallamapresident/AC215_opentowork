@@ -1,5 +1,10 @@
-// Narrowing Discover down: keyword search (?q=) and tags (?tags=a,b). Pure functions;
-// Discover applies them to the feed it already has, so filtering needs no backend call.
+// Narrowing Discover down: keyword search (?q=), types (?types=a,b) and tags (?tags=a,b).
+// Pure functions; Discover applies them to the feed it already has, so filtering needs no
+// backend call.
+//
+// A *type* is the event's main kind, `category` in the API: academic, career, social or
+// other. A *tag* is one of the many finer labels from the extractor's vocabulary (ai,
+// exhibition, free-food). The UI keeps the two words distinct.
 import { prettySourceId, prettyTag } from './format.js'
 
 // Lowercase, without accents, so "cafe" finds "Café".
@@ -112,3 +117,39 @@ export function suggestTags(counts, typed, selected = [], limit = 8) {
   const contains = open.filter(({ tag }) => !starts.some((s) => s.tag === tag) && name(tag).includes(needle))
   return [...starts, ...contains].slice(0, limit)
 }
+
+// --- Types -----------------------------------------------------------------------------
+
+/** Every type, in the order the Type menu lists them. */
+export const TYPES = ['academic', 'career', 'social', 'other']
+
+/** The event's type; an event without a category counts as other, as its thumbnail does. */
+export const typeOf = (event) => (TYPES.includes(event.category) ? event.category : 'other')
+
+/** 'career' -> 'Career'. */
+export const prettyType = (type) => type[0].toUpperCase() + type.slice(1)
+
+/** How many events of each type: { academic: 3, career: 8, ... }. */
+export function typeCounts(events) {
+  const counts = Object.fromEntries(TYPES.map((type) => [type, 0]))
+  for (const event of events) counts[typeOf(event)] += 1
+  return counts
+}
+
+/** True when the event is one of the types. No types matches everything. */
+export function matchesTypes(event, types) {
+  return types.length === 0 || types.includes(typeOf(event))
+}
+
+// --- All together ----------------------------------------------------------------------
+
+/** The filters as Discover keeps them in the URL. */
+export const NO_FILTERS = { q: '', types: [], tags: [] }
+
+/** True when the event passes every filter: the search, the types and the tags. */
+export function matchesFilters(event, filters) {
+  return matchesQuery(event, filters.q) && matchesTypes(event, filters.types) && matchesTags(event, filters.tags)
+}
+
+/** True when any filter is set. */
+export const isFiltering = (filters) => filters.q.trim() !== '' || filters.types.length > 0 || filters.tags.length > 0

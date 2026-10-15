@@ -2,33 +2,14 @@
 //   - type, and matching tag names come up as you type (arrow keys and Enter work);
 //   - or tap one of the recommended tags: those of events the user saved or hearted,
 //     or the most common ones until there are any (filters.js recommendedTags).
-// Selected tags show as chips under the toolbar (SelectedTags), each removable. An event
-// shows when it has any of them. They live in the URL as ?tags=a,b.
+// Selected tags show as chips under the toolbar (FilterChips), each removable. An event
+// shows when it has any of them. They live in the URL as ?tags=a,b (useFilters.js).
+// `onChange(tags, { animate })` takes the new list.
 import { useId, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import Dropdown from './Dropdown.jsx'
 import { ChevronIcon, CloseIcon, TagIcon } from './icons.jsx'
-import { parseTags, recommendedTags, suggestTags, tagCounts } from '../filters.js'
+import { recommendedTags, suggestTags, tagCounts } from '../filters.js'
 import { prettyTag } from '../format.js'
-
-/** [tags, setTags], kept in the URL as ?tags=a,b. */
-export function useTags() {
-  const [params, setParams] = useSearchParams()
-  const tags = useMemo(() => parseTags(params.get('tags')), [params])
-  // `animate`: glide the list into place. Off for picks inside the open menu, where a
-  // page-wide transition would swallow a quick second click.
-  function setTags(next, { animate = true } = {}) {
-    setParams(
-      (p) => {
-        if (next.length) p.set('tags', next.join(','))
-        else p.delete('tags')
-        return p
-      },
-      { replace: true, viewTransition: animate },
-    )
-  }
-  return [tags, setTags]
-}
 
 /** The Tags button and its menu. `events` is the whole feed, before any filter. */
 export default function TagFilter({ events, selected, onChange }) {
@@ -45,7 +26,7 @@ export default function TagFilter({ events, selected, onChange }) {
   )
 
   return (
-    <Dropdown label={label} ariaLabel={`Filter by tag${selected.length ? `, ${selected.length} selected` : ''}`} buttonClassName="btn btn-small toolbar-button" menuClassName="tag-menu">
+    <Dropdown label={label} ariaLabel={`Filter by tag${selected.length ? `, ${selected.length} selected` : ''}`} buttonClassName="btn btn-small toolbar-button" align="right" menuClassName="tag-menu">
       <TagMenu counts={counts} recommended={recommended} selected={selected} onChange={onChange} />
     </Dropdown>
   )
@@ -151,30 +132,5 @@ function TagMenu({ counts, recommended, selected, onChange }) {
         </section>
       )}
     </>
-  )
-}
-
-/** The selected tags as chips under the toolbar, each one removable. */
-export function SelectedTags({ selected, onChange }) {
-  if (selected.length === 0) return null
-  return (
-    <div className="selected-tags" aria-label="Tag filters">
-      {selected.map((tag) => (
-        <button
-          key={tag}
-          type="button"
-          className="tag tag-selected"
-          aria-label={`Remove tag ${prettyTag(tag)}`}
-          onClick={() => onChange(selected.filter((t) => t !== tag))}
-        >
-          {prettyTag(tag)} <CloseIcon size={10} />
-        </button>
-      ))}
-      {selected.length > 1 && (
-        <button type="button" className="link-button" onClick={() => onChange([])}>
-          Clear tags
-        </button>
-      )}
-    </div>
   )
 }

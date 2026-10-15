@@ -2,7 +2,6 @@ THINGS TO FIX NOW
 
 IMPORTANT: CREATE A SEPARATE COMMIT FOR EACH MAJOR FEATURE; CHECK OFF FEATURES AS THEY'RE COMPLETED, DON'T DELETE THEM. UPDATE CLAUDE.MD AS NEEDED
 
-- Currently, there is a difference between main tags (Social, Career, Academic, etc.) and subtags (climate, arts, exhibition, etc.). Users should be able to filter by main tag, a feature that doesn't appear to be currently available. From now on, let's refer to main tags as "Type" rather "tags," to keep them distinct.
 - Regarding filtering: in addition to narrowing down to certain tags and types, users should be able to hide certain tags and types.
 - Add icons for the "Add to Calendar" buttons for Google, Outlook, and Apple.
 - Add a button to "jump to a day" so that users can select on a calendar which day they'd like to see events for.
@@ -22,6 +21,8 @@ IGNORE EVERYTHING BELOW THIS TEXT - CONSIDERATIONS FOR LATER
 - Search features should exist for "My List" as well
 - Suggest events by location. First contingent on pulling data from more sources. Add a way to change university affiliation from settings.
 
+
+
 COMPLETED
 
 - [x] Create an entirely different view for multi-day events. Multi-day events should no longer be treated as individual cards on the normal Discoveer page. On the normal event view, add a button that gives a drop-down list of the multi-day events on that day. This is a brief list (possibly scrollable, if the list is too long) that does not detract from the rest of the actual event cards.
@@ -35,3 +36,4 @@ COMPLETED
 - [x] Ensure smooth animations throughout.
 - [x] The Yardbird logo is not rendering for me.
 - [x] The "Must Go" and "Might Go" icons that show are great, but also add indicator text as well ("Must Go" and "Might Go" to make it more intuitive).
+- [x] Currently, there is a difference between main tags (Social, Career, Academic, etc.) and subtags (climate, arts, exhibition, etc.). Users should be able to filter by main tag, a feature that doesn't appear to be currently available. From now on, let's refer to main tags as "Type" rather "tags," to keep them distinct.
