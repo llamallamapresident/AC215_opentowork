@@ -18,10 +18,10 @@ Five routes plus a query parameter for the detail panel. Everything except sign 
 | `/login`, `/register` | Sign in | Centered card: email, password, one button, link to the other form. |
 | `/` | Discover | Every upcoming event, in the order the backend returns it ("For you"), or with `?sort=date` grouped under a header per day, events still running from earlier days first under "Happening now". Two-column list of square thumbnails. |
 | `/multi-day` | Multi-day | Exhibitions, festivals and conferences that run for days, which Discover does not show as tiles: "Happening now" (ending soonest first), then "Coming up". Same tiles and panel, and the same search, Type and Tags filters as Discover, counting multi-day events only. |
-| `/mine` | My list | Events the user marked **Must go** or **Might go**, soonest first. The same "By date" switch as Discover. |
+| `/mine` | My list | Events the user marked **I'm Going** or **Maybe I'll Go**, soonest first. The same "By date" switch as Discover. |
 | `/?event=<id>`, `/mine?event=<id>` | Event detail | Everything about one event plus the three decision buttons. On wide screens it slides in as a column to the right of the list, which stays visible and usable beside it; on phones (under 900px) it slides in over the list, full screen. The link is shareable and Back closes it. |
 
-Every tile, on Discover and My list, marks an event on the user's list with an icon on the thumbnail's corner: a check on crimson for **Must go**, a star on amber for **Might go**, On the tile, **Must go** is a toggle to the right of the heart: outlined when off, solid crimson with a check when on, and pressing it again undoes it (the RSVP is removed; the heart is left alone). It keeps its width and place, so nothing shifts. A **Might go** status shows as a solid amber badge to the left of the heart; pressing it takes Might go back the same way. In the panel, Must go and Might go are both toggles: pressed again, each undoes itself. Setting Must go (tile or panel) sends a small burst of crimson and gold confetti from the button; Might go a smaller, softer amber one (`celebrate.js`; none with reduced motion). Every tile also has the **I'm interested** heart.
+The going button reads **I'll Go!** until it is pressed, then **I'm Going!** (the status's name everywhere else). Every tile, on Discover and My list, marks an event on the user's list with an icon on the thumbnail's corner: a check on crimson for **I'm Going**, a star on amber for **Maybe I'll Go**, On the tile, **I'm Going** is a toggle to the right of the heart: outlined when off, solid crimson with a check when on, and pressing it again undoes it (the RSVP is removed; the heart is left alone). It keeps its width and place, so nothing shifts. A **Maybe I'll Go** status shows as a solid amber badge to the left of the heart; pressing it takes Maybe I'll Go back the same way. In the panel, I'm Going and Maybe I'll Go are both toggles: pressed again, each undoes itself. Setting I'm Going (tile or panel) sends a small burst of crimson and gold confetti from the button; Maybe I'll Go a smaller, softer amber one (`celebrate.js`; none with reduced motion). Every tile also has the **I'm interested** heart.
 
 An event's place is a link wherever it shows (the tile's organizer line, the panel): a venue opens Google Maps, by its address when there is one, otherwise by its name near Harvard; an online event (tagged `virtual`, or a place that is a Zoom link) shows as **Online** and links to the event's page, where the join details are (`format.js eventPlace`).
 
@@ -35,7 +35,7 @@ Multi-day events are not tiles on Discover, where a months-long exhibition would
 
 **Hiding.** Types and tags can be hidden as well as picked. The Tags menu starts with a **Show only | Hide** switch that decides what a pick does; hidden tags live in `?hide_tags=`. An event shows when it passes the search, has one of the Show only types and tags (when there are any), and has none of the hidden ones. A type or tag is never in both lists: picking one takes it out of the other. Hidden filters show as dashed, struck-through chips with an eye-off icon.
 
-**Tags** is the button beside the search. Its menu offers **Quick picks** at the top (always **free food**, with its count) and two ways to pick: type, and matching tag names come up as you type (most common first; arrows and Enter work), or tap a recommended tag. Recommended tags come from the events the user marked Must go, Might go or I'm interested (Must go weighs most); until there are any, the most common tags in the feed show instead, as "Popular right now". Selected tags show as removable chips under the toolbar and live in the URL as `?tags=a,b`; an event shows when it has any of them. They combine with the search.
+**Tags** is the button beside the search. Its menu offers **Quick picks** at the top (always **free food**, with its count) and two ways to pick: type, and matching tag names come up as you type (most common first; arrows and Enter work), or tap a recommended tag. Recommended tags come from the events the user marked I'm Going, Maybe I'll Go or I'm interested (I'm Going weighs most); until there are any, the most common tags in the feed show instead, as "Popular right now". Selected tags show as removable chips under the toolbar and live in the URL as `?tags=a,b`; an event shows when it has any of them. They combine with the search.
 
 Every tile's date line includes the end: a time range, "All day", a date range for a multi-day event, or "Ongoing · until <date>" once it has started. Multi-day events carry a "Multi-day · 4 days" badge on the tile and the panel. Tiles show as many tags as fit on one line.
 
@@ -75,16 +75,16 @@ Errors from the API (`{detail: ...}`) show in red under the button.
   +--------+  Wed, Oct 14 - 11:00 AM          +--------+  Thu, Oct 16 - 1:00 PM
   | thumb  |  Fall Career Fair: Tech & Eng    | thumb  |  Resume Clinic: Drop-In
   |  1:1   |  Career Center - Ballroom        |  1:1   |  Career Center - Room 210
-  +--------+  career   [ Must go ]            +--------+  career   [ Must go ]
+  +--------+  career   [ I'm Going ]            +--------+  career   [ I'm Going ]
 
   +--------+  Fri, Oct 17 - 7:00 PM           +--------+  ...
   | thumb  |  Fall Formal
   |  1:1   |  Student Union - Great Hall
-  +--------+  social   [ Must go ]
+  +--------+  social   [ I'm Going ]
 ```
 
 One tile per event: square thumbnail, date line, title, organizer and place, category
-badge, and a **Must go** shortcut. Clicking anywhere else on the tile opens the detail
+badge, and a **I'm Going** shortcut. Clicking anywhere else on the tile opens the detail
 panel. The thumbnail falls back to a colored square with the event's initials when
 `image_url` is null or the image fails to load (the fixtures point at example.edu).
 
@@ -107,7 +107,7 @@ panel. The thumbnail falls back to a colored square with the event's initials wh
   |                                                            |
   |  +------------------------------------------------------+  |
   |  |  Your call                                           |  |
-  |  |  [ Must go! RSVP ^ ]   [ Might go ]   [ Not for me ] |  |
+  |  |  [ I'm Going! RSVP ^ ]   [ Maybe I'll Go ]   [ Not for me ] |  |
   |  |  RSVP required (or: Walk-ins welcome)                |  |
   |  +------------------------------------------------------+  |
   |                                                            |
@@ -143,7 +143,7 @@ panel. The thumbnail falls back to a colored square with the event's initials wh
 ```
 
 Same tile as Discover, with a Remove button. Empty state: "Nothing saved
-yet. Mark something Must go or Might go on Discover."
+yet. Mark something I'm Going or Maybe I'll Go on Discover."
 
 ## 2. The three decisions
 
@@ -152,11 +152,11 @@ recommender learns from, and it decides which list the event sits in.
 
 | Button | Means | Frontend does | API calls |
 |---|---|---|---|
-| **Must go! RSVP** | I'm going. Take me to sign up. | Opens `rsvp_url` in a new tab when there is one. Marks the event *going* and puts it on My list. | `POST /events/{id}/rsvp` `{status: "going"}` and `POST /events/{id}/interaction` `{action: "like"}` |
-| **Might go** | Save it so I don't forget. | Marks the event *interested* and puts it on My list. Pressed again (or the tile's Might go badge), it comes off My list; the heart stays. | `POST /events/{id}/rsvp` `{status: "interested"}` and `POST /events/{id}/interaction` `{action: "like"}` |
-| **Not for me** | Hide it. Show me less like this. | Marks the event but keeps it on screen, dimmed with **Undo**, until the user leaves the page; from then on it is gone from Discover (and from My list if it was there). Pressing it again, or Undo, takes it back and restores any Must go, Might go or heart it had. | `POST /events/{id}/interaction` `{action: "dislike"}`, plus `DELETE /events/{id}/rsvp` if it was saved. Undo: `{action: "like"}` if it was hearted, else `"skip"`, plus `POST /events/{id}/rsvp` with its old status |
+| **I'm Going! RSVP** | I'm going. Take me to sign up. | Opens `rsvp_url` in a new tab when there is one. Marks the event *going* and puts it on My list. | `POST /events/{id}/rsvp` `{status: "going"}` and `POST /events/{id}/interaction` `{action: "like"}` |
+| **Maybe I'll Go** | Save it so I don't forget. | Marks the event *interested* and puts it on My list. Pressed again (or the tile's Maybe I'll Go badge), it comes off My list; the heart stays. | `POST /events/{id}/rsvp` `{status: "interested"}` and `POST /events/{id}/interaction` `{action: "like"}` |
+| **Not for me** | Hide it. Show me less like this. | Marks the event but keeps it on screen, dimmed with **Undo**, until the user leaves the page; from then on it is gone from Discover (and from My list if it was there). Pressing it again, or Undo, takes it back and restores any I'm Going, Maybe I'll Go or heart it had. | `POST /events/{id}/interaction` `{action: "dislike"}`, plus `DELETE /events/{id}/rsvp` if it was saved. Undo: `{action: "like"}` if it was hearted, else `"skip"`, plus `POST /events/{id}/rsvp` with its old status |
 
-In the panel, Must go and Might go sit on top; below them, one under the other, are the two
+In the panel, I'm Going and Maybe I'll Go sit on top; below them, one under the other, are the two
 signals for the recommender, each with a short note: **I'm interested** ("More like this in
 your feed") and **Not for me** with a thumb-down ("Hide it and see fewer like it").
 
@@ -223,7 +223,7 @@ Each step ends with something you can click on. Status as of 2026-10-12.
 2. **Sign in and register (done).** Token in localStorage, a wrapper that redirects signed-out
    users to `/login`, Sign out.
 3. **Discover (done).** The tile component, the two-column grid, the image placeholder, the
-   Must go shortcut.
+   I'm Going shortcut.
 4. **Event detail (done).** The panel, all sections from the wireframe, the three decisions
    working against the mock.
 5. **My list (done).** Filter, badge, Remove, empty state.

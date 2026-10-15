@@ -161,7 +161,7 @@ export default function EventPanel({ event, onChange, onClose }) {
   const span = eventSpan(event)
   const when = formatWhenLong(event)
   let signUp = 'The organizer does not say whether sign-up is needed. Check the event page.'
-  if (event.rsvp_url) signUp = 'RSVP required. Must go opens the sign-up page in a new tab.'
+  if (event.rsvp_url) signUp = "RSVP required. I'll Go! opens the sign-up page in a new tab."
   else if (tags.includes('registration-required')) signUp = 'Registration required. See the event page to sign up.'
   else if (tags.includes('walk-in')) signUp = 'Walk-ins welcome. No sign-up needed.'
 
@@ -237,7 +237,7 @@ export default function EventPanel({ event, onChange, onClose }) {
             disabled={busy !== null || dismissed}
             onClick={(e) => (going ? decide('going', undoMustGo) : decide('going', mustGo, e.currentTarget))}
           >
-            {going ? 'Going ✓' : busy === 'going' ? 'Saving…' : event.rsvp_url ? 'Must go! RSVP ↗' : 'Must go!'}
+            {going ? "I'm Going! ✓" : busy === 'going' ? 'Saving…' : event.rsvp_url ? "I'll Go! RSVP ↗" : "I'll Go!"}
           </button>
           <button
             type="button"
@@ -247,7 +247,7 @@ export default function EventPanel({ event, onChange, onClose }) {
             disabled={busy !== null || dismissed}
             onClick={(e) => (interested ? decide('interested', undoMightGo) : decide('interested', mightGo, e.currentTarget))}
           >
-            {interested ? 'Might go ✓' : busy === 'interested' ? 'Saving…' : 'Might go'}
+            {interested ? "Maybe I'll Go ✓" : busy === 'interested' ? 'Saving…' : "Maybe I'll Go"}
           </button>
         </div>
         <p className="decision-note">{signUp}</p>

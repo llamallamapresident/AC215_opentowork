@@ -4,7 +4,7 @@
 // use these, so the rules live in one place.
 import api from './api.js'
 
-/** Must go: open the sign-up page, mark going, save to My list, tell the recommender. */
+/** I'm Going: open the sign-up page, mark going, save to My list, tell the recommender. */
 export async function mustGo(event) {
   // Open the sign-up page before any await: browsers only allow window.open while
   // still inside the click, and an await ends that window.
@@ -14,7 +14,7 @@ export async function mustGo(event) {
 }
 
 /**
- * Undo Must go: take it off My list. The heart (the recommender's like) stays as it is;
+ * Undo I'm Going: take it off My list. The heart (the recommender's like) stays as it is;
  * the user only changed their plans.
  */
 export async function undoMustGo(event) {
@@ -22,13 +22,13 @@ export async function undoMustGo(event) {
   return { ...event, rsvp_status: 'none' }
 }
 
-/** Might go: save to My list, tell the recommender. */
+/** Maybe I'll Go: save to My list, tell the recommender. */
 export async function mightGo(event) {
   await Promise.all([api.setRsvp(event.id, 'interested'), api.recordInteraction(event.id, 'like')])
   return { ...event, rsvp_status: 'interested', liked: true }
 }
 
-/** Undo Might go: take it off My list. The heart stays, as with undoing Must go. */
+/** Undo Maybe I'll Go: take it off My list. The heart stays, as with undoing I'm Going. */
 export async function undoMightGo(event) {
   await api.deleteRsvp(event.id)
   return { ...event, rsvp_status: 'none' }
@@ -54,7 +54,7 @@ export async function notForMe(event) {
 /**
  * Undo Not for me: a later signal replaces the dislike (the feed hides an event only
  * while its latest signal is a dislike): a like if it was hearted before, else a skip.
- * A Must go or Might go it had is restored.
+ * An I'm Going or Maybe I'll Go it had is restored.
  */
 export async function undoNotForMe(event) {
   const before = event.dismissed

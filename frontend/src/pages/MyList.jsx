@@ -1,4 +1,4 @@
-// My list: the events the user answered Must go or Might go to, soonest first, or grouped
+// My list: the events the user answered I'm Going or Maybe I'll Go to, soonest first, or grouped
 // by day with "By date". This is the backend's /me/rsvps, which the design treats as the
 // user's private list; the badge on each tile says which answer it was.
 import api from '../api.js'
@@ -27,7 +27,7 @@ export default function MyList() {
       {error && <p className="error fade-in">Could not load your list: {error}</p>}
       {!events && !error && <p className="muted loading">Loading…</p>}
       {events && events.length === 0 && (
-        <div className="placeholder fade-in">Nothing saved yet. Mark something Must go or Might go on Discover.</div>
+        <div className="placeholder fade-in">Nothing saved yet. Press I'll Go! or Maybe I'll Go on Discover.</div>
       )}
 
       <div className={`split${panel.isOpen && events ? ' split-open' : ''}`}>

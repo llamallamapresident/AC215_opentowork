@@ -71,7 +71,7 @@ cd llm-service && pip install -r requirements.txt && uvicorn main:app --port 800
 - Extractor LLM path with no Gemini key: run `python extractor/dev/fake_gemini.py` and start llm-service with `UPSTREAM_BASE_URL=http://127.0.0.1:8002/v1beta UPSTREAM_API_KEY=fake`. Career Services events then flow through the real gateway; the fake's invented event must be rejected.
 - Contracts: `python contracts/validate_fixtures.py` and `npx --yes @redocly/cli@latest lint contracts/openapi.yaml` (both run in CI on every push).
 - Frontend: `cd frontend && npm test` (Vitest: formatters and the mock backend's behavior).
-- End to end: `docker compose up --build`, then check the things listed under "How to run", sign up at http://localhost:5173, and press Must go on an event. It should add a row: `docker compose exec postgres psql -U yardbird -c "select * from rsvps"`.
+- End to end: `docker compose up --build`, then check the things listed under "How to run", sign up at http://localhost:5173, and press I'm Going on an event. It should add a row: `docker compose exec postgres psql -U yardbird -c "select * from rsvps"`.
 - Backend: `cd backend && pip install -r requirements-dev.txt && pytest` against a running Postgres (`docker compose up -d postgres`, then `alembic upgrade head`). Tests create their own users and events.
 - llm-service: `cd llm-service && pip install -r requirements-dev.txt && python -m pytest tests -q` (no key, no network).
 - Without Docker, any Postgres 16+ works for the backend; set `DATABASE_URL`. On Windows, `pip install pgserver` (Python ≤ 3.12 wheels) gives a local one. Keep venvs on a short path: psycopg's DLL fails to load past the 260-character path limit, which the OneDrive repo path hits.

@@ -3,7 +3,6 @@ THINGS TO FIX NOW
 IMPORTANT: CREATE A SEPARATE COMMIT FOR EACH MAJOR FEATURE; CHECK OFF FEATURES AS THEY'RE COMPLETED, DON'T DELETE THEM. UPDATE CLAUDE.MD AS NEEDED
 
 
-
 IGNORE EVERYTHING BELOW THIS TEXT - CONSIDERATIONS FOR LATER
 - Change mail logos to official ones
 - Create onboarding - select interests (e.g., tech, art, etc.). ALSO, users should be able to select their interests through a settings page at any time.
@@ -18,6 +17,7 @@ IGNORE EVERYTHING BELOW THIS TEXT - CONSIDERATIONS FOR LATER
 - Sub-types of multi-day events: multi-month long exhibits vs. couple-day/week-long festivals or showcases
 - Search features should exist for "My List" as well
 - Suggest events by location. First contingent on pulling data from more sources. Add a way to change university affiliation from settings.
+- Friends - 
 
 
 
@@ -53,3 +53,4 @@ COMPLETED
 - [x] Make a cool yet subtle "explosion/confetti" animation when "Must Go" is selected. Do the same for "Might Go," but subtler.
 - [x] For some events, their descriptions aren't showing up (e.g., Two-Part B2C Hackathon: Concept Testing with AI). Make sure that for all sources, a description is captured.
 - [x] Similarly, for som events, their locations aren't showing up (e.g., Leaders in Tech Series: AI in National Security, Widener Library Tour for HUID Holders, etc.). All location names should be clickable.
+- [x] Change "Must Go" to "I'm Going!" and "Maybe Going" to "Maybe I'll Go" (the button reads "I'll Go!" until pressed, then "I'm Going!")

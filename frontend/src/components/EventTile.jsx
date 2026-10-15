@@ -1,10 +1,10 @@
 // One row in Discover or My list: thumbnail left (with a corner icon when the event is on
-// the user's list: a check for Must go, a star for Might go, named again in words beside
+// the user's list: a check for I'm Going, a star for Maybe I'll Go, named again in words beside
 // the heart), then the date line (with its end, or the
 // date range of a multi-day event), title, organizer and place, as many tags as fit on
 // one line, and a footer with badges, the I'm interested heart, and one action button.
 //
-// Every tile has the heart and a Must go toggle (pressed again, it undoes); a Might go
+// Every tile has the heart and an I'm Going toggle (pressed again, it undoes); a Maybe I'll Go
 // badge, when set, is a button that undoes it too; mode="mine"
 // adds Remove. Each reports the event's new state through onChange: the updated card, or
 // null to remove it.
@@ -29,8 +29,8 @@ const TAGS_SHOWN_ELSEWHERE = new Set(['multi-day', 'all-day'])
 
 // The icon on the thumbnail's corner for each rsvp_status.
 const STATUS = {
-  going: { label: 'Must go', Icon: CheckIcon },
-  interested: { label: 'Might go', Icon: StarIcon },
+  going: { label: "I'm Going!", Icon: CheckIcon },
+  interested: { label: "Maybe I'll Go", Icon: StarIcon },
 }
 
 /** The thumbnail's corner icon. Keyed by status, so a change replays its pop-in. */
@@ -141,21 +141,21 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
               </button>
             </span>
           ) : (
-            // Fixed order, so nothing shifts when a status changes: the Might go badge
-            // (when set) appears to the left, the heart and Must go keep their places.
+            // Fixed order, so nothing shifts when a status changes: the Maybe I'll Go badge
+            // (when set) appears to the left, the heart and I'm Going keep their places.
             <span className="tile-actions">
-              {/* Might go is set from the panel; here it can be taken back, like Must go. */}
+              {/* Maybe I'll Go is set from the panel; here it can be taken back, like I'm Going. */}
               {event.rsvp_status === 'interested' && (
                 <button
                   type="button"
                   className="status-label status-label-interested"
                   aria-pressed="true"
-                  title="Might go. Click to undo."
+                  title="Maybe I'll Go. Click to undo."
                   onClick={() => run(undoMightGo)}
                   disabled={busy}
                 >
                   <StarIcon size={13} />
-                  Might go
+                  Maybe I'll Go
                 </button>
               )}
               <button
@@ -168,17 +168,17 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
               >
                 <HeartIcon filled={event.liked} />
               </button>
-              {/* A toggle: Must go, then again to undo it. Same width either way. */}
+              {/* A toggle: I'm Going, then again to undo it. Same width either way. */}
               <button
                 type="button"
                 className={`btn btn-small must-go${going ? ' on' : ''}`}
                 aria-pressed={going}
-                title={going ? 'Must go. Click again to undo.' : 'Must go: save it as going'}
+                title={going ? "I'm Going! Click again to undo." : "I'll Go! Save it to My list as going"}
                 onClick={(e) => (going ? run(undoMustGo) : run(mustGo, e.currentTarget))}
                 disabled={busy}
               >
                 {going && <CheckIcon size={13} />}
-                Must go
+                {going ? "I'm Going!" : "I'll Go!"}
               </button>
               {mode === 'mine' && (
                 <button type="button" className="btn btn-small btn-ghost" onClick={() => run(removeFromList)} disabled={busy}>

@@ -1,5 +1,5 @@
-// A small burst of confetti from a button, when the user marks an event Must go (a full
-// burst) or Might go (a smaller, softer one). Plain DOM and the Web Animations API, no
+// A small burst of confetti from a button, when the user marks an event I'm Going (a full
+// burst) or Maybe I'll Go (a smaller, softer one). Plain DOM and the Web Animations API, no
 // library: the pieces go in one fixed layer over the page, fly out and fade, and the
 // layer removes itself when the last one lands. It never blocks clicks.
 //
@@ -9,7 +9,7 @@
 const STYLES = {
   // Crimson, gold and white, the app's own colors.
   going: { count: 18, distance: 70, size: 7, duration: 750, colors: ['#a51c30', '#c0233b', '#ffc145', '#ffffff', '#ff5c7a'] },
-  // Fewer, smaller, closer, in Might go's amber.
+  // Fewer, smaller, closer, in Maybe I'll Go's amber.
   interested: { count: 9, distance: 42, size: 5, duration: 600, colors: ['#ffc145', '#ffd780', '#fff1cc'] },
 }
 

@@ -13,7 +13,7 @@
   --crimson-hover: #c0233b;
   --danger: #ff6b6b;
   --heart: #ff5c7a;           /* I'm interested */
-  --maybe: #ffc145;           /* Might go */
+  --maybe: #ffc145;           /* Maybe I'll Go */
   --radius: 12px;
   --page-width: 960px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -443,7 +443,7 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 .badge-multiday { color: #ffd38a; background: rgba(255, 184, 77, 0.16); text-transform: none; }
 
 /* On the user's list: an icon on the thumbnail's corner instead of a text badge. A check
-   on crimson is Must go, a star on amber is Might go. Pops in when the status changes. */
+   on crimson is I'm Going, a star on amber is Maybe I'll Go. Pops in when the status changes. */
 .tile-media { position: relative; flex: none; align-self: flex-start; }
 .status-icon {
   position: absolute; top: -6px; right: -6px;
@@ -464,14 +464,14 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 .not-for-me-btn.on { border-color: rgba(255, 107, 107, 0.55); background: rgba(255, 107, 107, 0.1); }
 .not-for-me-btn.on svg { color: var(--danger); }
 
-/* Must go on a tile: a toggle that keeps its width and place. Off, an outlined button;
+/* I'm Going on a tile: a toggle that keeps its width and place. Off, an outlined button;
    on, solid crimson with a check. */
-.must-go { min-width: 92px; gap: 5px; }
+.must-go { min-width: 116px; gap: 5px; justify-content: center; }
 .must-go.on { color: #fff; background: var(--crimson); border-color: var(--crimson); box-shadow: 0 2px 10px rgba(165, 28, 48, 0.35); }
 .must-go.on:hover { background: var(--crimson-hover); }
 .must-go.on svg { animation: pop-in 280ms var(--ease) both; }
 
-/* Might go in words, beside the heart: solid and as tall as the buttons, with
+/* Maybe I'll Go in words, beside the heart: solid and as tall as the buttons, with
    square-ish corners, so it does not read as another (round, outlined) tag chip. */
 .status-label {
   display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px 0 8px;
@@ -480,12 +480,12 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 }
 .status-label-interested { color: #2a1d00; background: var(--maybe); box-shadow: 0 2px 10px rgba(255, 193, 69, 0.2); }
 @keyframes pop-in { from { transform: scale(0.3); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } }
-/* Might go on a tile is a button: pressing it takes the event off My list. */
+/* Maybe I'll Go on a tile is a button: pressing it takes the event off My list. */
 button.status-label { border: 0; cursor: pointer; font-family: inherit; }
 button.status-label-interested:hover { background: #ffd06b; }
 button.status-label:disabled { opacity: 0.6; cursor: default; }
 
-/* Confetti from Must go and Might go (celebrate.js): a zero-size layer at the button's
+/* Confetti from I'm Going and Maybe I'll Go (celebrate.js): a zero-size layer at the button's
    center; the pieces fly out from it. Above everything, never in the way of a click. */
 .confetti { position: fixed; width: 0; height: 0; z-index: 1000; pointer-events: none; }
 .confetti span { position: absolute; left: 0; top: 0; will-change: transform, opacity; }

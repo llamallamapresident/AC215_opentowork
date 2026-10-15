@@ -63,7 +63,7 @@ describe('feed and My list', () => {
     for (const card of events) for (const field of EVENT_CARD_FIELDS) expect(card).toHaveProperty(field)
   })
 
-  it('puts Must go and Might go on My list with their status', async () => {
+  it("puts I'm Going and Maybe I'll Go on My list with their status", async () => {
     await mock.setRsvp(1, 'going')
     await mock.setRsvp(2, 'interested')
     const mine = await mock.getMyList()

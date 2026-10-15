@@ -21,7 +21,7 @@ export function HeartIcon({ filled = false, size = 16 }) {
   )
 }
 
-/** Must go. */
+/** I'm Going. */
 export function CheckIcon({ size = 16 }) {
   return (
     <svg {...base} width={size} height={size} strokeWidth={3}>
@@ -30,7 +30,7 @@ export function CheckIcon({ size = 16 }) {
   )
 }
 
-/** Might go: a star, "keep an eye on this one". */
+/** Maybe I'll Go: a star, "keep an eye on this one". */
 export function StarIcon({ size = 16 }) {
   return (
     <svg {...base} width={size} height={size} fill="currentColor" strokeWidth={1.5}>

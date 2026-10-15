@@ -82,7 +82,7 @@ const WEIGHT = { going: 3, interested: 2, liked: 2 }
 /**
  * Tags the user might want, for the tag menu: { tags, personal }.
  * Personal when the user has saved or hearted events: the tags of those, weighted by how
- * strong the signal was (Must go counts most). Otherwise, or to fill up to `limit`, the
+ * strong the signal was (I'm Going counts most). Otherwise, or to fill up to `limit`, the
  * most common tags in the feed. Tags already selected are left out.
  */
 export function recommendedTags(events, selected = [], limit = 8) {

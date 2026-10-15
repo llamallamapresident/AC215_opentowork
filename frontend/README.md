@@ -1,7 +1,7 @@
 # frontend/
 
 The Yardbird web app: sign in, a Discover feed of upcoming events, an event panel with
-the three decisions (Must go, Might go, Not for me), and My list. React + Vite,
+the three decisions (I'm Going, Maybe I'll Go, Not for me), and My list. React + Vite,
 JavaScript, plain CSS.
 
 - [DESIGN.md](DESIGN.md): the screens, the three decisions, and why it is built this way.
