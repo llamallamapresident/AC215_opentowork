@@ -57,6 +57,7 @@ and the mock ever disagree, the mock is what the frontend was tested against.
 | **Might go** | `POST /events/{id}/rsvp` `{status: "interested"}` and the same like | `rsvps` row set to interested, one `interactions` row |
 | **Not for me** | `POST /events/{id}/interaction` `{action: "dislike"}`, plus `DELETE /events/{id}/rsvp` if it was saved | One `interactions` row. The event stops appearing in this user's feed. |
 | **I'm interested** (heart) | `POST /events/{id}/interaction` `{action: "like"}`; again: `{action: "skip"}` | One `interactions` row. `liked` on the card follows the latest one. |
+| **Must go** pressed again (undo) | `DELETE /events/{id}/rsvp` | `rsvps` row deleted. No interaction is sent. |
 | Open My list | `GET /me/rsvps` | Nothing. Read only. |
 | **Remove** on My list | `DELETE /events/{id}/rsvp` | `rsvps` row deleted. No interaction is sent. |
 | Sign out | Nothing | Nothing. The browser forgets the token. |

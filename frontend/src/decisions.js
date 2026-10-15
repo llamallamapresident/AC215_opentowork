@@ -13,6 +13,15 @@ export async function mustGo(event) {
   return { ...event, rsvp_status: 'going', liked: true }
 }
 
+/**
+ * Undo Must go: take it off My list. The heart (the recommender's like) stays as it is;
+ * the user only changed their plans.
+ */
+export async function undoMustGo(event) {
+  await api.deleteRsvp(event.id)
+  return { ...event, rsvp_status: 'none' }
+}
+
 /** Might go: save to My list, tell the recommender. */
 export async function mightGo(event) {
   await Promise.all([api.setRsvp(event.id, 'interested'), api.recordInteraction(event.id, 'like')])

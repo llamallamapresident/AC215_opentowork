@@ -2,9 +2,13 @@ THINGS TO FIX NOW
 
 IMPORTANT: CREATE A SEPARATE COMMIT FOR EACH MAJOR FEATURE; CHECK OFF FEATURES AS THEY'RE COMPLETED, DON'T DELETE THEM. UPDATE CLAUDE.MD AS NEEDED
 
+- The Multi-Day tab should be filterable, in a similar way that the normal Discover events are.
+- The "Not for me" button, when pressed, shouldn't immediately close and hide that event card. It should only hide that event card when a user switches to another view, so that a user can still change their mind and undo their button press if desired.
+- Create a tag for "free food"
 
 
 IGNORE EVERYTHING BELOW THIS TEXT - CONSIDERATIONS FOR LATER
+- Change mail logos to official ones
 - Create onboarding - select interests (e.g., tech, art, etc.). ALSO, users should be able to select their interests through a settings page at any time.
 - Find cheapest maps API so that users can actually visually see where events are located
 - Create a settings page: be able to change interests, change app theme (light vs dark mode)
@@ -43,3 +47,4 @@ COMPLETED
 - [x] The "Jump to day" calendar should have a number for each day, representing the number of events on that day, taking into account filters, etc.
 - [x] The header animation when switching to a different tab (discover, multi-day, my list) is a bit choppy. Make it smoother.
 - [x] Missing events that actually exist: Some events by the Harvard Career Center are not showing up (e.g., "Pathways to Law School"; verify with https://careerservices.fas.harvard.edu). Understand the source of this discrepancy and make sure all other extractable sources aren't missing events either.
+- [x] Keep the "Must Go" button to the right of the heart button. It shouldn't move to the left when clicked. Also, it should be reversable when clicked a second time.

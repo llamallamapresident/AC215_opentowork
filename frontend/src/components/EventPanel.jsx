@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
 import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon, ThumbDownIcon } from './icons.jsx'
-import { mustGo, mightGo, notForMe, toggleInterest } from '../decisions.js'
+import { mustGo, mightGo, notForMe, toggleInterest, undoMustGo } from '../decisions.js'
 import {
   eventSpan,
   formatDuration,
@@ -219,8 +219,10 @@ export default function EventPanel({ event, onChange, onClose }) {
           <button
             type="button"
             className={`btn ${going ? 'btn-primary' : ''}`}
-            disabled={going || busy !== null}
-            onClick={() => decide('going', mustGo)}
+            aria-pressed={going}
+            title={going ? 'Click again to undo' : undefined}
+            disabled={busy !== null}
+            onClick={() => decide('going', going ? undoMustGo : mustGo)}
           >
             {going ? 'Going ✓' : busy === 'going' ? 'Saving…' : event.rsvp_url ? 'Must go! RSVP ↗' : 'Must go!'}
           </button>

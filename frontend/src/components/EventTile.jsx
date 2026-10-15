@@ -4,8 +4,9 @@
 // date range of a multi-day event), title, organizer and place, as many tags as fit on
 // one line, and a footer with badges, the I'm interested heart, and one action button.
 //
-// mode="discover" (default) shows the Must go shortcut; mode="mine" shows Remove. Both
-// report the event's new state through onChange: the updated card, or null to remove it.
+// Every tile has the heart and a Must go toggle (pressed again, it undoes); mode="mine"
+// adds Remove. Each reports the event's new state through onChange: the updated card, or
+// null to remove it.
 // The heart is on every tile and flips at once; it flips back if the call fails.
 //
 // Clicking anywhere on the tile opens the detail panel by adding ?event=<id> to the
@@ -18,7 +19,7 @@ import { Link, useLocation } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
 import { eventSpan, formatDuration, formatWhen, prettySourceId, prettyTag } from '../format.js'
 import { CheckIcon, HeartIcon, StarIcon } from './icons.jsx'
-import { mustGo, removeFromList, toggleInterest } from '../decisions.js'
+import { mustGo, removeFromList, toggleInterest, undoMustGo } from '../decisions.js'
 import { tileTransitionName, useNearViewport } from '../motion.js'
 
 // Said by the date line or the badge already.
@@ -93,20 +94,7 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
     }
   }
 
-  let action = null
-  if (mode === 'mine') {
-    action = (
-      <button type="button" className="btn btn-small btn-ghost" onClick={() => run(removeFromList)} disabled={busy}>
-        {busy ? 'Removing…' : 'Remove'}
-      </button>
-    )
-  } else if (event.rsvp_status !== 'going') {
-    action = (
-      <button type="button" className="btn btn-small" onClick={() => run(mustGo)} disabled={busy}>
-        {busy ? 'Saving…' : 'Must go'}
-      </button>
-    )
-  }
+  const going = event.rsvp_status === 'going'
 
   return (
     <article
@@ -143,8 +131,10 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
           {span.multiDay && <span className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</span>}
           {event.category && <span className={`badge badge-${event.category}`}>{event.category}</span>}
           {error && <span className="error small">{error}</span>}
+          {/* Fixed order, so nothing shifts when a status changes: the Might go badge
+              (when set) appears to the left, the heart and Must go keep their places. */}
           <span className="tile-actions">
-            <StatusLabel status={event.rsvp_status} />
+            {event.rsvp_status === 'interested' && <StatusLabel status="interested" />}
             <button
               type="button"
               className={`icon-btn heart${event.liked ? ' on' : ''}`}
@@ -155,7 +145,23 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
             >
               <HeartIcon filled={event.liked} />
             </button>
-            {action}
+            {/* A toggle: Must go, then again to undo it. Same width either way. */}
+            <button
+              type="button"
+              className={`btn btn-small must-go${going ? ' on' : ''}`}
+              aria-pressed={going}
+              title={going ? 'Must go. Click again to undo.' : 'Must go: save it as going'}
+              onClick={() => run(going ? undoMustGo : mustGo)}
+              disabled={busy}
+            >
+              {going && <CheckIcon size={13} />}
+              Must go
+            </button>
+            {mode === 'mine' && (
+              <button type="button" className="btn btn-small btn-ghost" onClick={() => run(removeFromList)} disabled={busy}>
+                Remove
+              </button>
+            )}
           </span>
         </div>
       </div>
