@@ -149,8 +149,34 @@ export function formatWhenLong(event) {
   return { main: longDate(span.start), sub: formatTimeRange(event.start_time, event.end_time) }
 }
 
-const dayKey = (d) =>
+/** '2026-10-15': a day in the viewer's time zone, as the By date view names its days. */
+export const dayKey = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/**
+ * The weeks of a month for a calendar, Sunday first: [[null, null, Date, ...], ...].
+ * Cells outside the month are null.
+ */
+export function monthGrid(year, month) {
+  const first = new Date(year, month, 1)
+  const days = new Date(year, month + 1, 0).getDate()
+  const cells = [...Array(first.getDay()).fill(null), ...Array.from({ length: days }, (_, i) => new Date(year, month, i + 1))]
+  while (cells.length % 7) cells.push(null)
+  return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7))
+}
+
+/**
+ * Where "jump to this day" should land in the By date view: the key of the day's group,
+ * or of the next day that has events when it has none. Today also finds the "Happening
+ * now" group when there is no group for today itself. Null when nothing is on or after it.
+ */
+export function jumpTarget(groups, key) {
+  const exact = groups.find((g) => g.key === key)
+  if (exact) return exact.key
+  const today = dayKey(new Date())
+  if (key <= today && groups.some((g) => g.key === 'now')) return 'now'
+  return groups.find((g) => g.key !== 'now' && g.key > key)?.key ?? null
+}
 
 /**
  * Events grouped into days for the "By date" view, soonest first:

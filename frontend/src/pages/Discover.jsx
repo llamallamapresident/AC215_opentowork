@@ -9,17 +9,20 @@
 // The search (?q=) and the type and tag filters (show only, or hide) narrow both the
 // tiles and the multi-day menus (useFilters.js). Results show in either order, For you or
 // By date.
+//
+// Jump to day (JumpToDay) switches to By date and scrolls to the picked day's header.
 import { useEffect, useMemo, useState } from 'react'
 import api from '../api.js'
 import EventList, { SortToggle, useByDate } from '../components/EventList.jsx'
 import EventPanel, { useOpenEvent } from '../components/EventPanel.jsx'
 import MultiDayMenu from '../components/MultiDayMenu.jsx'
 import FilterChips from '../components/FilterChips.jsx'
+import JumpToDay from '../components/JumpToDay.jsx'
 import SearchBar from '../components/SearchBar.jsx'
 import TagFilter from '../components/TagFilter.jsx'
 import TypeFilter from '../components/TypeFilter.jsx'
 import { isFiltering, matchesFilters } from '../filters.js'
-import { isMultiDay } from '../format.js'
+import { groupByDay, isMultiDay, jumpTarget } from '../format.js'
 import { useFilters } from '../useFilters.js'
 import { withViewTransition } from '../motion.js'
 
@@ -34,6 +37,26 @@ export default function Discover() {
     const shown = (events ?? []).filter((e) => matchesFilters(e, filters))
     return [shown.filter((e) => !isMultiDay(e)), shown.filter(isMultiDay)]
   }, [events, filters])
+
+  // Jump to day: show By date, then, once that has rendered, glide to the day's header
+  // (or the next day with events) and flash it.
+  const [jump, setJump] = useState(null)
+  function jumpTo(key) {
+    if (!byDate) setByDate(true, { animate: false })
+    setJump({ key }) // a new object, so picking the same day twice still jumps
+  }
+  useEffect(() => {
+    if (!jump || !byDate) return
+    setJump(null)
+    const target = jumpTarget(groupByDay(regular), jump.key)
+    const header = target && document.getElementById(`day-${target}`)
+    if (!header) return
+    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    header.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
+    header.classList.remove('day-flash')
+    void header.offsetWidth // restart the animation if it is still on
+    header.classList.add('day-flash')
+  }, [jump, byDate, regular])
 
   useEffect(() => {
     api
@@ -67,6 +90,7 @@ export default function Discover() {
         <SearchBar query={filters.q} onChange={(q) => update({ q })} />
         <TypeFilter events={events ?? []} filters={filters} update={update} />
         <TagFilter events={events ?? []} filters={filters} update={update} />
+        <JumpToDay events={regular} onJump={jumpTo} />
         <MultiDayMenu events={multiDay} grouped />
         <FilterChips filters={filters} update={update} />
       </div>

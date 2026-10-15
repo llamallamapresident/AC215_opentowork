@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  dayKey,
   eventSpan,
   formatDuration,
   formatTimeRange,
@@ -13,6 +14,8 @@ import {
   icsFileName,
   initials,
   isMultiDay,
+  jumpTarget,
+  monthGrid,
   mapsUrl,
   outlookCalendarUrl,
   prettySourceId,
@@ -167,6 +170,22 @@ describe('when an event happens', () => {
     expect(upcoming.map((e) => e.id)).toEqual([4, 1])
     expect(formatRange(events[2], now)).toMatch(/^until /)
     expect(formatRange(events[0], now)).toMatch(/–/)
+  })
+
+  it('lays out a month for the calendar, Sunday first', () => {
+    const weeks = monthGrid(2026, 9) // October 2026 starts on a Thursday
+    expect(weeks[0].slice(0, 4)).toEqual([null, null, null, null])
+    expect(weeks[0][4].getDate()).toBe(1)
+    expect(weeks.flat().filter(Boolean)).toHaveLength(31)
+    expect(weeks.every((week) => week.length === 7)).toBe(true)
+  })
+
+  it('jumps to the day, or the next day with events', () => {
+    const groups = [{ key: '2026-10-16' }, { key: '2026-10-20' }]
+    expect(jumpTarget(groups, '2026-10-16')).toBe('2026-10-16')
+    expect(jumpTarget(groups, '2026-10-17')).toBe('2026-10-20')
+    expect(jumpTarget(groups, '2026-10-21')).toBe(null)
+    expect(jumpTarget([{ key: 'now' }, ...groups], dayKey(new Date()))).toBe('now')
   })
 
   it('groups by day, running events first', () => {

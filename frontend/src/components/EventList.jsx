@@ -15,14 +15,15 @@ import { useNearViewport } from '../motion.js'
 export function useByDate() {
   const [params, setParams] = useSearchParams()
   const byDate = params.get('sort') === 'date'
-  function setByDate(on) {
+  // `animate: false` switches instantly, for a jump to a day that scrolls right after.
+  function setByDate(on, { animate = true } = {}) {
     setParams(
       (next) => {
         if (on) next.set('sort', 'date')
         else next.delete('sort')
         return next
       },
-      { replace: true, viewTransition: true },
+      { replace: true, viewTransition: animate },
     )
   }
   return [byDate, setByDate]
@@ -75,7 +76,13 @@ function DayHeader({ group, multiDay }) {
   const ref = useRef(null)
   const near = useNearViewport(ref) // named only near the screen, like tiles (motion.js)
   return (
-    <header ref={ref} className="day-header" style={near ? { viewTransitionName: `day-${group.key}` } : undefined}>
+    // The id is what "Jump to day" scrolls to (Discover).
+    <header
+      ref={ref}
+      id={`day-${group.key}`}
+      className="day-header"
+      style={near ? { viewTransitionName: `day-${group.key}` } : undefined}
+    >
       <h2>{group.title}</h2>
       {group.subtitle && <span className="day-subtitle">{group.subtitle}</span>}
       <span className="day-count">

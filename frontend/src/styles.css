@@ -260,6 +260,32 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 .type-dot-other { background: #7b808a; }
 .menu-note { margin: 0; padding: 8px 14px 6px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
 
+/* Jump to day (JumpToDay.jsx): a month calendar. */
+.calendar-menu { width: 300px; padding: 12px; }
+.month-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.month-title { font-size: 15px; animation: fade-in 200ms ease-out both; }
+.month-head .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.flip, .flip-next { display: inline-flex; }
+.flip { transform: rotate(90deg); }
+.flip-next { transform: rotate(-90deg); }
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; animation: fade-in 200ms ease-out both; }
+.weekday { text-align: center; font-size: 11px; color: var(--muted); padding: 4px 0; }
+.day {
+  position: relative; aspect-ratio: 1; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); font-size: 13px; opacity: 0.45;
+  transition: background-color var(--quick) ease, color var(--quick) ease, transform var(--quick) var(--ease);
+}
+.day-has { color: var(--text); opacity: 1; font-weight: 600; }
+.day-has::after {
+  content: ''; position: absolute; left: 50%; bottom: 5px; width: 4px; height: 4px;
+  margin-left: -2px; border-radius: 999px; background: var(--crimson);
+}
+.day-has:hover { background: var(--surface-hover); transform: scale(1.06); }
+.day-today { box-shadow: inset 0 0 0 1px var(--muted); }
+.day:disabled { cursor: default; }
+.month-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 12px; }
+.month-foot .link-button { margin: 0; font-size: 13px; }
+
 /* Dropdowns (Dropdown.jsx): a menu under its button that eases in and out. */
 .dropdown { position: relative; }
 .dropdown-button .chevron { transition: transform 240ms var(--ease); }
@@ -321,6 +347,9 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
   background: var(--bg); border-bottom: 1px solid var(--border);
 }
 .day-header:first-child { margin-top: 0; }
+.day-header { scroll-margin-top: 64px; } /* lands under the top bar after Jump to day */
+.day-flash h2 { animation: day-flash 1400ms var(--ease) 250ms; }
+@keyframes day-flash { 0%, 40% { color: #ff8da1; text-shadow: 0 0 18px rgba(165, 28, 48, 0.9); } }
 .day-header h2 { margin: 0; font-size: 18px; }
 .day-subtitle { color: var(--muted); font-size: 14px; }
 .day-count { margin-left: auto; color: var(--muted); font-size: 13px; }
