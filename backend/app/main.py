@@ -2,7 +2,7 @@
 
 What it stubs: the backend API in contracts/openapi.yaml.
 What it does:
-    GET  /health                    liveness, used by docker-compose
+    GET  /health                    readiness: 200 with the database up, 503 without
     POST /auth/register             create an account, return a JWT
     POST /auth/login                exchange credentials for a JWT
     POST /api/v1/events/ingest      validate against contracts/event.schema.json, upsert
@@ -13,10 +13,7 @@ What it does:
     GET  /me/rsvps                  the caller's list, upcoming only, soonest first
 Auth is real: every route above except /health and /auth/* acts as whoever the
 bearer token identifies. Ingest is public because the spec marks it
-`security: []`. The RSVP routes always require a token, even with the shim on.
-While ALLOW_ANONYMOUS is on (the default, temporarily), a request with no
-Authorization header at all is served as the demo user rather than 401, so the
-frontend keeps working until it has a login screen. A bad token is still 401.
+`security: []`.
 What the real version should do: cursor paging and per-user ranking on /feed
 (MVP: weight by the sources the user likes); a service credential on ingest;
 and POST /ask backed by pgvector plus the LLM at LLM_BASE_URL.
@@ -29,7 +26,7 @@ from typing import Literal
 
 import psycopg
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jsonschema import Draft202012Validator
@@ -45,26 +42,8 @@ event_validator = Draft202012Validator(EVENT_SCHEMA, format_checker=Draft202012V
 
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173")
 
-# TEMPORARY. While the frontend has no login screen, a request with no
-# Authorization header is served as the seeded demo user instead of 401, so
-# `docker compose up` still shows a working feed. Set ALLOW_ANONYMOUS=false to
-# get the behaviour contracts/openapi.yaml actually specifies.
-#
-# This must be false before any deployment: with it on, anyone can read the
-# feed and write interactions without an account. Delete this flag, and
-# get_current_user_or_demo below, once Austin's login ships.
-ALLOW_ANONYMOUS = os.environ.get("ALLOW_ANONYMOUS", "true").lower() in {"1", "true", "yes"}
-DEMO_USER_EMAIL = "demo@example.com"
-
 logger = logging.getLogger("yardbird.backend")
 
-
-if ALLOW_ANONYMOUS:
-    logger.warning(
-        "ALLOW_ANONYMOUS is on: requests without a bearer token are served as %s. "
-        "This is a temporary shim for the frontend and MUST be off in deployment.",
-        DEMO_USER_EMAIL,
-    )
 
 app = FastAPI(title="Yardbird backend (stub)", version="0.1.0")
 app.add_middleware(
@@ -126,38 +105,6 @@ def get_current_user(
     return user
 
 
-def get_current_user_or_demo(
-    request: Request,
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-) -> dict:
-    """get_current_user, but a request with no Authorization header at all
-    falls back to the demo user.
-
-    TEMPORARY -- see ALLOW_ANONYMOUS above. Note what this does NOT do: any
-    Authorization header that is present but unusable is still a 401. Falling
-    back there would silently downgrade an expired session into a shared
-    account, so a logged-in user whose token aged out would start writing
-    interactions as someone else.
-
-    The raw header has to be checked directly, because HTTPBearer(auto_error=
-    False) hands back None for a *malformed* header ("Basic ...", a bare token
-    with no scheme, an empty "Bearer ") exactly as it does for a missing one.
-    Keying the fallback on `credentials is None` alone would let all of those
-    through as the demo user.
-    """
-    if credentials is not None:
-        return get_current_user(credentials)
-    if request.headers.get("Authorization") is not None:
-        raise unauthorized()
-    if not ALLOW_ANONYMOUS:
-        raise unauthorized()
-    with db.connect() as conn:
-        user = db.get_user_by_email(conn, DEMO_USER_EMAIL)
-    if user is None:
-        raise unauthorized()
-    return user
-
-
 def to_event_card(row: dict) -> dict:
     """events table row -> EventCard from contracts/openapi.yaml."""
     return {
@@ -178,6 +125,21 @@ def to_event_card(row: dict) -> dict:
 
 @app.get("/health")
 def health():
+    """Readiness, not just liveness.
+
+    The process being up is not useful on its own: every route here needs the
+    database, so a backend that cannot reach Postgres should report unhealthy
+    and let docker-compose (and later Kubernetes) act on it. The spec defines
+    the 503 for exactly this.
+    """
+    try:
+        with db.connect() as conn:
+            conn.execute("SELECT 1")
+    except Exception:
+        # The real error goes to the log, never to the client: connection
+        # strings carry credentials.
+        logger.exception("health check could not reach the database")
+        raise HTTPException(status_code=503, detail="Database unavailable")
     return {"status": "ok"}
 
 
@@ -227,7 +189,7 @@ def ingest_events(events: list[dict]):
 
 
 @app.get("/feed")
-def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(get_current_user_or_demo)):
+def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(get_current_user)):
     # limit and cursor are accepted but ignored; every upcoming event comes back.
     # Soonest first until ranking by source weights arrives.
     with db.connect() as conn:
@@ -236,7 +198,7 @@ def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(ge
 
 
 @app.post("/events/{event_id}/interaction", status_code=204)
-def record_interaction(event_id: int, body: Interaction, user: dict = Depends(get_current_user_or_demo)):
+def record_interaction(event_id: int, body: Interaction, user: dict = Depends(get_current_user)):
     with db.connect() as conn:
         # Checked inside the same transaction as the insert, so the event
         # cannot vanish between the two statements.
