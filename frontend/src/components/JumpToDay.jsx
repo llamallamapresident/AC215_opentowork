@@ -1,5 +1,6 @@
-// "Jump to a day": a button that opens a month calendar. Days with events (after the
-// current filters) have a dot and can be picked; the rest are dimmed. Picking one hands
+// "Jump to a day": a button that opens a month calendar. Each day with events shows how
+// many (after the current search and filters) under its date and can be picked; the rest
+// are dimmed. Picking one hands
 // its key ('2026-10-24') to `onJump`; Discover then shows By date and scrolls to it.
 import { useMemo, useState } from 'react'
 import Dropdown from './Dropdown.jsx'
@@ -99,7 +100,8 @@ function MonthCalendar({ counts, onPick }) {
               title={count ? `${count} ${count === 1 ? 'event' : 'events'}` : undefined}
               onClick={() => onPick(key)}
             >
-              {date.getDate()}
+              <span className="day-number">{date.getDate()}</span>
+              {count > 0 && <span className="day-count-badge">{count}</span>}
             </button>
           )
         })}
@@ -109,7 +111,7 @@ function MonthCalendar({ counts, onPick }) {
         <button type="button" className="link-button" disabled={!keys.length} onClick={() => onPick(todayKey)}>
           Today
         </button>
-        <span className="muted">Dotted days have events.</span>
+        <span className="muted">Numbers: events that day, with your filters.</span>
       </div>
     </div>
   )

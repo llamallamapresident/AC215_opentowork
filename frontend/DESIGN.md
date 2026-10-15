@@ -27,7 +27,7 @@ Multi-day events are not tiles on Discover, where a months-long exhibition would
 
 **Search** sits above the list on Discover: every word must appear somewhere in the event (title, description, place, organizer, category, tags), accents and case ignored. It is kept in the URL as `?q=`, narrows the tiles and the multi-day menus alike, and works with both orders, For you and By date. It filters the feed the browser already has, so no backend call is involved (`src/filters.js`).
 
-**Jump to day** opens a month calendar beside the filters. Days with events (after the current search and filters) have a dot and can be picked; the rest are dimmed, and today is outlined. Picking a day switches to By date, then glides to that day's header (or the next day with events) and flashes it.
+**Jump to day** opens a month calendar beside the filters. Days with events show how many (after the current search and filters) in a small badge under the date and can be picked; the rest are dimmed, and today is outlined. Picking a day switches to By date, then glides to that day's header (or the next day with events) and flashes it.
 
 **Type and tags are different words.** An event's *type* is its main kind, `category` in the API: Academic, Career, Social or Other (no category counts as Other). Its *tags* are the many finer labels from the extractor's vocabulary (ai, exhibition, free food). **Type** is a button beside the search: a short menu with one row per type and its count; each row offers **Only** (show just the types marked so, `?types=a,b`) and **Hide** (never show it, `?hide_types=`). Active types show as chips in their type's color, before the tag chips.
 
