@@ -22,6 +22,7 @@ import { eventSpan, formatDuration, formatWhen, prettySourceId, prettyTag } from
 import { CheckIcon, HeartIcon, StarIcon } from './icons.jsx'
 import { mustGo, removeFromList, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import { tileTransitionName, useNearViewport } from '../motion.js'
+import { celebrate } from '../celebrate.js'
 
 // Said by the date line or the badge already.
 const TAGS_SHOWN_ELSEWHERE = new Set(['multi-day', 'all-day'])
@@ -57,11 +58,13 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
   const params = new URLSearchParams(location.search)
   params.set('event', event.id)
 
-  async function run(decision) {
+  // `from`: the button to burst confetti from once the decision is saved (celebrate.js).
+  async function run(decision, from = null) {
     setBusy(true)
     setError(null)
     try {
       onChange(await decision(event)) // the page swaps in the updated event
+      if (from) celebrate(from, 'going')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -160,7 +163,7 @@ export default function EventTile({ event, onChange, mode = 'discover', active =
                 className={`btn btn-small must-go${going ? ' on' : ''}`}
                 aria-pressed={going}
                 title={going ? 'Must go. Click again to undo.' : 'Must go: save it as going'}
-                onClick={() => run(going ? undoMustGo : mustGo)}
+                onClick={(e) => (going ? run(undoMustGo) : run(mustGo, e.currentTarget))}
                 disabled={busy}
               >
                 {going && <CheckIcon size={13} />}

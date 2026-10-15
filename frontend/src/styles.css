@@ -482,6 +482,11 @@ button.status-label { border: 0; cursor: pointer; font-family: inherit; }
 button.status-label-interested:hover { background: #ffd06b; }
 button.status-label:disabled { opacity: 0.6; cursor: default; }
 
+/* Confetti from Must go and Might go (celebrate.js): a zero-size layer at the button's
+   center; the pieces fly out from it. Above everything, never in the way of a click. */
+.confetti { position: fixed; width: 0; height: 0; z-index: 1000; pointer-events: none; }
+.confetti span { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+
 /* List + detail side by side. The panel's column is 0 wide until an event opens. The page
    widens to make room, so the list moves left and the panel takes the right. */
 .page:has(.split-open) { max-width: 1680px; }

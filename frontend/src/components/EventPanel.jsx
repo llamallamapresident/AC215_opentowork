@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
+import { celebrate } from '../celebrate.js'
 import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon, ThumbDownIcon } from './icons.jsx'
 import { mustGo, mightGo, notForMe, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import {
@@ -72,12 +73,14 @@ export default function EventPanel({ event, onChange, onClose }) {
     }
   }, [onClose, narrow])
 
-  async function decide(key, fn) {
+  // `from`: the button to burst confetti from once it is saved, as `kind` (celebrate.js).
+  async function decide(key, fn, from = null) {
     setBusy(key)
     setError(null)
     try {
       const next = await fn(event)
       onChange(next)
+      if (from) celebrate(from, key)
       if (next === null) onClose() // removed from the list: nothing left to show
     } catch (err) {
       setError(err.message)
@@ -223,7 +226,7 @@ export default function EventPanel({ event, onChange, onClose }) {
             aria-pressed={going}
             title={going ? 'Click again to undo' : undefined}
             disabled={busy !== null || dismissed}
-            onClick={() => decide('going', going ? undoMustGo : mustGo)}
+            onClick={(e) => (going ? decide('going', undoMustGo) : decide('going', mustGo, e.currentTarget))}
           >
             {going ? 'Going ✓' : busy === 'going' ? 'Saving…' : event.rsvp_url ? 'Must go! RSVP ↗' : 'Must go!'}
           </button>
@@ -233,7 +236,7 @@ export default function EventPanel({ event, onChange, onClose }) {
             aria-pressed={interested}
             title={interested ? 'Click again to undo' : undefined}
             disabled={busy !== null || dismissed}
-            onClick={() => decide('interested', interested ? undoMightGo : mightGo)}
+            onClick={(e) => (interested ? decide('interested', undoMightGo) : decide('interested', mightGo, e.currentTarget))}
           >
             {interested ? 'Might go ✓' : busy === 'interested' ? 'Saving…' : 'Might go'}
           </button>
