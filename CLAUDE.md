@@ -4,7 +4,7 @@ AC215 class project. A web app that scrapes event listings from websites, uses a
 
 ## Product scope
 
-1. **Scrape** event listings (social, career, academic). MVP: three preselected sites in `contracts/fixtures/targets.json`. Later: a crawler that discovers more.
+1. **Scrape** event listings (social, career, academic). MVP: the Harvard sources in `contracts/fixtures/targets.json` (catalogue of every surveyed site: `extractor/SOURCES.md`). Later: a crawler that discovers more.
 2. **Extract** with an LLM: raw HTML (later images and emails) becomes records matching `contracts/event.schema.json`.
 3. **Store** events and users in Postgres (pgvector extension later).
 4. **Feed**: users log in, scroll events, mark each like / dislike / skip. A recommender uses those signals. MVP: weight events by which sources the user likes. Later: embedding similarity.
@@ -28,16 +28,16 @@ Post-MVP: RAG (embed events on ingest, `POST /ask` retrieves by similarity and t
 ## Folder layout
 
 ```
-contracts/      event.schema.json, openapi.yaml, fixtures/, validate_fixtures.py  (shared agreements)
+contracts/      event.schema.json, target.schema.json, openapi.yaml, fixtures/, validate_fixtures.py  (shared agreements)
 backend/        FastAPI app: app/main.py (routes), app/db.py (SQL), app/security.py (passwords, JWTs), alembic/ (migrations), tests/
-extractor/      main.py: targets -> events -> POST ingest
+extractor/      main.py CLI, pipeline.py, parsers/ (localist, trumba, tribe, ics, jsonld, llm), normalize.py, validate.py, tests/, dev/fake_gemini.py; SOURCES.md lists every site
 frontend/       Vite + React app (see frontend/README.md); BACKEND_NEEDS.md lists what it needs from the backend
-llm-service/    main.py: OpenAI-compatible stub on :8001
+llm-service/    main.py: OpenAI-compatible gateway on :8001 (Gemini upstream; stub mode without a key), eval/
 crawler/        README only (discovers event URLs, emits targets.json format)
 k8s/            README only (manifests later)
 assets/logo/    brand assets, use in README and frontend
 docs/decisions/ numbered decision records for choices the whole team depends on
-.github/workflows/contracts.yml   validates fixtures + lints openapi.yaml
+.github/workflows/  contracts.yml (fixtures + openapi lint), llm-service.yml, extractor.yml (tests)
 docker-compose.yml  postgres + backend + llm-service + extractor (one-shot) + frontend
 ```
 
@@ -45,7 +45,9 @@ docker-compose.yml  postgres + backend + llm-service + extractor (one-shot) + fr
 
 ```bash
 docker compose up --build          # everything; frontend at http://localhost:5173
-docker compose logs extractor      # should end with "ingest response: 200 {"inserted":25,"updated":0}"
+docker compose logs extractor      # ends with a per-source table; structured sources need internet, LLM sources need a Gemini key on llm-service
+cp .env.example .env               # then set UPSTREAM_BASE_URL / UPSTREAM_API_KEY there for the real model (compose reads the ROOT .env; llm-service/.env is ignored by compose)
+EXTRACTOR_ARGS=--fixtures docker compose up --build   # offline: extractor posts the 25 fixture events instead
 curl -i http://localhost:8000/feed # 401: every route but /health, /auth/*, and ingest needs a token
 docker compose down -v             # stop and wipe the database
 ```
@@ -58,14 +60,21 @@ One service outside Docker (for fast iteration), with the rest in compose:
 cd backend && cp .env.example .env && pip install -r requirements.txt && uvicorn app.main:app --reload
 cd frontend && cp .env.example .env && npm install && npm run dev
 cd extractor && cp .env.example .env && pip install -r requirements.txt && python main.py
+cd llm-service && pip install -r requirements.txt && uvicorn main:app --port 8001 --env-file .env   # llm-service has no load_dotenv; --env-file is what reads llm-service/.env
 ```
 
 ## How to test
 
+- Extractor, unit: `cd extractor && pip install -r requirements-dev.txt && python -m pytest -q` (saved pages and API responses; no network, key, or backend).
+- Extractor, live without posting: `python main.py --dry-run [--only harvard_seas]`, then read `rejected.jsonl` in the run folder it prints.
+- Extractor, end to end: `docker compose up --build`, then `docker compose logs extractor` (per-source table) and `curl -H "Authorization: Bearer <token>" localhost:8000/feed`. A second `docker compose up extractor` must report everything as `updated`, nothing `new`.
+- Extractor LLM path with no Gemini key: run `python extractor/dev/fake_gemini.py` and start llm-service with `UPSTREAM_BASE_URL=http://127.0.0.1:8002/v1beta UPSTREAM_API_KEY=fake`. Career Services events then flow through the real gateway; the fake's invented event must be rejected.
 - Contracts: `python contracts/validate_fixtures.py` and `npx --yes @redocly/cli@latest lint contracts/openapi.yaml` (both run in CI on every push).
 - Frontend: `cd frontend && npm test` (Vitest: formatters and the mock backend's behavior).
 - End to end: `docker compose up --build`, then check the things listed under "How to run", sign up at http://localhost:5173, and press Must go on an event. It should add a row: `docker compose exec postgres psql -U yardbird -c "select * from rsvps"`.
 - Backend: `cd backend && pip install -r requirements-dev.txt && pytest` against a running Postgres (`docker compose up -d postgres`, then `alembic upgrade head`). Tests create their own users and events.
+- llm-service: `cd llm-service && pip install -r requirements-dev.txt && python -m pytest tests -q` (no key, no network).
+- Without Docker, any Postgres 16+ works for the backend; set `DATABASE_URL`. On Windows, `pip install pgserver` (Python ≤ 3.12 wheels) gives a local one. Keep venvs on a short path: psycopg's DLL fails to load past the 260-character path limit, which the OneDrive repo path hits.
 
 ## Conventions
 
@@ -78,20 +87,31 @@ cd extractor && cp .env.example .env && pip install -r requirements.txt && pytho
 - Docker build context for backend, extractor, and frontend is the repo root so images can include `contracts/` (the frontend's mock imports the fixtures). Other services build from their own folder.
 - Python 3.12, no framework beyond FastAPI + psycopg. JavaScript (not TypeScript) in the frontend until the team decides otherwise.
 
+## Extractor notes
+
+- Pipeline: targets -> fetch (httpx; playwright opt-in) -> parse -> normalize -> validate -> `POST /api/v1/events/ingest`, one target at a time. Prefer structured data; the LLM is for pages without it. Source catalogue and status: `extractor/SOURCES.md`.
+- Targets follow `contracts/target.schema.json`: the crawler's five fields plus optional `parse`, `fetch`, `timezone`, `category`, `name`. Crawler output works as is (`--targets <file>`).
+- Ingest rejects a whole batch with 422 if one record is invalid, so the extractor validates every record with the backend's exact validator first. Absent optional fields are omitted, not null (`description` is not nullable).
+- The model returns local wall-clock times; the zone is attached in code (`normalize.parse_time`) because the model gets DST offsets wrong. Never ask it for offsets.
+- LLM targets are skipped while llm-service is in stub mode, so invented events never reach the feed. Unchanged page text reuses the cached model answer (`CACHE_DIR/extractions`): no call, events still posted. `--force` overrides.
+- No extractor retries; a 502 from the gateway is final for that page. Failed targets land in the run's `failed.json`.
+- Do not disguise the client to get past bot blocks. HSPH and Kempner (Pantheon) 403 every Python client and are candidates only.
+- Known gaps: `EventCard` does not expose `tags` or `source_url`, so walk-in/registration tags and event links stop at the database. LLM sources read only page 1. No cross-source dedupe (the Gazette repeats some SEAS/HBS events).
+
 ## What is a stub vs real
 
 | Piece | Status | Stub behaviour | Real version should |
 |---|---|---|---|
 | `contracts/*` | **Real** | The schema, spec, and fixtures are the actual agreements | Evolve by team decision only |
 | `docker-compose.yml`, Dockerfiles | **Real** (dev-grade) | Dev servers, no secrets management | Production images and `k8s/` manifests |
-| CI `contracts.yml` | **Real** | Validates fixtures, lints spec | Add service tests as they appear |
+| CI | **Real** | `contracts.yml` validates fixtures and targets, lints spec; `llm-service.yml` and `extractor.yml` run those services' tests | Backend tests in CI (needs a Postgres service) |
 | `backend` ingest + schema | Real logic, stub-grade | Validates against the schema, upserts. Alembic migrations run on container start | Service credential on ingest |
 | `backend` auth | **Real** | Register, login, JWT bearer tokens (Argon2 hashes, 24h expiry). Temporary `ALLOW_ANONYMOUS` shim serves token-less feed and interaction requests as the demo user; its code default is on, compose sets it to false | Delete the shim |
 | `backend` `/feed` | Real logic, stub-grade | Upcoming events the user has not disliked, soonest first, with real `rsvp_status`. Ignores `limit`/`cursor` | Cursor paging, per-user ranking |
 | `backend` `/events/{id}/interaction` | **Real** | Records for the token's user, 404 on unknown id | |
 | `backend` RSVPs | **Real** | `POST`/`DELETE /events/{id}/rsvp` with `going` or `interested`, `GET /me/rsvps`. Always need a token | |
 | `backend` `/ask` | Missing | Not implemented | Per `openapi.yaml` |
-| `extractor` | Stub | Prints target URLs, posts the fixture file | Fetch pages, call the LLM, validate, post |
-| `llm-service` | Stub | Canned string, fixed 768-dim vector | Gateway to Gemini: enforces JSON against the caller's schema, pins 768 dimensions, owns retries, holds the key. Stub mode stays, so compose works without credentials. Later, chat moves to self-hosted vLLM |
+| `extractor` | **Real** | Structured sources through their APIs/feeds/JSON-LD; other pages through llm-service (skipped while it is in stub mode). Normalizes, validates, posts per target, writes a run report. `--fixtures` posts the fixture file | Pagination and detail pages for LLM sources, cross-source dedupe, images and emails |
+| `llm-service` | **Real** | Gateway to Gemini when `UPSTREAM_*` is set: enforces JSON against the caller's schema, pins 768 dimensions, owns retries, holds the key. Without a key it runs in stub mode (schema-shaped placeholder values) so compose works | Chat on self-hosted vLLM (Phase 2) |
 | `frontend` | **Real** | Every screen works against the backend. `VITE_USE_MOCK=true` builds it against `src/mock.js` instead (fixture events, per-user saves in localStorage) | Paging, `/ask`, display fields in `frontend/BACKEND_NEEDS.md` |
 | `crawler`, `k8s` | Placeholder | README only | See each README |

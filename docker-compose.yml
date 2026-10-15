@@ -4,8 +4,10 @@
 #
 #   postgres     database, credentials match the backend's DATABASE_URL default
 #   backend      FastAPI on :8000 (applies migrations, then serves)
-#   llm-service  OpenAI-compatible stub on :8001 (nothing calls it yet)
-#   extractor    one-shot job: posts the fixture events to the backend, then exits
+#   llm-service  OpenAI-compatible gateway on :8001 (stub mode unless UPSTREAM_* is set)
+#   extractor    one-shot job: scrapes the targets in contracts/fixtures/targets.json,
+#                posts the events to the backend, then exits. Needs internet access.
+#                EXTRACTOR_ARGS=--fixtures posts the 25 fixture events instead (offline).
 #   frontend     static bundle served by nginx on :5173
 
 services:
@@ -55,9 +57,11 @@ services:
     environment:
       # Unset on your machine means STUB MODE: the gateway synthesises
       # schema-valid responses and needs no credentials, so a fresh clone
-      # still comes up. Export these in your shell to call the real model:
-      #   export UPSTREAM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
-      #   export UPSTREAM_API_KEY=...
+      # still comes up. To call the real model, put these two lines in a
+      # repo-root .env (see .env.example; compose reads it automatically) or
+      # export them in your shell. llm-service/.env is NOT read here.
+      #   UPSTREAM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+      #   UPSTREAM_API_KEY=...
       UPSTREAM_BASE_URL: ${UPSTREAM_BASE_URL:-}
       UPSTREAM_API_KEY: ${UPSTREAM_API_KEY:-}
       # Per-route overrides. Phase 2 points chat at self-hosted vLLM while
@@ -86,12 +90,24 @@ services:
     build:
       context: .
       dockerfile: extractor/Dockerfile
+    command: ["sh", "-c", "python main.py $${EXTRACTOR_ARGS}"]
     environment:
       BACKEND_URL: http://backend:8000
       LLM_BASE_URL: http://llm-service:8001/v1
-      LLM_API_KEY: stub
+      LLM_API_KEY: ${GATEWAY_API_KEY:-}
+      CACHE_DIR: /cache
+      # Extra CLI flags, e.g. "--only harvard_seas,harvard_hbs", "--dry-run", "--fixtures".
+      EXTRACTOR_ARGS: ${EXTRACTOR_ARGS:-}
+      # With llm-service in stub mode, LLM targets are skipped rather than fed invented events.
+      LLM_ALLOW_STUB: ${LLM_ALLOW_STUB:-false}
+    volumes:
+      # Snapshots and cached LLM extractions survive restarts, so an unchanged page is not
+      # re-billed. `docker compose down -v` wipes it together with the database.
+      - extractor-cache:/cache
     depends_on:
       backend:
+        condition: service_healthy
+      llm-service:
         condition: service_healthy
     restart: "no"
 
@@ -117,3 +133,4 @@ services:
 
 volumes:
   pgdata:
+  extractor-cache:

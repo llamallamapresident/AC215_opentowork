@@ -1,0 +1,121 @@
+# extractor/
+
+Turns event listings on the web into `contracts/event.schema.json` records and posts them to the backend.
+
+```
+targets.json ──▶ fetch ──▶ parse ──────────────────────────▶ normalize ──▶ validate ──▶ POST /api/v1/events/ingest
+ (crawler or      httpx /   localist │ trumba │ tribe │ ics    time zones,    schema +       (backend upserts on
+  fixtures)       playwright jsonld  │ llm ──▶ llm-service    ids, tags      sanity checks   source_id, external_id)
+```
+
+The sources, and how each one is read, are in [`SOURCES.md`](SOURCES.md).
+
+## Running it
+
+```bash
+docker compose up --build                 # runs once after the backend is healthy, then exits
+docker compose logs extractor             # ends with a per-source table: found / ok / rejected / new / updated
+EXTRACTOR_ARGS=--fixtures docker compose up extractor   # offline: post the 25 fixture events instead
+
+cd extractor && cp .env.example .env && pip install -r requirements.txt
+python main.py --dry-run                  # extract everything, post nothing, write the report
+python main.py --only harvard_seas,harvard_gazette
+python main.py --targets path/to/crawler-output.json
+python main.py --offline                  # replay the last saved snapshots, no fetching
+python main.py --force                    # call the LLM even for pages whose text has not changed
+```
+
+LLM targets need llm-service in proxy mode: put `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` in the repo-root `.env` (copy `.env.example`), which compose reads. A key in `llm-service/.env` is not seen by compose. Checked on 2026-10-15 with the real model: Career Services, HKS and the i-lab gave 44 events, none rejected, about 29k tokens (1–2 cents), in 40 s, with correct offsets after DST ends. With the gateway in stub mode they are **skipped**, because stub mode makes up values and those would reach the feed. The structured sources need no LLM and work from a fresh clone, given internet access.
+
+To exercise the LLM path without a key, [`dev/fake_gemini.py`](dev/fake_gemini.py) stands in for Gemini behind the real gateway. Its docstring explains how to run it.
+
+Tests use saved pages and API responses, so they need no network, key or backend:
+
+```bash
+pip install -r requirements-dev.txt && python -m pytest -q
+```
+
+## Input: targets (from Daniel's crawler, or `contracts/fixtures/targets.json`)
+
+A JSON array in the format of [`contracts/target.schema.json`](../contracts/target.schema.json). The crawler only has to emit the base fields. Everything else is optional:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `source_id`, `url`, `kind`, `geo_hint`, `discovered_at` | | The crawler's format, unchanged |
+| `parse` | `auto` | `localist`, `trumba`, `tribe`, `ics`, `jsonld`, `llm`, or `auto`. `auto` uses `jsonld` when the page has Event markup, otherwise `llm` |
+| `fetch` | `httpx` | `playwright` for pages that build their event list in JavaScript. The Docker image needs `--build-arg INSTALL_PLAYWRIGHT=true` |
+| `timezone` | `America/New_York` | IANA zone used for any time given without an offset |
+| `category` | guessed | Fallback category when the source does not say |
+| `name` | | Readable name, for logs |
+
+A target the crawler discovers therefore works as is: it is fetched with httpx and parsed as JSON-LD if possible, otherwise through the LLM. `TARGETS_FILE` or `--targets` points at the crawler's file, and `-` reads from stdin.
+
+## Output: events (to Simon's backend)
+
+`POST {BACKEND_URL}/api/v1/events/ingest`, in batches of `INGEST_BATCH_SIZE`, one target at a time. Every record is first validated against `event.schema.json` with the same validator and format checker the backend uses. The backend rejects a whole batch if one record is invalid, so an invalid record never leaves the extractor.
+
+| Field | How it is filled |
+|---|---|
+| `source_id` | From the target |
+| `external_id` | The platform's own ID when it has one (`localist-<instance>`, `trumba-<id>`, `ics-<uid>`). Otherwise the event's URL plus its local start date (recurring series share one URL). Otherwise a hash of start time, location and title |
+| `source_url` | The event's own page when there is one, otherwise the listing page |
+| `start_time`, `end_time` | ISO 8601 with the correct offset for that date. Times without an offset get the target's zone attached in code. A bare end date never becomes an invented time of day. An all-day event starts at 00:00 local and is tagged `all-day` |
+| `category` | The source's own type when it maps to one (Localist event types, schema.org subtypes, the model's answer). Otherwise weighted keywords, then the target's `category`, then `other` |
+| `tags` | Source keywords and types, plus `registration-required` / `walk-in`, `free` / `ticketed`, `in-person` / `virtual` / `hybrid`, `all-day` |
+| `rsvp_url` | A registration or ticket link, only when the source gives one |
+| `confidence` | By method (Localist 0.98, Trumba 0.97, ICS/JSON-LD 0.95, LLM 0.75), minus 0.1 per warning |
+| `extracted_at` | Start time of the run |
+
+Walk-in versus RSVP is carried in tags, because `event.schema.json` has no field for it. If the team wants a real field, it is a contract change (schema, a migration, and `EventCard`) to make together.
+
+## How each part works
+
+**Fetch** ([`fetch.py`](fetch.py)). Uses an honest User-Agent. It respects robots.txt and waits between requests to one host, at least 1s or the site's Crawl-Delay if larger. There are no retries. Every response body is saved to `CACHE_DIR/snapshots/`, keeping the last 5 per URL, which is what `--offline` replays.
+
+**Parse** ([`parsers/`](parsers/)). Prefers structured data. A platform API returns every page of results with stable IDs, at no cost. The LLM is for pages that have no structured data. Its prompt sends cleaned page text (scripts, styles and navigation removed; links kept as `[text](url)`), about a third of the raw HTML, rather than the raw page. Its response schema is derived from `event.schema.json`, with two changes:
+
+- **The model returns local wall-clock times with no offset.** The eval in `llm-service/eval` found the model getting the offset wrong across the DST change. Any offset the model adds anyway is discarded.
+- **URL fields are plain strings.** The gateway validates format, and one malformed link would otherwise fail the whole page.
+
+**Do not re-pay for unchanged pages** ([`cache.py`](cache.py)). The model's answer is cached with a fingerprint of the cleaned text it read. If the text is the same on the next run, that answer is reused: no LLM call, but the events are still validated and posted, so a wiped database refills for free.
+
+**Validate** ([`validate.py`](validate.py)). Every record is accepted or rejected with a reason. A record is rejected when it:
+
+- was cancelled
+- has no title or a title that doesn't look like one
+- has an unreadable time
+- is already over (more than `PAST_DAYS` ago)
+- starts more than 400 days out (likely a misread year)
+- fails the schema
+- duplicates another record in the run
+
+Model output gets extra checks against the page. Its title must appear in the page text, or it is rejected as a possible hallucination. Its links must be links that are actually on the page, or they are dropped with a warning.
+
+**Errors**. Each target fails on its own; the run moves on. A gateway 502 means the gateway already retried, so the extractor does not retry (credits are limited). A 429 means re-run later.
+
+## The run report
+
+Each run writes `CACHE_DIR/runs/<timestamp>/`:
+
+| File | Contents |
+|---|---|
+| `events.json` | Every accepted record, exactly as posted |
+| `accepted.jsonl` | Accepted records, with any warnings |
+| `rejected.jsonl` | Rejected candidates, with the reason |
+| `failed.json` | Failed targets, in targets format: `python main.py --targets …/failed.json` re-runs just those |
+| `summary.json` | Per-target counts and LLM token use |
+
+In Docker, `CACHE_DIR` is the `extractor-cache` volume; read it with `docker compose run --rm --entrypoint sh extractor -c 'ls /cache/runs'`. `docker compose down -v` wipes it along with the database.
+
+## Configuration
+
+Environment variables; see [`.env.example`](.env.example) and [`config.py`](config.py). The main ones are `BACKEND_URL`, `LLM_BASE_URL` (includes `/v1`), `LLM_API_KEY` (only once the gateway sets `GATEWAY_API_KEY`), `TARGETS_FILE`, `CACHE_DIR`, `PAST_DAYS` and `LOOKAHEAD_DAYS`. The extractor never holds a Gemini key.
+
+## Not done yet
+
+- **Pagination on LLM sources.** Each one reads its first listing page only (OCS and HKS list about 10 per page). Either follow next-page links here, or have the crawler emit page 2..N as targets.
+- **Detail pages.** Some listings (OCS) show only a title and time; the description and registration link are on each event's page. Fetching those means one more LLM call per event.
+- **Deduplication across sources.** The Gazette repeats some SEAS and HBS events.
+- **Tags and event links stop at the database.** The backend's `EventCard` does not return `tags` or `source_url`, so walk-in/registration tags and per-event links never reach the frontend. Raise this with Simon and Austin.
+- **Images and emails** (`kind: image | email`).
+- **Embeddings for RAG**, with Simon. The natural point is right after validation, through `POST {LLM_BASE_URL}/embeddings` at 768 dimensions, or in the backend on ingest. To be decided together.

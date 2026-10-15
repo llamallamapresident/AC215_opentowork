@@ -29,3 +29,8 @@ desktop.ini
 
 # Design reference screenshots (large, third-party UI)
 frontend/inspiration/
+
+215-project-ideas.txt
+
+# Extractor snapshots, cached extractions, and run reports
+extractor/.cache/

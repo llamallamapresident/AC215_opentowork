@@ -1,23 +1,76 @@
 [
   {
-    "source_id": "career_center",
-    "url": "https://careers.example.edu/events",
+    "source_id": "harvard_seas",
+    "name": "Harvard John A. Paulson School of Engineering and Applied Sciences",
+    "url": "https://events.seas.harvard.edu/",
     "kind": "html",
     "geo_hint": null,
-    "discovered_at": "2026-10-09T12:00:00Z"
+    "discovered_at": "2026-10-15T00:00:00Z",
+    "parse": "localist",
+    "timezone": "America/New_York",
+    "category": "academic"
   },
   {
-    "source_id": "student_union",
-    "url": "https://union.example.edu/calendar",
+    "source_id": "harvard_hbs",
+    "name": "Harvard Business School",
+    "url": "https://events.hbs.edu/",
     "kind": "html",
     "geo_hint": null,
-    "discovered_at": "2026-10-09T12:00:00Z"
+    "discovered_at": "2026-10-15T00:00:00Z",
+    "parse": "localist",
+    "timezone": "America/New_York"
   },
   {
-    "source_id": "cs_department",
-    "url": "https://cs.example.edu/events",
+    "source_id": "harvard_gazette",
+    "name": "Harvard Gazette events calendar (Trumba feed behind news.harvard.edu)",
+    "url": "https://www.trumba.com/calendars/gazette.json",
     "kind": "html",
     "geo_hint": null,
-    "discovered_at": "2026-10-09T12:00:00Z"
+    "discovered_at": "2026-10-15T00:00:00Z",
+    "parse": "trumba",
+    "timezone": "America/New_York"
+  },
+  {
+    "source_id": "harvard_library",
+    "name": "Harvard Library (LibCal)",
+    "url": "https://libcal.library.harvard.edu/ical_subscribe.php?src=p&cid=15049",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-10-15T00:00:00Z",
+    "parse": "ics",
+    "timezone": "America/New_York",
+    "category": "academic"
+  },
+  {
+    "source_id": "harvard_ocs",
+    "name": "Mignone Center for Career Success (FAS Career Services)",
+    "url": "https://careerservices.fas.harvard.edu/events/",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-10-15T00:00:00Z",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "career"
+  },
+  {
+    "source_id": "harvard_hks",
+    "name": "Harvard Kennedy School",
+    "url": "https://www.hks.harvard.edu/more/events",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-10-15T00:00:00Z",
+    "parse": "llm",
+    "timezone": "America/New_York"
+  },
+  {
+    "source_id": "harvard_ilab",
+    "name": "Harvard Innovation Labs",
+    "url": "https://innovationlabs.harvard.edu/events/upcoming",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-10-15T00:00:00Z",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "career"
   }
 ]
