@@ -87,7 +87,7 @@ src/
   styles.css          the theme (CSS variables) and every component's styles
   *.test.js           Vitest: format.js, filters.js, and mock.js against the contract
   components/         Layout (top bar), RequireAuth, AuthForm, EventList, EventTile, Thumbnail, EventPanel,
-                      Dropdown (animated menu), MultiDayMenu, SearchBar, TypeFilter, JumpToDay,
+                      Dropdown (animated menu), BackToTop, MultiDayMenu, SearchBar, TypeFilter, JumpToDay,
                       TagFilter, FilterChips, icons
   pages/              Login, Register, Discover, MultiDay, MyList
 Dockerfile            Node builds the bundle, nginx serves it

@@ -2,6 +2,7 @@
 // (react-router renders the matched child route into <Outlet />).
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../AuthContext.jsx'
+import BackToTop from './BackToTop.jsx'
 
 const NAV = [
   { to: '/', label: 'Discover' },
@@ -49,6 +50,7 @@ export default function Layout() {
       <main className="page">
         <Outlet />
       </main>
+      <BackToTop />
     </>
   )
 }

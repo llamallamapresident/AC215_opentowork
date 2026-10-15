@@ -167,3 +167,12 @@ export function ThumbDownIcon({ size = 16 }) {
     </svg>
   )
 }
+
+/** Back to top. */
+export function ArrowUpIcon({ size = 18 }) {
+  return (
+    <svg {...base} width={size} height={size} strokeWidth={2.4}>
+      <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />
+    </svg>
+  )
+}
