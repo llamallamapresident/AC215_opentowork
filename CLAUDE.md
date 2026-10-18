@@ -49,6 +49,7 @@ docker compose logs extractor      # ends with a per-source table; structured so
 cp .env.example .env               # then set UPSTREAM_BASE_URL / UPSTREAM_API_KEY there for the real model (compose reads the ROOT .env; llm-service/.env is ignored by compose)
 EXTRACTOR_ARGS=--fixtures docker compose up --build   # offline: extractor posts the 25 fixture events instead
 curl -i http://localhost:8000/feed # 401: every route but /health, /auth/*, and ingest needs a token
+ADMIN_EMAILS=you@college.edu docker compose up -d backend   # or put it in .env: that account is an admin on its next login
 docker compose down -v             # stop and wipe the database
 ```
 
@@ -79,7 +80,8 @@ cd llm-service && pip install -r requirements.txt && uvicorn main:app --port 800
 ## Conventions
 
 - Timestamps are ISO 8601 with an explicit offset. Postgres columns are `TIMESTAMPTZ`.
-- `(source_id, external_id)` identifies an event; ingest upserts on it.
+- `(source_id, external_id)` identifies an event; ingest upserts on it. The upsert only writes the scraped columns: `hidden`, `duplicate_of`, and `admin_overrides` belong to admins and survive every run. Anything shown to a user reads from the `events_effective` view, never from `events` directly.
+- Admin routes answer 403, never 401, to a signed-in non-admin: the frontend signs the user out on any 401.
 - `EventCard` (what the API returns) is a flattened view of an event plus per-user fields. It is deliberately not the same shape as `event.schema.json`.
 - Backend paths follow `contracts/openapi.yaml` exactly, including the odd mix of `/feed` and `/api/v1/events/ingest`. Do not "tidy" paths without changing the spec.
 - Config comes from environment variables. Each service has a `.env.example`; real `.env` files are gitignored. docker-compose sets variables explicitly and does not read `.env` files.
@@ -106,7 +108,8 @@ cd llm-service && pip install -r requirements.txt && uvicorn main:app --port 800
 | `docker-compose.yml`, Dockerfiles | **Real** (dev-grade) | Dev servers, no secrets management | Production images and `k8s/` manifests |
 | CI | **Real** | `contracts.yml` validates fixtures and targets, lints spec; `llm-service.yml` and `extractor.yml` run those services' tests | Backend tests in CI (needs a Postgres service) |
 | `backend` ingest + schema | Real logic, stub-grade | Validates against the schema, upserts. Alembic migrations run on container start | Service credential on ingest |
-| `backend` auth | **Real** | Register, login, JWT bearer tokens (Argon2 hashes, 24h expiry). Temporary `ALLOW_ANONYMOUS` shim serves token-less feed and interaction requests as the demo user; its code default is on, compose sets it to false | Delete the shim |
+| `backend` auth | **Real** | Register, login, JWT bearer tokens (Argon2 hashes, 24h expiry). Every account has a role, `user` or `admin`; `ADMIN_EMAILS` promotes listed addresses on register/login, `GET /me` reports the role | |
+| `backend` admin | **Real** | `/admin/*` (403 without the role): list and search every stored event with like/dislike/RSVP counts, hide, mark as duplicate, field overrides kept in `events.admin_overrides` so re-ingest cannot undo them (reads go through the `events_effective` view), add events by hand under `source_id` `manual`, per-source stats, list users and change roles | Admin UI in the frontend |
 | `backend` `/feed` | Real logic, stub-grade | Upcoming events the user has not disliked, soonest first, with real `rsvp_status`. Ignores `limit`/`cursor` | Cursor paging, per-user ranking |
 | `backend` `/events/{id}/interaction` | **Real** | Records for the token's user, 404 on unknown id | |
 | `backend` RSVPs | **Real** | `POST`/`DELETE /events/{id}/rsvp` with `going` or `interested`, `GET /me/rsvps`. Always need a token | |

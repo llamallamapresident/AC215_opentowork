@@ -145,6 +145,11 @@ spec:
             # settled -- see 40-frontend.yaml.
             - name: FRONTEND_ORIGIN
               value: http://localhost:8080
+            # Comma-separated emails that become admins when they register or
+            # log in. Empty means nobody, until an existing admin promotes
+            # someone through the API. Not a secret, so a plain value is fine.
+            - name: ADMIN_EMAILS
+              value: ""
           # /health checks the database since PR #9, so this is a real
           # readiness signal: the pod is only sent traffic once it can
           # actually reach Postgres.
