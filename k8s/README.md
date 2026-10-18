@@ -135,6 +135,16 @@ service-to-service call between the extractor and the backend, both of which
 run in this cluster and reach each other over `backend:8000` without going
 near an Ingress.
 
+**Adding a backend endpoint? Add it to `60-ingress.yaml` too.** That is the
+price of listing paths rather than using a catch-all: a new route is
+unreachable from the public address until it appears there, and the failure
+is quiet. It works locally, works through `port-forward`, passes its tests —
+then returns the frontend's `index.html` in the deployed app, because the `/`
+rule catches anything unlisted. HTML that parses as "not JSON" sends people
+looking at the wrong layer. Worth asking in review: *does this need an
+Ingress path?* Query strings do not matter — `/feed?cursor=abc` is still
+`/feed`.
+
 **The weakness, stated plainly:** this is security by routing. Add a catch-all
 sending `/api` to the backend — easy to do while debugging something else —
 and ingest is public again with nothing failing to warn you. If that is ever

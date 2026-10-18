@@ -41,6 +41,25 @@
 # If that risk is ever unacceptable, the fix is a credential on the endpoint
 # itself, which is a coordinated change across contracts/openapi.yaml, the
 # backend and the extractor. Worth doing deliberately rather than in a hurry.
+#
+#
+# ===> ADDING A BACKEND ENDPOINT? ADD IT HERE TOO. <===
+#
+# The cost of listing paths rather than using a catch-all: a new backend
+# route is unreachable from the public address until it appears below.
+#
+# The failure is quiet and misleading. The endpoint works locally, works
+# through `kubectl port-forward`, and passes its tests -- then returns the
+# frontend's index.html in the deployed app, because the `/` rule catches
+# anything not listed. A 404 would at least point at routing; HTML that
+# parses as "not JSON" sends people looking at the wrong layer entirely.
+#
+# Whoever adds the endpoint will not think of this file, so it is worth
+# saying in review: "does this need an Ingress path?"
+#
+# Query strings are not part of the match, so adding a parameter to an
+# existing route needs nothing here -- `/feed?cursor=abc` is still `/feed`.
+# Only genuinely new path prefixes matter.
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
