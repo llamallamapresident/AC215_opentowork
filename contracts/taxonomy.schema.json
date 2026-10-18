@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/llamallamapresident/opentowork/contracts/taxonomy.schema.json",
+  "title": "Taxonomy",
+  "description": "The shape of contracts/taxonomy.json: the fixed, user-facing tag vocabulary. Categories hold subcategories; general tags are flat and grouped. Cross-references (a general tag's group exists, slugs are unique across the file, exactly one fallback category) are checked by validate_fixtures.py, which JSON Schema cannot express.",
+  "type": "object",
+  "required": ["version", "groups", "categories", "general"],
+  "properties": {
+    "$comment": { "type": "string" },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Bumped on any change, so a consumer can tell which vocabulary it was built against."
+    },
+    "groups": {
+      "type": "object",
+      "description": "Display groups for general tags: slug -> label.",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/slug" },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 40 }
+    },
+    "categories": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/category" }
+    },
+    "general": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/generalTag" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 40,
+      "description": "Lowercase words joined by single hyphens. Permanent once published."
+    },
+    "tagFields": {
+      "type": "object",
+      "required": ["slug", "label", "description"],
+      "properties": {
+        "slug": { "$ref": "#/$defs/slug" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 200,
+          "description": "One sentence, written as a classification rule: the backend pastes it into the model's prompt."
+        }
+      }
+    },
+    "subcategory": {
+      "allOf": [{ "$ref": "#/$defs/tagFields" }],
+      "unevaluatedProperties": false
+    },
+    "category": {
+      "allOf": [{ "$ref": "#/$defs/tagFields" }],
+      "required": ["subcategories"],
+      "properties": {
+        "subcategories": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/subcategory" }
+        },
+        "fallback": {
+          "type": "boolean",
+          "description": "True on exactly one category: the one to use when nothing fits. Shown last in filters."
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "generalTag": {
+      "allOf": [{ "$ref": "#/$defs/tagFields" }],
+      "required": ["group", "assigned_by"],
+      "properties": {
+        "group": { "$ref": "#/$defs/slug" },
+        "assigned_by": {
+          "type": "string",
+          "enum": ["rule", "llm", "either"],
+          "description": "rule: set by code from source data or times, never asked of the model. llm: only the model can tell, from the page text. either: code sets it when the source states it, the model may add it when the text does."
+        }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}
