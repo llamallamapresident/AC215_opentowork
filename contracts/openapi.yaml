@@ -11,7 +11,14 @@ info:
 
     **Implemented:** `GET /health`, `/auth/*`, `GET /me`, `GET /feed`,
     `POST /events/{id}/interaction`, `/events/{id}/rsvp`, `GET /me/rsvps`,
-    `POST /api/v1/events/ingest`, and every `/admin/*` route.
+    `GET /tags`, `POST /api/v1/events/ingest`, and every `/admin/*` route.
+
+    **Tags.** Every event carries topic tags from the fixed vocabulary in
+    `contracts/taxonomy.json`: one primary category (`EventCard.category`),
+    at most one more, subcategories under them, and flat general tags. The
+    backend assigns them by rules at ingest (the classifier adds to that
+    later); admins adjust them with overrides. `GET /tags` serves the
+    vocabulary and `GET /feed` filters on it. See `docs/decisions/0002-tagging.md`.
 
     **Not implemented yet:** `/ask`.
 
@@ -169,6 +176,37 @@ paths:
           description: Opaque cursor from a previous response's `next_cursor`.
           schema:
             type: string
+        - name: category
+          in: query
+          description: |
+            Only events carrying one of these category slugs (repeat the
+            parameter for several). Within one parameter the values are OR;
+            `category`, `subcategory`, and `tag` combine with AND. A slug that
+            is not in the taxonomy matches nothing.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: subcategory
+          in: query
+          description: Only events carrying one of these subcategory slugs.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: tag
+          in: query
+          description: Only events carrying one of these general tag slugs (for example `free`, `virtual`).
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
       responses:
         "200":
           description: A page of the feed.
@@ -265,6 +303,26 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/EventCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /tags:
+    get:
+      tags: [feed]
+      operationId: getTags
+      summary: The tag vocabulary, with counts
+      description: |
+        `contracts/taxonomy.json` as the filter bar needs it: categories with
+        their subcategories, the flat general tags with their display group,
+        and for every tag the number of upcoming, visible events carrying it,
+        so empty tags can be hidden. Slugs are what `GET /feed` filters on.
+      responses:
+        "200":
+          description: The active taxonomy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Taxonomy"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -450,6 +508,61 @@ paths:
       responses:
         "200":
           description: The event with no overrides.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/events/{id}/tags:
+    put:
+      tags: [admin]
+      operationId: adminSetTags
+      summary: Set the topic tags an event should carry
+      description: |
+        The full desired set: the first category is the primary one. Stored as
+        the difference from the automatic assignment (adds and removes), so a
+        later re-run of the rules or the classifier changes the base and the
+        admin's decisions still apply on top. Every slug must be active and of
+        the right kind, and each subcategory's parent must be one of the
+        chosen categories; otherwise 422 and nothing changes.
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventTagSet"
+      responses:
+        "200":
+          description: The event with the new tags.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [admin]
+      operationId: adminClearTags
+      summary: Back to the automatic tags
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The event with its automatic tags only.
           content:
             application/json:
               schema:
@@ -772,6 +885,89 @@ components:
           type: string
           format: uri
 
+    TaxonomyTag:
+      type: object
+      required: [slug, label, description, count]
+      properties:
+        slug:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+          description: The classification rule for the tag, as written in `contracts/taxonomy.json`.
+        count:
+          type: integer
+          description: Upcoming, visible events carrying the tag.
+        parent:
+          type: string
+          description: Subcategories only, the category slug.
+        group:
+          type: string
+          description: General tags only, a key of `Taxonomy.groups`.
+
+    TaxonomyCategory:
+      type: object
+      required: [slug, label, description, count, fallback, subcategories]
+      properties:
+        slug:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        count:
+          type: integer
+        fallback:
+          type: boolean
+          description: True on the one category used when nothing fits. Show it last, or not at all.
+        subcategories:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxonomyTag"
+
+    Taxonomy:
+      type: object
+      required: [version, groups, categories, general]
+      properties:
+        version:
+          type: integer
+        groups:
+          type: object
+          description: Display groups for general tags, slug to label.
+          additionalProperties:
+            type: string
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxonomyCategory"
+        general:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxonomyTag"
+
+    EventTagSet:
+      type: object
+      description: The full set of topic tags an event should carry. The first category is the primary one.
+      required: [categories]
+      additionalProperties: false
+      properties:
+        categories:
+          type: array
+          minItems: 1
+          maxItems: 2
+          items:
+            type: string
+        subcategories:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+        general_tags:
+          type: array
+          items:
+            type: string
+
     ManualEvent:
       type: object
       description: |
@@ -850,6 +1046,11 @@ components:
         - scraped
         - admin_updated_at
         - stats
+        - categories
+        - subcategories
+        - general_tags
+        - keywords
+        - tag_overrides
       properties:
         id:
           type: integer
@@ -866,7 +1067,37 @@ components:
           type: [string, "null"]
         category:
           type: [string, "null"]
-          enum: [career, social, academic, other, null]
+          enum: [career, academic, social, arts, wellness, community, other, null]
+          description: The primary category, as on `EventCard`.
+        categories:
+          type: array
+          items:
+            type: string
+        subcategories:
+          type: array
+          items:
+            type: string
+        general_tags:
+          type: array
+          items:
+            type: string
+        keywords:
+          type: array
+          items:
+            type: string
+        tag_overrides:
+          type: object
+          description: The admin's adjustments to the automatic tags, as stored.
+          required: [add, remove]
+          properties:
+            add:
+              type: array
+              items:
+                type: string
+            remove:
+              type: array
+              items:
+                type: string
         start_time:
           type: string
           format: date-time
@@ -982,7 +1213,12 @@ components:
           type: [string, "null"]
         category:
           type: [string, "null"]
-          enum: [career, social, academic, other, null]
+          enum: [career, academic, social, arts, wellness, community, other, null]
+          description: |
+            The primary category: an admin's choice if any, else what the rules
+            or the classifier decided, else the extractor's guess for an event
+            that has not been tagged yet. One of the category slugs in
+            `contracts/taxonomy.json`.
         start_time:
           type: string
           format: date-time
@@ -991,11 +1227,17 @@ components:
           format: date-time
         location_name:
           type: [string, "null"]
+        location_address:
+          type: [string, "null"]
         image_url:
           type: [string, "null"]
           format: uri
         source_id:
           type: string
+        source_url:
+          type: [string, "null"]
+          format: uri
+          description: The event's own page, for the "Event page" button.
         rsvp_url:
           type: [string, "null"]
           format: uri
@@ -1005,6 +1247,26 @@ components:
           description: |
             Whether the event is on the current user's list: `going` (Must go),
             `interested` (Might go), or `none`.
+        categories:
+          type: array
+          description: Every category tag the event carries, primary first. Empty until the event has been tagged.
+          items:
+            type: string
+        subcategories:
+          type: array
+          description: Subcategory slugs, each under one of `categories`.
+          items:
+            type: string
+        general_tags:
+          type: array
+          description: General tag slugs (format, access, perks, audience, timing). Look labels up in `GET /tags`.
+          items:
+            type: string
+        keywords:
+          type: array
+          description: The classifier's open-vocabulary keywords. Empty until the classifier has run.
+          items:
+            type: string
 
     RsvpRequest:
       type: object
