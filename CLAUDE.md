@@ -24,13 +24,13 @@ Post-MVP: RAG (embed events on ingest, `POST /ask` retrieves by similarity and t
 - Every service has a Dockerfile and runs via `docker-compose.yml`. Kubernetes manifests go in `k8s/` later, one per service.
 - Schema changes are Alembic migrations in `backend/alembic/versions/`, one per change, applied by `alembic upgrade head` when the backend container starts.
 - Teammates work in parallel against `contracts/`. Changing a contract is a team decision, made in the same PR as the consumers' updates.
-- Tags come in two families. **Topics** are the fixed, user-facing vocabulary in `contracts/taxonomy.json` (categories, subcategories under them, flat general tags in display groups); slugs are permanent, descriptions are the model's classification rules. **Keywords** are an open, model-generated set for the recommender. Classification runs in the backend after ingest, never in the extractor, whose `category` and `tags` are hints. Admin edits are overrides on top of the automatic set. See `docs/decisions/0002-tagging.md`.
+- Tags come in two families. **Topics** are the fixed, user-facing vocabulary in `contracts/taxonomy.json` (categories, subcategories under them, flat general tags in display groups); slugs are permanent, descriptions are the model's classification rules. **Keywords** are an open, model-generated set for the recommender. Classification runs in the backend after ingest (`python -m app.enrich`), never in the extractor, whose `category` and `tags` are hints. Admin edits are overrides on top of the automatic set. The classifier runs rules-only while llm-service is in stub mode, and re-classifies an event only when its content hash changed. See `docs/decisions/0002-tagging.md`.
 
 ## Folder layout
 
 ```
 contracts/      event.schema.json, target.schema.json, taxonomy.json (+ schema), openapi.yaml, fixtures/, validate_fixtures.py  (shared agreements)
-backend/        FastAPI app: app/main.py (routes), app/db.py (SQL), app/security.py (passwords, JWTs), alembic/ (migrations), tests/
+backend/        FastAPI app: app/main.py (routes), app/db.py (SQL), app/security.py (passwords, JWTs), app/taxonomy.py + app/tagging.py (taxonomy sync, rule tags), app/enrich.py + app/keywords.py + app/llm.py (the classifier), alembic/ (migrations), tests/, eval/ (classifier scoring)
 extractor/      main.py CLI, pipeline.py, parsers/ (localist, trumba, tribe, ics, jsonld, llm), normalize.py, validate.py, tests/, dev/fake_gemini.py; SOURCES.md lists every site
 frontend/       Vite + React app (see frontend/README.md); BACKEND_NEEDS.md lists what it needs from the backend
 llm-service/    main.py: OpenAI-compatible gateway on :8001 (Gemini upstream; stub mode without a key), eval/
@@ -39,7 +39,7 @@ k8s/            README only (manifests later)
 assets/logo/    brand assets, use in README and frontend
 docs/decisions/ numbered decision records for choices the whole team depends on
 .github/workflows/  contracts.yml (fixtures + openapi lint), llm-service.yml, extractor.yml (tests)
-docker-compose.yml  postgres + backend + llm-service + extractor (one-shot) + frontend
+docker-compose.yml  postgres + backend + llm-service + extractor (one-shot) + enricher (one-shot, after the extractor) + frontend
 ```
 
 ## How to run
@@ -47,6 +47,7 @@ docker-compose.yml  postgres + backend + llm-service + extractor (one-shot) + fr
 ```bash
 docker compose up --build          # everything; frontend at http://localhost:5173
 docker compose logs extractor      # ends with a per-source table; structured sources need internet, LLM sources need a Gemini key on llm-service
+docker compose logs enricher       # the classifier's summary JSON; "mode": "stub" means rules only, no model call
 cp .env.example .env               # then set UPSTREAM_BASE_URL / UPSTREAM_API_KEY there for the real model (compose reads the ROOT .env; llm-service/.env is ignored by compose)
 EXTRACTOR_ARGS=--fixtures docker compose up --build   # offline: extractor posts the 25 fixture events instead
 curl -i http://localhost:8000/feed # 401: every route but /health, /auth/*, and ingest needs a token
@@ -71,6 +72,7 @@ cd llm-service && pip install -r requirements.txt && uvicorn main:app --port 800
 - Extractor, live without posting: `python main.py --dry-run [--only harvard_seas]`, then read `rejected.jsonl` in the run folder it prints.
 - Extractor, end to end: `docker compose up --build`, then `docker compose logs extractor` (per-source table) and `curl -H "Authorization: Bearer <token>" localhost:8000/feed`. A second `docker compose up extractor` must report everything as `updated`, nothing `new`.
 - Extractor LLM path with no Gemini key: run `python extractor/dev/fake_gemini.py` and start llm-service with `UPSTREAM_BASE_URL=http://127.0.0.1:8002/v1beta UPSTREAM_API_KEY=fake`. Career Services events then flow through the real gateway; the fake's invented event must be rejected.
+- Classifier with no Gemini key: same fake Gemini and gateway, then `cd backend && python -m app.enrich --force`. Every event gets a model category, and the "Harvard" and year keywords the fake adds must be absent from `/feed` cards. `python eval/run_eval.py` scores the fixtures; unit tests (`tests/test_enrich.py`) use a mocked gateway and need neither.
 - Contracts: `python contracts/validate_fixtures.py` and `npx --yes @redocly/cli@latest lint contracts/openapi.yaml` (both run in CI on every push).
 - Frontend: `cd frontend && npm test` (Vitest: formatters and the mock backend's behavior).
 - End to end: `docker compose up --build`, then check the things listed under "How to run", sign up at http://localhost:5173, and press Must go on an event. It should add a row: `docker compose exec postgres psql -U yardbird -c "select * from rsvps"`.
@@ -113,7 +115,8 @@ cd llm-service && pip install -r requirements.txt && uvicorn main:app --port 800
 | `backend` auth | **Real** | Register, login, JWT bearer tokens (Argon2 hashes, 24h expiry). Every account has a role, `user` or `admin`; `ADMIN_EMAILS` promotes listed addresses on register/login, `GET /me` reports the role | |
 | `backend` admin | **Real** | `/admin/*` (403 without the role): list and search every stored event with like/dislike/RSVP counts, hide, mark as duplicate, field overrides kept in `events.admin_overrides` so re-ingest cannot undo them (reads go through the `events_effective` view), add events by hand under `source_id` `manual`, per-source stats, list users and change roles | Admin UI in the frontend |
 | `backend` `/feed` | Real logic, stub-grade | Upcoming, visible events the user has not disliked, soonest first, with real `rsvp_status`, tag fields, and `category`/`subcategory`/`tag` filters (OR within, AND across). Ignores `limit`/`cursor` | Cursor paging, per-user ranking |
-| `backend` tags | Rules real, classifier missing | `contracts/taxonomy.json` is mirrored into `tags` (migration 0006 seeds, startup re-syncs). Ingest applies rule tags per event (`app/tagging.py`: category hint, source labels, logistics flags, evening/weekend/multi-day from the clock) into `event_tags`; admin adjustments live in `event_tag_overrides`; `event_effective_tags` combines them. `GET /tags` with counts, `PUT`/`DELETE /admin/events/{id}/tags`. `python -m app.tagging` backfills events that have no tags | The LLM classifier (`set_by = 'llm'`) and the keyword store |
+| `backend` tags | **Real** | `contracts/taxonomy.json` is mirrored into `tags` (migration 0006 seeds, startup re-syncs). Ingest applies rule tags per event (`app/tagging.py`: category hint, source labels, logistics flags, evening/weekend/multi-day from the clock) into `event_tags`; admin adjustments live in `event_tag_overrides`; `event_effective_tags` combines them. `GET /tags` with counts, `PUT`/`DELETE /admin/events/{id}/tags`. `python -m app.tagging` backfills events that have no tags | |
+| `backend` classifier | **Real** (unmeasured) | `python -m app.enrich` (compose `enricher` one-shot after the extractor; k8s CronJob 07:30 UTC): rules for anything untagged, then one gateway call per ten events whose content hash changed, with a response schema whose enums are the taxonomy. Its category/subcategory rows replace the rules' (`set_by = 'llm'`), general tags add to them, keywords go through `app/keywords.py` (normalize, blocklist, aliases, merges, bans). Rules only while llm-service is in stub mode. `POST /admin/events/{id}/retag`, `/admin/keywords` list/merge/ban. `backend/eval/run_eval.py` scores the fixtures against `eval/labels.json` | Run the eval with a real key and commit the report; embedding-based keyword merge (pgvector) |
 | `backend` `/events/{id}/interaction` | **Real** | Records for the token's user, 404 on unknown id | |
 | `backend` RSVPs | **Real** | `POST`/`DELETE /events/{id}/rsvp` with `going` or `interested`, `GET /me/rsvps`. Always need a token | |
 | `backend` `/ask` | Missing | Not implemented | Per `openapi.yaml` |

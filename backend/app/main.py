@@ -21,6 +21,10 @@ What it does:
     DELETE /admin/events/{id}/overrides   back to the scraped values
     PUT  /admin/events/{id}/tags    the topic tags an event should carry, stored as overrides
     DELETE /admin/events/{id}/tags  back to the automatic tags
+    POST /admin/events/{id}/retag   run the classifier for one event now
+    GET  /admin/keywords            the classifier's keyword vocabulary, most used first
+    PATCH /admin/keywords/{slug}    ban or unban a keyword
+    POST /admin/keywords/{slug}/merge   fold a keyword into another
     GET  /admin/sources             per-source counts and the newest extracted_at
     GET  /admin/users               every account
     PATCH /admin/users/{id}         change an account's role
@@ -40,6 +44,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
+import httpx
 import psycopg
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
@@ -50,7 +55,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 load_dotenv()
 
-from . import db, security, tagging, taxonomy  # noqa: E402  (they read env vars, so .env must load first)
+from . import db, enrich, keywords, security, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
 
 CONTRACTS_DIR = Path(os.environ.get("CONTRACTS_DIR", Path(__file__).resolve().parents[2] / "contracts"))
 EVENT_SCHEMA = json.loads((CONTRACTS_DIR / "event.schema.json").read_text(encoding="utf-8"))
@@ -145,6 +150,16 @@ class EventOverrides(BaseModel):
     source_url: str | None = None
 
 
+class KeywordMerge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    into: str = Field(min_length=1)
+
+
+class KeywordChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    banned: bool
+
+
 class EventTagSet(BaseModel):
     """PUT /admin/events/{id}/tags: the topic tags the event should carry. The
     first category is the primary one. Stored as the difference from the
@@ -218,14 +233,16 @@ def _iso(value) -> str | None:
     return value.isoformat() if isinstance(value, datetime) else value
 
 
-def tag_fields(tags_json, fallback_category: str | None) -> dict:
-    """The tag part of a card, from the `tags_json` array db.CARD_TAGS_JOIN builds.
+def tag_fields(row: dict) -> dict:
+    """The tag part of a card, from the `tags_json` and `keywords_json` arrays
+    db.CARD_TAGS_JOIN builds.
 
     `category` is the primary category: the admin's choice if they made one,
     else the rules' or classifier's, else the first category tag, else the
     extractor's hint for an event that has not been tagged at all.
     """
-    tags = tags_json or []
+    tags = row.get("tags_json") or []
+    fallback_category = row["category"]
     categories = [t for t in tags if t["kind"] == "category"]
     primary = (
         next((t for t in categories if t["admin_primary"]), None)
@@ -240,8 +257,7 @@ def tag_fields(tags_json, fallback_category: str | None) -> dict:
         "categories": ordered,
         "subcategories": [t["slug"] for t in tags if t["kind"] == "subcategory"],
         "general_tags": [t["slug"] for t in tags if t["kind"] == "general"],
-        # Filled by the classifier's keyword store once it exists.
-        "keywords": [],
+        "keywords": list(row.get("keywords_json") or []),
     }
 
 
@@ -261,7 +277,7 @@ def to_event_card(row: dict) -> dict:
         "rsvp_url": row["rsvp_url"],
         # Filled in by the queries in db.py that join this user's RSVP.
         "rsvp_status": row.get("rsvp_status", "none"),
-        **tag_fields(row.get("tags_json"), row["category"]),
+        **tag_fields(row),
     }
 
 
@@ -270,11 +286,13 @@ def to_admin_event(row: dict) -> dict:
     overrides = row["admin_overrides"] or {}
     tag_overrides = row.get("tag_overrides_json") or []
     return {
-        **tag_fields(row.get("tags_json"), row["category"]),
+        **tag_fields(row),
         "tag_overrides": {
             "add": [o["slug"] for o in tag_overrides if o["action"] == "add"],
             "remove": [o["slug"] for o in tag_overrides if o["action"] == "remove"],
         },
+        "enriched_at": _iso(row.get("enriched_at")),
+        "enriched_model": row.get("enriched_model"),
         "id": row["id"],
         "source_id": row["source_id"],
         "external_id": row["external_id"],
@@ -640,6 +658,62 @@ def admin_clear_tags(event_id: int, _: dict = Depends(require_admin)):
         _admin_event_or_404(conn, event_id)
         db.set_tag_overrides(conn, event_id, [], [], None)
         return to_admin_event(db.admin_event(conn, event_id))
+
+
+def llm_client() -> httpx.Client:
+    """The HTTP client the classifier uses. A function so tests can swap in a fake gateway."""
+    return httpx.Client()
+
+
+@app.post("/admin/events/{event_id}/retag")
+def admin_retag_event(event_id: int, _: dict = Depends(require_admin)):
+    """Run the classifier for one event now, whatever its hash says. Synchronous:
+    one model call, a few seconds. Admin tag overrides stay on top."""
+    with db.connect() as conn:
+        _admin_event_or_404(conn, event_id)
+        with llm_client() as client:
+            summary = enrich.run(conn, client, event_ids=[event_id], force=True, include_past=True)
+        if summary["mode"] is None:
+            raise HTTPException(status_code=503, detail="llm-service is unreachable; rule tags were refreshed")
+        if summary["mode"] == "stub":
+            raise HTTPException(status_code=503, detail="llm-service is in stub mode; set UPSTREAM_* on it "
+                                                        "for the real model. Rule tags were refreshed")
+        if summary["failed_batches"] or not summary["classified"]:
+            raise HTTPException(status_code=502, detail="the model did not return a usable classification; "
+                                                        "see the backend log")
+        return to_admin_event(db.admin_event(conn, event_id))
+
+
+def to_keyword(row: dict) -> dict:
+    return {"slug": row["slug"], "label": row["label"], "usage_count": int(row["usage_count"]),
+            "merged_into": row["merged_into"], "banned": bool(row["banned"]), "created_at": _iso(row["created_at"])}
+
+
+@app.get("/admin/keywords")
+def admin_list_keywords(q: str | None = None, include_retired: bool = False,
+                        limit: int = Query(100, ge=1, le=500), _: dict = Depends(require_admin)):
+    with db.connect() as conn:
+        return [to_keyword(r) for r in keywords.list_keywords(conn, q=q, include_retired=include_retired, limit=limit)]
+
+
+@app.patch("/admin/keywords/{slug}")
+def admin_change_keyword(slug: str, body: KeywordChange, _: dict = Depends(require_admin)):
+    with db.connect() as conn:
+        if keywords.get(conn, slug) is None:
+            raise HTTPException(status_code=404, detail="No keyword with this slug")
+        keywords.set_banned(conn, slug, body.banned)
+        return to_keyword(keywords.get(conn, slug))
+
+
+@app.post("/admin/keywords/{slug}/merge")
+def admin_merge_keyword(slug: str, body: KeywordMerge, _: dict = Depends(require_admin)):
+    with db.connect() as conn:
+        if slug == body.into:
+            raise HTTPException(status_code=422, detail="A keyword cannot be merged into itself")
+        if keywords.get(conn, slug) is None or keywords.get(conn, body.into) is None:
+            raise HTTPException(status_code=404, detail="No keyword with this slug")
+        keywords.merge(conn, slug, body.into)
+        return to_keyword(keywords.get(conn, body.into))
 
 
 @app.get("/admin/sources")

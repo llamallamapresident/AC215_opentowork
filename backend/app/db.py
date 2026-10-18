@@ -149,8 +149,9 @@ UPCOMING = "COALESCE(e.end_time, e.start_time) >= now()"
 # What the feed may show: not hidden by an admin, and not a copy of another event.
 VISIBLE = "NOT e.hidden AND e.duplicate_of IS NULL"
 
-# The event's effective tags as one JSON array per row (`tags_json`), so a
-# card is built from a single row. Joined into every query that returns cards.
+# The event's effective tags (`tags_json`) and keywords (`keywords_json`) as
+# one JSON array each per row, so a card is built from a single row. Joined
+# into every query that returns cards.
 CARD_TAGS_JOIN = """
 LEFT JOIN LATERAL (
     SELECT json_agg(json_build_object(
@@ -160,7 +161,13 @@ LEFT JOIN LATERAL (
     FROM event_effective_tags t
     WHERE t.event_id = e.id
 ) tg ON true
+LEFT JOIN LATERAL (
+    SELECT json_agg(k.keyword_slug ORDER BY k.keyword_slug) AS keywords_json
+    FROM event_keywords k
+    WHERE k.event_id = e.id
+) kw ON true
 """
+CARD_TAGS_COLUMNS = "tg.tags_json, kw.keywords_json"
 
 # Feed filters. Within one kind the slugs are OR (any of them); kinds are AND.
 TAG_FILTER_KINDS = (("category", "categories"), ("subcategory", "subcategories"), ("general", "general_tags"))
@@ -185,7 +192,7 @@ def feed_rows(conn, user_id: int, **filters) -> list[dict]:
     subcategories, general_tags (lists of slugs). No ranking yet."""
     where_tags, params = _tag_filter_sql(filters)
     sql = f"""
-    SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, tg.tags_json
+    SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {CARD_TAGS_COLUMNS}
     FROM events_effective e
     LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
     {CARD_TAGS_JOIN}
@@ -203,7 +210,7 @@ def feed_rows(conn, user_id: int, **filters) -> list[dict]:
 # A saved event stays on the list even if an admin later marks it a duplicate
 # (the user chose that row); a hidden one does not.
 MY_RSVPS_SQL = f"""
-SELECT e.*, r.status AS rsvp_status, tg.tags_json
+SELECT e.*, r.status AS rsvp_status, {CARD_TAGS_COLUMNS}
 FROM rsvps r
 JOIN events_effective e ON e.id = r.event_id
 {CARD_TAGS_JOIN}
@@ -247,7 +254,8 @@ OVERRIDABLE_FIELDS = (
 ADMIN_EVENT_SELECT = f"""
 SELECT e.*,
        {", ".join(f"raw.{f} AS scraped_{f}" for f in OVERRIDABLE_FIELDS)},
-       tg.tags_json,
+       {CARD_TAGS_COLUMNS},
+       raw.enriched_at, raw.enriched_model,
        (SELECT json_agg(json_build_object('slug', o.tag_slug, 'action', o.action, 'is_primary', o.is_primary))
         FROM event_tag_overrides o WHERE o.event_id = e.id) AS tag_overrides_json,
        (SELECT count(*) FROM interactions i WHERE i.event_id = e.id AND i.action = 'like') AS likes,
