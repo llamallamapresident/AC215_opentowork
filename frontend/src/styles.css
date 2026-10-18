@@ -132,9 +132,13 @@ ul { margin: 0; padding: 0; list-style: none; }
   font-weight: 700; font-size: 26px; color: #fff; background: var(--surface-hover);
 }
 .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* One gradient per category in contracts/taxonomy.json. */
 .thumb-career { background: linear-gradient(135deg, #2b4c7e, #567ebb); }
 .thumb-social { background: linear-gradient(135deg, #a51c30, #e0607e); }
 .thumb-academic { background: linear-gradient(135deg, #1f6f50, #4caf85); }
+.thumb-arts { background: linear-gradient(135deg, #6a3d9a, #a97fd6); }
+.thumb-wellness { background: linear-gradient(135deg, #1f7a7a, #4fc3c3); }
+.thumb-community { background: linear-gradient(135deg, #a85b1a, #e0944d); }
 .thumb-other { background: linear-gradient(135deg, #4a4e57, #7b808a); }
 
 /* Badges */
@@ -145,6 +149,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .badge-career { color: #9cc0ff; background: rgba(86, 126, 187, 0.18); }
 .badge-social { color: #ff9fb3; background: rgba(224, 96, 126, 0.18); }
 .badge-academic { color: #8fe0b8; background: rgba(76, 175, 133, 0.18); }
+.badge-arts { color: #d4b8ff; background: rgba(169, 127, 214, 0.18); }
+.badge-wellness { color: #9fe6e6; background: rgba(79, 195, 195, 0.18); }
+.badge-community { color: #ffc89a; background: rgba(224, 148, 77, 0.18); }
 .badge-going { color: #fff; background: var(--crimson); }
 .badge-maybe { color: var(--text); background: var(--surface-hover); border: 1px solid var(--border); }
 

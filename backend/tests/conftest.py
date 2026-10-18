@@ -25,7 +25,14 @@ os.environ.setdefault("JWT_EXPIRE_MINUTES", "60")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app import db, taxonomy  # noqa: E402
 from app.main import app  # noqa: E402
+
+# The app syncs the taxonomy in its lifespan handler, which TestClient only
+# runs when used as a context manager. Do it once here instead, so the tags
+# table matches contracts/taxonomy.json whatever the database held before.
+with db.connect() as _conn:
+    taxonomy.sync(_conn)
 
 
 @pytest.fixture
