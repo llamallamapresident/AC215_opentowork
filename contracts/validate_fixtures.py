@@ -1,12 +1,15 @@
-"""Validate the fixtures against their schemas.
+"""Validate the fixtures and the taxonomy against their schemas.
 
     fixtures/events.json   against event.schema.json
     fixtures/targets.json  against target.schema.json
+    taxonomy.json          against taxonomy.schema.json, plus the cross-checks
+                           JSON Schema cannot express (unique slugs, known
+                           groups, exactly one fallback category)
 
 Run from anywhere:  python contracts/validate_fixtures.py
 CI runs the same script on every push (.github/workflows/contracts.yml).
 Exits non-zero on any invalid record, a duplicate (source_id, external_id),
-or a duplicate target.
+a duplicate target, or a broken taxonomy.
 """
 import json
 import sys
@@ -48,8 +51,47 @@ for i, target in enumerate(targets):
         errors += 1
     seen_targets.add(key)
 
+taxonomy_schema = json.loads((HERE / "taxonomy.schema.json").read_text(encoding="utf-8"))
+taxonomy = json.loads((HERE / "taxonomy.json").read_text(encoding="utf-8"))
+taxonomy_validator = Draft202012Validator(taxonomy_schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+taxonomy_errors = 0
+for err in taxonomy_validator.iter_errors(taxonomy):
+    path = "/".join(str(p) for p in err.absolute_path) or "(root)"
+    print(f"taxonomy: {path}: {err.message}")
+    taxonomy_errors += 1
+
+if not taxonomy_errors:
+    # Cross-checks. Slugs must be unique across categories, subcategories, and
+    # general tags because the backend stores them in one table and the API
+    # filters by bare slug.
+    seen_slugs: dict[str, str] = {}
+    fallbacks = 0
+    for category in taxonomy["categories"]:
+        fallbacks += bool(category.get("fallback"))
+        for tag, where in [(category, "category")] + [(s, f"subcategory of {category['slug']}")
+                                                       for s in category["subcategories"]]:
+            if tag["slug"] in seen_slugs:
+                print(f"taxonomy: slug {tag['slug']!r} ({where}) already used as {seen_slugs[tag['slug']]}")
+                taxonomy_errors += 1
+            seen_slugs[tag["slug"]] = where
+    for tag in taxonomy["general"]:
+        if tag["slug"] in seen_slugs:
+            print(f"taxonomy: slug {tag['slug']!r} (general) already used as {seen_slugs[tag['slug']]}")
+            taxonomy_errors += 1
+        seen_slugs[tag["slug"]] = "general"
+        if tag["group"] not in taxonomy["groups"]:
+            print(f"taxonomy: general tag {tag['slug']!r} names unknown group {tag['group']!r}")
+            taxonomy_errors += 1
+    if fallbacks != 1:
+        print(f"taxonomy: expected exactly one fallback category, found {fallbacks}")
+        taxonomy_errors += 1
+    tag_count = len(seen_slugs)
+errors += taxonomy_errors
+
 if errors:
-    print(f"FAILED: {errors} problem(s) in {len(events)} events and {len(targets)} targets")
+    print(f"FAILED: {errors} problem(s) in {len(events)} events, {len(targets)} targets, and the taxonomy")
     sys.exit(1)
 print(f"OK: {len(events)} events valid against event.schema.json")
 print(f"OK: {len(targets)} targets valid against target.schema.json")
+print(f"OK: taxonomy v{taxonomy['version']} valid, {tag_count} tags in "
+      f"{len(taxonomy['categories'])} categories and {len(taxonomy['groups'])} general groups")

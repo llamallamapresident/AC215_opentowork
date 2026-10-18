@@ -24,11 +24,12 @@ Post-MVP: RAG (embed events on ingest, `POST /ask` retrieves by similarity and t
 - Every service has a Dockerfile and runs via `docker-compose.yml`. Kubernetes manifests go in `k8s/` later, one per service.
 - Schema changes are Alembic migrations in `backend/alembic/versions/`, one per change, applied by `alembic upgrade head` when the backend container starts.
 - Teammates work in parallel against `contracts/`. Changing a contract is a team decision, made in the same PR as the consumers' updates.
+- Tags come in two families. **Topics** are the fixed, user-facing vocabulary in `contracts/taxonomy.json` (categories, subcategories under them, flat general tags in display groups); slugs are permanent, descriptions are the model's classification rules. **Keywords** are an open, model-generated set for the recommender. Classification runs in the backend after ingest, never in the extractor, whose `category` and `tags` are hints. Admin edits are overrides on top of the automatic set. See `docs/decisions/0002-tagging.md`.
 
 ## Folder layout
 
 ```
-contracts/      event.schema.json, target.schema.json, openapi.yaml, fixtures/, validate_fixtures.py  (shared agreements)
+contracts/      event.schema.json, target.schema.json, taxonomy.json (+ schema), openapi.yaml, fixtures/, validate_fixtures.py  (shared agreements)
 backend/        FastAPI app: app/main.py (routes), app/db.py (SQL), app/security.py (passwords, JWTs), alembic/ (migrations), tests/
 extractor/      main.py CLI, pipeline.py, parsers/ (localist, trumba, tribe, ics, jsonld, llm), normalize.py, validate.py, tests/, dev/fake_gemini.py; SOURCES.md lists every site
 frontend/       Vite + React app (see frontend/README.md); BACKEND_NEEDS.md lists what it needs from the backend

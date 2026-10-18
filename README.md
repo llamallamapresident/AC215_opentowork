@@ -89,7 +89,7 @@ Everything speaks through the files in [`contracts/`](contracts/): the event sch
 
 ```
 opentowork/
-├── contracts/            shared agreements: event.schema.json, openapi.yaml, fixtures/, validate_fixtures.py
+├── contracts/            shared agreements: event.schema.json, taxonomy.json, openapi.yaml, fixtures/, validate_fixtures.py
 ├── backend/              FastAPI service (app/main.py routes, app/db.py SQL)
 ├── extractor/            Python job: targets -> events -> POST ingest (SOURCES.md: every event site and how it is read)
 ├── frontend/             React + Vite web app (BACKEND_NEEDS.md: what it needs from the backend)
