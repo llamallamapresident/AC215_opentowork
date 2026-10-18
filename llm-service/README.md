@@ -25,8 +25,12 @@ CI runs this way too.
 routes call Gemini. The key stays server-side; callers never hold one.
 
 ```bash
-curl -s localhost:8001/health      # {"mode": "stub"|"proxy", ...}
+curl -s localhost:8001/health      # {"mode": "stub"|"proxy", "chat_key_set": ..., ...}
 ```
+
+`mode` says which upstream is *configured*, not whether it will accept us. A
+base URL with no API key reports `proxy` and then fails every call with a 403,
+so check `chat_key_set` too — that distinction cost an hour of debugging once.
 
 ## Getting JSON back — for the extractor
 
@@ -125,6 +129,7 @@ Everything is an environment variable; see `.env.example`.
 | `THINKING_LEVEL` | `minimal` | `MINIMAL\|LOW\|MEDIUM\|HIGH`. A budget of `0` is rejected by Gemini 3.x |
 | `GATEWAY_API_KEY` | unset | Unset ⇒ no auth. **Must** be set before any public deployment |
 | `RATE_LIMIT_PER_MIN` | `60` | Per caller, per process |
+| `REQUIRE_UPSTREAM` | `false` | When true, `/health` returns 503 if no model is reachable. Set in the Kubernetes manifests |
 
 ## Running and testing
 
