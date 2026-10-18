@@ -8,8 +8,18 @@
 
 function describe(status, detail) {
   if (typeof detail === 'string') return detail
-  // FastAPI's 422 body: a list of {loc, msg, type}. Show the messages.
-  if (Array.isArray(detail)) return detail.map((d) => d.msg ?? JSON.stringify(d)).join(' ')
+  // A 422 body is a list. FastAPI's own entries are {loc, msg, type}; the backend's
+  // schema check (ingest, admin edits) sends {path, message}. Name the field, so a
+  // twelve-field form says which input is wrong. `body` is just the request itself.
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d) => {
+        const where = (d.loc ?? d.path ?? []).filter((part) => part !== 'body').join('.')
+        const what = d.msg ?? d.message ?? JSON.stringify(d)
+        return where ? `${where}: ${what}` : what
+      })
+      .join(' ')
+  }
   return `Request failed (${status})`
 }
 
