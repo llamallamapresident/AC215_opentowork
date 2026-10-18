@@ -741,8 +741,9 @@ components:
         description:
           type: [string, "null"]
         category:
-          type: string
-          enum: [career, social, academic, other]
+          type: [string, "null"]
+          enum: [career, social, academic, other, null]
+          description: The extractor's category hint. `null` clears it.
         start_time:
           type: string
           format: date-time
