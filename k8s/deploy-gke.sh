@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+#
+# Build the four images, push them to Artifact Registry, and point the
+# manifests at them. Run from the repo root:
+#
+#     ./k8s/deploy-gke.sh build          # build and push
+#     ./k8s/deploy-gke.sh apply          # apply manifests with registry paths
+#     ./k8s/deploy-gke.sh url            # the public address, once assigned
+#     ./k8s/deploy-gke.sh frontend <url> # rebuild the frontend for that address
+#     ./k8s/deploy-gke.sh destroy        # tear the cluster down
+#
+# Assumes `gcloud` is authenticated and the cluster exists. See the GKE
+# section of README.md for the one-time setup.
+set -euo pipefail
+
+PROJECT="${GCP_PROJECT:-$(gcloud config get-value project 2>/dev/null)}"
+REGION="${GCP_REGION:-us-central1}"
+REPO="${AR_REPO:-yardbird}"
+CLUSTER="${GKE_CLUSTER:-yardbird}"
+REGISTRY="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}"
+TAG="${TAG:-$(git rev-parse --short HEAD)}"
+
+# Tagging images with the git commit rather than :latest, so a rollout is
+# always a real change. With :latest Kubernetes may see the same tag and
+# decline to restart anything, which produces the memorable experience of
+# deploying a fix and watching nothing happen.
+
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+
+case "${1:-}" in
+build)
+  [ -n "$PROJECT" ] || { echo "No GCP project set. gcloud config set project <id>"; exit 1; }
+  say "Building and pushing to ${REGISTRY} at tag ${TAG}"
+  gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+  # linux/amd64 explicitly: an Apple Silicon Mac builds arm64 by default, and
+  # GKE nodes are x86. The resulting pods crash with "exec format error",
+  # which gives no hint that the architecture is the problem.
+  for svc in llm-service backend extractor; do
+    case "$svc" in
+      llm-service) ctx="./llm-service"; file="llm-service/Dockerfile" ;;
+      *)           ctx="."            ; file="${svc}/Dockerfile" ;;
+    esac
+    say "  ${svc}"
+    docker build --platform linux/amd64 -t "${REGISTRY}/${svc}:${TAG}" -f "$file" "$ctx"
+    docker push "${REGISTRY}/${svc}:${TAG}"
+  done
+
+  # The frontend is built separately because the backend address has to be
+  # compiled in. Built here with an empty value, which means "same origin" --
+  # possible because of the `??` in frontend/src/api.js, and the reason one
+  # image works for any address.
+  say "  frontend (same-origin build)"
+  docker build --platform linux/amd64 \
+    --build-arg VITE_API_BASE_URL= \
+    -t "${REGISTRY}/frontend:${TAG}" -f frontend/Dockerfile .
+  docker push "${REGISTRY}/frontend:${TAG}"
+
+  say "Pushed. Now: ./k8s/deploy-gke.sh apply"
+  ;;
+
+apply)
+  [ -n "$PROJECT" ] || { echo "No GCP project set."; exit 1; }
+  say "Applying to ${CLUSTER} with images from ${REGISTRY}:${TAG}"
+
+  # sed rather than a templating tool: one substitution, and keeping the
+  # manifests directly applyable to a local cluster is worth more than the
+  # tidiness of kustomize for a project this size.
+  tmp=$(mktemp -d)
+  for f in k8s/*.yaml; do
+    sed -e "s|image: yardbird/|image: ${REGISTRY}/|g" \
+        -e "s|\(image: ${REGISTRY//|/\\|}/[a-z-]*\):dev|\1:${TAG}|g" \
+        -e "s|imagePullPolicy: IfNotPresent|imagePullPolicy: Always|g" \
+        "$f" > "$tmp/$(basename "$f")"
+  done
+
+  kubectl apply -f "$tmp/00-namespace.yaml"
+  echo
+  echo "If the secret does not exist yet, create it now (see k8s/SECRETS.md)"
+  echo "then re-run this command."
+  echo
+  kubectl -n yardbird get secret yardbird-secrets >/dev/null 2>&1 || {
+    echo "No secret found. Stopping before anything half-starts."; exit 1; }
+
+  kubectl apply -f "$tmp/"
+  rm -rf "$tmp"
+
+  say "Applied. Watch it come up:"
+  echo "  kubectl -n yardbird get pods -w"
+  ;;
+
+url)
+  ip=$(kubectl -n yardbird get ingress yardbird -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)
+  if [ -z "$ip" ]; then
+    echo "No address yet. A GKE load balancer takes a few minutes to provision."
+    echo "  kubectl -n yardbird describe ingress yardbird"
+  else
+    echo "http://${ip}"
+  fi
+  ;;
+
+frontend)
+  # Only needed if the same-origin build does not suit and the frontend has
+  # to know an absolute address after all.
+  [ -n "${2:-}" ] || { echo "Usage: $0 frontend http://<address>"; exit 1; }
+  say "Rebuilding the frontend for ${2}"
+  docker build --platform linux/amd64 \
+    --build-arg "VITE_API_BASE_URL=$2" \
+    -t "${REGISTRY}/frontend:${TAG}" -f frontend/Dockerfile .
+  docker push "${REGISTRY}/frontend:${TAG}"
+  kubectl -n yardbird rollout restart deploy/frontend
+  ;;
+
+destroy)
+  # The cluster costs roughly $13 per node per month whether or not anyone is
+  # using it. On a $50 credit this is the most important command in the file.
+  say "Deleting the cluster and everything in it"
+  read -r -p "Type the cluster name (${CLUSTER}) to confirm: " confirm
+  [ "$confirm" = "$CLUSTER" ] || { echo "Not confirmed, nothing deleted."; exit 1; }
+  gcloud container clusters delete "$CLUSTER" --region "$REGION" --quiet
+  say "Gone. Images remain in Artifact Registry; delete the repo too if you want them gone."
+  ;;
+
+*)
+  sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//'
+  exit 1
+  ;;
+esac

@@ -8,16 +8,16 @@ someone remembering to run it.
 | File | What it creates |
 |---|---|
 | `00-namespace.yaml` | The `yardbird` namespace everything lives in |
-| `01-secrets.example.yaml` | **Template only.** Documents the four secrets; never applied |
 | `10-postgres.yaml` | StatefulSet + its own disk + internal Service |
 | `20-llm-service.yaml` | The Gemini gateway. Internal only — no public route |
 | `30-backend.yaml` | FastAPI, with migrations as an initContainer |
 | `40-frontend.yaml` | nginx serving the built React app |
 | `50-extractor.yaml` | CronJob at 07:00 UTC + a persistent cache |
+| `60-ingress.yaml` | One public address. Does nothing locally — see below |
+| `deploy-gke.sh` | Build, push, apply, and tear down on GKE |
 
-Not here yet: an Ingress (port-forward locally instead), the crawler, and the
-Phase 2 vLLM deployment — only needed if we ever self-host the chat model, see
-`docs/decisions/0001-llm-serving.md`.
+Not here yet: the crawler, and the Phase 2 vLLM deployment — only needed if we
+ever self-host the chat model, see `docs/decisions/0001-llm-serving.md`.
 
 ## Running it locally
 
@@ -107,27 +107,40 @@ keep the data, delete the individual Deployments instead.
 Vite reads `VITE_API_BASE_URL` when the bundle is compiled, so by the time the
 image exists the address is already inside the JavaScript. No environment
 variable on the pod can change it, which is why `40-frontend.yaml` sets none —
-they would be silently ignored. One image per environment.
+they would be silently ignored.
 
-**There is a one-character fix available**, in `frontend/src/api.js`:
+`frontend/src/api.js` uses `??` rather than `||`, so building with an
+**empty** value means *same origin*: the app calls `/auth/login` rather than
+`http://host:8000/auth/login`. Behind the Ingress, where one address serves
+both, that means one image works anywhere and the browser never crosses
+origins, so CORS does not arise. `deploy-gke.sh build` does exactly this.
 
-```js
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000')
-//                                                      ^^ change to ??
-```
+Locally there is no Ingress, so the frontend and backend are on different
+ports and the address has to be compiled in — which is why the local build
+command passes `http://localhost:8000` and the GKE one passes nothing.
 
-With `??`, an explicitly empty value would mean *same origin*, so the app
-would call `/auth/login` instead of `http://host:8000/auth/login`. Then one
-image works in every environment and CORS disappears entirely, because the
-browser is no longer crossing origins. That is Austin's file, so it needs
-asking rather than changing.
+### Ingest is not routed publicly
 
-### Ingest has no authentication
+`POST /api/v1/events/ingest` takes no credential — `contracts/openapi.yaml`
+marks it `security: []` deliberately.
 
-`POST /api/v1/events/ingest` accepts anything. Harmless on a laptop; not
-harmless once the backend has a public address, because anyone who finds it
-can inject events. Needs deciding with Simon before this is exposed beyond
-port-forwarding.
+Rather than exposing it and then protecting it, **it is simply not routed**.
+`60-ingress.yaml` lists the five prefixes the browser actually uses
+(`/auth`, `/feed`, `/events`, `/me`, `/health`) and nothing else reaches the
+backend. There is no rule to bypass and no credential to leak, because there
+is no path.
+
+This costs nothing, because ingest was never a public endpoint: it is a
+service-to-service call between the extractor and the backend, both of which
+run in this cluster and reach each other over `backend:8000` without going
+near an Ingress.
+
+**The weakness, stated plainly:** this is security by routing. Add a catch-all
+sending `/api` to the backend — easy to do while debugging something else —
+and ingest is public again with nothing failing to warn you. If that is ever
+unacceptable, the fix is a credential on the endpoint itself, which is a
+coordinated change across `contracts/`, the backend and the extractor, and
+worth doing deliberately rather than to unblock a deploy.
 
 ### One replica each
 
@@ -139,15 +152,63 @@ port-forwarding.
 - **frontend** — genuinely stateless and could scale freely; kept at one only
   so the whole stack fits on a laptop.
 
-## For GKE later
+## Deploying to GKE
 
-Mostly the same manifests. What changes:
+`deploy-gke.sh` does the repetitive parts. The one-time setup is yours.
 
-- Images are pushed to Artifact Registry, and `imagePullPolicy` goes back to
-  `Always`
-- An Ingress replaces the port-forwards, and the frontend image is rebuilt
-  with the real public address
-- `storageClassName` on the volume claims, if the default is not wanted
-- Budget: GKE's free tier covers one cluster's control plane, but nodes are
-  roughly $13/month each. On a $50 credit, plan to deploy, demonstrate, and
-  tear down rather than leave it running.
+### Once
+
+```bash
+gcloud config set project <your-project-id>
+gcloud services enable container.googleapis.com artifactregistry.googleapis.com
+
+gcloud artifacts repositories create yardbird \
+  --repository-format=docker --location=us-central1
+
+# Two small nodes. Roughly $13 each per month, so this is the line that
+# spends the credit.
+gcloud container clusters create-auto yardbird --region us-central1
+gcloud container clusters get-credentials yardbird --region us-central1
+```
+
+### Each deploy
+
+```bash
+./k8s/deploy-gke.sh build          # build for linux/amd64, push to Artifact Registry
+
+kubectl apply -f k8s/00-namespace.yaml
+# then create the secret -- see SECRETS.md
+
+./k8s/deploy-gke.sh apply          # apply with registry paths and :<commit> tags
+kubectl -n yardbird get pods -w
+
+./k8s/deploy-gke.sh url            # the public address, once the load balancer exists
+```
+
+The load balancer takes a few minutes to get an address. Until then `url`
+says so rather than printing nothing.
+
+### Two things that will otherwise waste an afternoon
+
+**Build for `linux/amd64`.** An Apple Silicon Mac builds arm64 by default and
+GKE nodes are x86. The pods crash with `exec format error`, which gives no
+hint that the architecture is the problem. The script passes `--platform`
+for exactly this reason.
+
+**Images are tagged with the git commit, not `latest`.** With `latest`,
+Kubernetes can see an unchanged tag and decline to restart anything — so you
+deploy a fix and watch nothing happen.
+
+### Tearing it down
+
+```bash
+./k8s/deploy-gke.sh destroy
+```
+
+Asks for the cluster name before doing it. **The most important command
+here**: nodes bill continuously whether or not anyone is using them, and on a
+$50 credit a cluster left running over a weekend is a meaningful fraction of
+the budget. Deploy, demonstrate, destroy.
+
+Worth capturing while it is up — a screenshot of the public URL and
+`kubectl -n yardbird get pods` — because the cluster will not exist later.
