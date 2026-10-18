@@ -1,17 +1,224 @@
 # k8s/
 
-**Empty on purpose. Kubernetes manifests go here after the MVP.**
+Kubernetes manifests for Yardbird. **Additive** — `docker compose up` is
+unchanged and remains the way to develop. These exist so the app can run
+somewhere other than a laptop, with the scraper on a schedule instead of
+someone remembering to run it.
 
-One manifest (or one folder) per service, matching `docker-compose.yml`:
+| File | What it creates |
+|---|---|
+| `00-namespace.yaml` | The `yardbird` namespace everything lives in |
+| `10-postgres.yaml` | StatefulSet + its own disk + internal Service |
+| `20-llm-service.yaml` | The Gemini gateway. Internal only — no public route |
+| `30-backend.yaml` | FastAPI, with migrations as an initContainer |
+| `40-frontend.yaml` | nginx serving the built React app |
+| `50-extractor.yaml` | CronJob at 07:00 UTC + a persistent cache |
+| `60-ingress.yaml` | One public address. Does nothing locally — see below |
+| `deploy-gke.sh` | Build, push, apply, and tear down on GKE |
 
-| Service | Resource type | Notes |
-|---|---|---|
-| `postgres` | StatefulSet + PersistentVolumeClaim + Service | Or a managed database; then only a Secret with `DATABASE_URL`. |
-| `backend` | Deployment + Service + Ingress | Reads `DATABASE_URL`, `LLM_BASE_URL`, `JWT_SECRET` from a Secret. |
-| `frontend` | Deployment + Service + Ingress | Build the static bundle and serve it; do not run the Vite dev server in the cluster. |
-| `llm-service` | Deployment + Service | The gateway itself is small and CPU-only. Needs `UPSTREAM_API_KEY` and `GATEWAY_API_KEY` from a Secret. Keep the same `/v1/*` routes. |
-| vLLM (Phase 2) | Deployment + Service | On GKE with a GPU node pool, serving the **chat model only**; `llm-service` points `CHAT_UPSTREAM_BASE_URL` at it. Embeddings stay on Gemini — see `docs/decisions/0001-llm-serving.md`. |
-| `extractor` | CronJob | Runs on a schedule, posts to the backend's ingest endpoint. |
-| `crawler` | CronJob | Same pattern as the extractor. |
+Not here yet: the crawler, and the Phase 2 vLLM deployment — only needed if we
+ever self-host the chat model, see `docs/decisions/0001-llm-serving.md`.
 
-Until then, run everything with `docker compose up` from the repo root.
+## Running it locally
+
+A local cluster: Docker Desktop → Settings → Kubernetes → Enable (kubeadm),
+or `minikube start`. Then:
+
+```bash
+docker compose down          # don't run both; two of everything won't fit
+```
+
+### 1. Namespace and secrets
+
+```bash
+kubectl apply -f k8s/00-namespace.yaml
+
+kubectl -n yardbird create secret generic yardbird-secrets \
+  --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)" \
+  --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
+  --from-literal=GATEWAY_API_KEY="$(openssl rand -hex 32)" \
+  --from-literal=UPSTREAM_API_KEY="$(grep '^UPSTREAM_API_KEY=' .env | cut -d= -f2-)"
+```
+
+Three are generated on the spot, so nobody — including you — ever sees them.
+The Gemini key is read out of `.env` rather than retyped, so it stays out of
+your shell history.
+
+Check without revealing anything:
+
+```bash
+kubectl -n yardbird describe secret yardbird-secrets    # four keys, byte counts, no values
+```
+
+### 2. Build the images
+
+```bash
+docker build -t yardbird/llm-service:dev ./llm-service
+docker build -t yardbird/backend:dev     -f backend/Dockerfile .
+docker build -t yardbird/extractor:dev   -f extractor/Dockerfile .
+docker build -t yardbird/frontend:dev    -f frontend/Dockerfile . \
+  --build-arg VITE_API_BASE_URL=http://localhost:8000
+```
+
+That last build argument matters and is explained under *Known awkwardness*.
+
+### 3. Apply
+
+```bash
+kubectl apply -f k8s/
+kubectl -n yardbird get pods -w
+```
+
+Expect `postgres-0` ready first, then `llm-service`, then `backend` — it waits
+for its migration initContainer, then for the database.
+
+### 4. Reach it
+
+There is no Ingress controller in a default local cluster, so forward ports:
+
+```bash
+kubectl -n yardbird port-forward svc/backend 8000:8000 &
+kubectl -n yardbird port-forward svc/frontend 8080:80 &
+```
+
+Then open <http://localhost:8080>. The frontend calls `localhost:8000`, which
+is why the image was built with that address.
+
+### 5. Run the scraper without waiting for 07:00
+
+```bash
+kubectl -n yardbird create job --from=cronjob/extractor extractor-manual
+kubectl -n yardbird logs -f job/extractor-manual
+```
+
+### Tearing down
+
+```bash
+kubectl delete namespace yardbird
+```
+
+Removes everything, **including the database and the extractor cache**. To
+keep the data, delete the individual Deployments instead.
+
+## Known awkwardness
+
+### The frontend's backend address is fixed at build time
+
+Vite reads `VITE_API_BASE_URL` when the bundle is compiled, so by the time the
+image exists the address is already inside the JavaScript. No environment
+variable on the pod can change it, which is why `40-frontend.yaml` sets none —
+they would be silently ignored.
+
+`frontend/src/api.js` uses `??` rather than `||`, so building with an
+**empty** value means *same origin*: the app calls `/auth/login` rather than
+`http://host:8000/auth/login`. Behind the Ingress, where one address serves
+both, that means one image works anywhere and the browser never crosses
+origins, so CORS does not arise. `deploy-gke.sh build` does exactly this.
+
+Locally there is no Ingress, so the frontend and backend are on different
+ports and the address has to be compiled in — which is why the local build
+command passes `http://localhost:8000` and the GKE one passes nothing.
+
+### Ingest is not routed publicly
+
+`POST /api/v1/events/ingest` takes no credential — `contracts/openapi.yaml`
+marks it `security: []` deliberately.
+
+Rather than exposing it and then protecting it, **it is simply not routed**.
+`60-ingress.yaml` lists the five prefixes the browser actually uses
+(`/auth`, `/feed`, `/events`, `/me`, `/health`) and nothing else reaches the
+backend. There is no rule to bypass and no credential to leak, because there
+is no path.
+
+This costs nothing, because ingest was never a public endpoint: it is a
+service-to-service call between the extractor and the backend, both of which
+run in this cluster and reach each other over `backend:8000` without going
+near an Ingress.
+
+**Adding a backend endpoint? Add it to `60-ingress.yaml` too.** That is the
+price of listing paths rather than using a catch-all: a new route is
+unreachable from the public address until it appears there, and the failure
+is quiet. It works locally, works through `port-forward`, passes its tests —
+then returns the frontend's `index.html` in the deployed app, because the `/`
+rule catches anything unlisted. HTML that parses as "not JSON" sends people
+looking at the wrong layer. Worth asking in review: *does this need an
+Ingress path?* Query strings do not matter — `/feed?cursor=abc` is still
+`/feed`.
+
+**The weakness, stated plainly:** this is security by routing. Add a catch-all
+sending `/api` to the backend — easy to do while debugging something else —
+and ingest is public again with nothing failing to warn you. If that is ever
+unacceptable, the fix is a credential on the endpoint itself, which is a
+coordinated change across `contracts/`, the backend and the extractor, and
+worth doing deliberately rather than to unblock a deploy.
+
+### One replica each
+
+- **backend** — migrations run in an initContainer, so several pods would race
+  to migrate the same database. More replicas means moving that to a Job.
+- **llm-service** — the rate limit is counted per process, so N replicas means
+  the real ceiling is N times the configured one.
+- **postgres** — one database.
+- **frontend** — genuinely stateless and could scale freely; kept at one only
+  so the whole stack fits on a laptop.
+
+## Deploying to GKE
+
+`deploy-gke.sh` does the repetitive parts. The one-time setup is yours.
+
+### Once
+
+```bash
+gcloud config set project <your-project-id>
+gcloud services enable container.googleapis.com artifactregistry.googleapis.com
+
+gcloud artifacts repositories create yardbird \
+  --repository-format=docker --location=us-central1
+
+# Two small nodes. Roughly $13 each per month, so this is the line that
+# spends the credit.
+gcloud container clusters create-auto yardbird --region us-central1
+gcloud container clusters get-credentials yardbird --region us-central1
+```
+
+### Each deploy
+
+```bash
+./k8s/deploy-gke.sh build          # build for linux/amd64, push to Artifact Registry
+
+kubectl apply -f k8s/00-namespace.yaml
+# then create the secret -- see SECRETS.md
+
+./k8s/deploy-gke.sh apply          # apply with registry paths and :<commit> tags
+kubectl -n yardbird get pods -w
+
+./k8s/deploy-gke.sh url            # the public address, once the load balancer exists
+```
+
+The load balancer takes a few minutes to get an address. Until then `url`
+says so rather than printing nothing.
+
+### Two things that will otherwise waste an afternoon
+
+**Build for `linux/amd64`.** An Apple Silicon Mac builds arm64 by default and
+GKE nodes are x86. The pods crash with `exec format error`, which gives no
+hint that the architecture is the problem. The script passes `--platform`
+for exactly this reason.
+
+**Images are tagged with the git commit, not `latest`.** With `latest`,
+Kubernetes can see an unchanged tag and decline to restart anything — so you
+deploy a fix and watch nothing happen.
+
+### Tearing it down
+
+```bash
+./k8s/deploy-gke.sh destroy
+```
+
+Asks for the cluster name before doing it. **The most important command
+here**: nodes bill continuously whether or not anyone is using them, and on a
+$50 credit a cluster left running over a weekend is a meaningful fraction of
+the budget. Deploy, demonstrate, destroy.
+
+Worth capturing while it is up — a screenshot of the public URL and
+`kubectl -n yardbird get pods` — because the cluster will not exist later.

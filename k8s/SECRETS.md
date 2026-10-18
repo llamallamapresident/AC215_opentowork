@@ -1,0 +1,69 @@
+# Secrets
+
+Four values the cluster needs. **There is deliberately no manifest for these.**
+
+An earlier version of this folder had `01-secrets.example.yaml` — a real
+`kind: Secret` with `REPLACE_ME` in every field, and a comment at the top
+saying not to apply it. `kubectl apply -f k8s/` applies every file in the
+directory, so it silently overwrote a correctly-created secret with
+`REPLACE_ME`, and the only symptom was Google rejecting the API key several
+minutes later.
+
+A comment cannot stop `kubectl`. So the template is prose now: there is
+nothing in `k8s/` for apply to pick up.
+
+## Creating them
+
+```bash
+kubectl -n yardbird create secret generic yardbird-secrets \
+  --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)" \
+  --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
+  --from-literal=GATEWAY_API_KEY="$(openssl rand -hex 32)" \
+  --from-literal=UPSTREAM_API_KEY="$(grep '^UPSTREAM_API_KEY=' .env | cut -d= -f2-)"
+```
+
+Three are generated on the spot, so nobody — including you — ever sees them.
+The Gemini key is read straight out of `.env` rather than retyped, so it stays
+out of shell history.
+
+## What each one is for
+
+| Key | Used by | Notes |
+|---|---|---|
+| `POSTGRES_PASSWORD` | postgres, backend | The backend's `DATABASE_URL` is assembled from this, so there is one copy rather than two that can drift |
+| `JWT_SECRET` | backend | Signs login tokens. Changing it invalidates every existing login, which is correct |
+| `UPSTREAM_API_KEY` | llm-service **only** | The Gemini key. Nothing else in the cluster needs it — that is the point of the gateway |
+| `GATEWAY_API_KEY` | llm-service, and its callers | What callers present *to* the gateway. Unset in docker-compose because nothing else can reach it there |
+
+## Checking without revealing anything
+
+```bash
+kubectl -n yardbird describe secret yardbird-secrets
+```
+
+Four keys with byte counts, no values. A `UPSTREAM_API_KEY` of 10 bytes means
+something overwrote it with `REPLACE_ME`; a real Google key is around 40–55.
+
+## Replacing one
+
+`kubectl create secret` fails if it already exists, so replace rather than
+create:
+
+```bash
+kubectl -n yardbird create secret generic yardbird-secrets \
+  --from-literal=... --dry-run=client -o yaml | kubectl apply -f -
+```
+
+Pods do not pick up a changed secret on their own when it arrives through
+`env`. Restart them:
+
+```bash
+kubectl -n yardbird rollout restart deploy/llm-service deploy/backend
+```
+
+## Worth knowing
+
+Kubernetes Secrets are base64-encoded, **not encrypted**. Anyone who can read
+the namespace can read them, as the command above demonstrates. Acceptable for
+a course project; a production system would use Secret Manager with workload
+identity instead.

@@ -1,0 +1,13 @@
+# A namespace is a folder inside the cluster. Everything Yardbird owns lives in
+# this one, which keeps our objects from colliding with anything else running
+# in the same cluster and makes cleanup a single command:
+#
+#     kubectl delete namespace yardbird
+#
+# That deletes every Deployment, Service, Secret and volume below it at once.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: yardbird
+  labels:
+    app.kubernetes.io/part-of: yardbird

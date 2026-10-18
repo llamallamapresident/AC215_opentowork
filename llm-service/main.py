@@ -111,7 +111,20 @@ def _check_rate_limit(identity: str) -> None:
 
 @app.get("/health")
 def health():
-    return {
+    """Liveness and readiness.
+
+    `mode` says which upstream is configured; it does NOT say whether that
+    upstream will accept us. A base URL with no API key reports "proxy" and
+    then fails every request with a 403 -- which is exactly what happened in
+    practice, and cost an hour of debugging because this endpoint said "ok"
+    throughout. `chat_key_set` makes that visible at a glance.
+
+    With REQUIRE_UPSTREAM on, a misconfigured instance returns 503 instead, so
+    a readiness probe keeps traffic away from a pod that cannot do real work.
+    Off by default, because local compose and CI are *meant* to run with no
+    credentials.
+    """
+    body = {
         "status": "ok",
         "mode": config.mode,
         "chat_model": config.chat_model if config.chat_is_live else None,
@@ -120,7 +133,17 @@ def health():
         ),
         "embedding_dim": config.embedding_dim,
         "auth_required": bool(config.gateway_api_key),
+        "chat_key_set": config.chat_key_set,
+        "embedding_key_set": config.embedding_key_set,
     }
+
+    problem = config.misconfigured
+    if problem:
+        body["status"] = "misconfigured"
+        body["detail"] = problem
+        log.error("health check failing: %s", problem)
+        return JSONResponse(status_code=503, content=body)
+    return body
 
 
 # --------------------------------------------------------------------------

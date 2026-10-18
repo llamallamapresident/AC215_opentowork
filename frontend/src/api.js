@@ -10,7 +10,17 @@ import { ApiError } from './errors.js'
 
 export { ApiError }
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '')
+// `??` rather than `||` so that an explicitly empty VITE_API_BASE_URL means
+// "same origin" instead of falling back to localhost. Nothing sets it empty
+// today -- compose always passes a value and the Dockerfile defaults to one --
+// so every current build is byte-identical either way.
+//
+// What it enables: building with an empty value makes requests relative
+// (`/feed` rather than `http://host:8000/feed`), so one image works in every
+// environment and the browser never crosses origins, which removes the need
+// for CORS entirely. The Kubernetes deployment otherwise needs a separate
+// image per environment with the backend address compiled in.
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000').replace(/\/$/, '')
 
 async function request(path, { method = 'GET', body } = {}) {
   const headers = {}

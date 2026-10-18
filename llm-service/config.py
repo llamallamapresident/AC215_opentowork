@@ -19,6 +19,16 @@ def _get(name: str, fallback: str | None = None) -> str | None:
     return value.strip() if value and value.strip() else fallback
 
 
+# Hosts that reject unauthenticated calls. A self-hosted vLLM server behind a
+# firewall legitimately needs no key, so "no key" is only a misconfiguration
+# when the upstream is one of these.
+_KEYED_HOSTS = ("googleapis.com", "openai.com", "anthropic.com")
+
+
+def _needs_key(base_url: str | None) -> bool:
+    return bool(base_url) and any(h in base_url for h in _KEYED_HOSTS)
+
+
 class Config:
     def __init__(self) -> None:
         shared_url = _get("UPSTREAM_BASE_URL")
@@ -42,6 +52,15 @@ class Config:
         self.gateway_api_key = _get("GATEWAY_API_KEY")
         self.rate_limit_per_min = int(_get("RATE_LIMIT_PER_MIN", "60"))
 
+        # Off by default, so local compose and CI keep working with no
+        # credentials at all. Turned on where stub mode would be a mistake
+        # rather than a convenience -- a deployed cluster, for instance, where
+        # a missing or misnamed Secret otherwise produces a pod that reports
+        # healthy and quietly invents every answer.
+        self.require_upstream = (_get("REQUIRE_UPSTREAM", "false") or "").lower() in {
+            "1", "true", "yes"
+        }
+
         self.request_timeout = float(_get("UPSTREAM_TIMEOUT_SECONDS", "60"))
         self.max_backoff_attempts = int(_get("MAX_BACKOFF_ATTEMPTS", "3"))
 
@@ -52,6 +71,34 @@ class Config:
     @property
     def embeddings_are_live(self) -> bool:
         return bool(self.embedding_base_url)
+
+    @property
+    def chat_key_set(self) -> bool:
+        return bool(self.chat_api_key)
+
+    @property
+    def embedding_key_set(self) -> bool:
+        return bool(self.embedding_api_key)
+
+    @property
+    def misconfigured(self) -> str | None:
+        """Why this instance cannot serve real traffic, or None if it can.
+
+        Only meaningful when REQUIRE_UPSTREAM is on. A self-hosted model needs
+        no key, so a missing key is only an error when the upstream is one
+        that demands one -- which is why this checks the hostname rather than
+        simply insisting on a key.
+        """
+        if not self.require_upstream:
+            return None
+        if not self.chat_is_live:
+            return "REQUIRE_UPSTREAM is set but no chat upstream is configured"
+        if _needs_key(self.chat_base_url) and not self.chat_key_set:
+            return "chat upstream needs an API key and none is set"
+        if self.embeddings_are_live and _needs_key(self.embedding_base_url) \
+                and not self.embedding_key_set:
+            return "embedding upstream needs an API key and none is set"
+        return None
 
     @property
     def mode(self) -> str:

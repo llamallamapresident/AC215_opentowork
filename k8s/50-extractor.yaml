@@ -1,0 +1,101 @@
+# extractor: the scraper, on a schedule.
+#
+# This is the piece that turns Yardbird from "someone runs a command on their
+# laptop" into an application that keeps itself up to date. It is also the only
+# workload here that is not a long-running server: it wakes up, does a run,
+# and exits. Kubernetes calls that a CronJob.
+#
+# The cache is persistent on purpose. Franco's cache.py keeps the model's last
+# answer per page alongside a fingerprint of that page's text, so a page that
+# has not changed since the last run costs no model call at all -- its events
+# are revalidated and reposted from the stored extraction. Wiping the cache
+# between runs would throw that away and make every nightly run pay full price
+# for pages that have not moved. On a $50 budget that is the difference
+# between pennies and dollars per month.
+#
+# It also stores raw snapshots of every fetched page, which is what makes
+# `--offline` re-runs and new regression tests possible.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: extractor-cache
+  namespace: yardbird
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: extractor
+  namespace: yardbird
+spec:
+  # 07:00 UTC, which is the small hours in Boston. Events are published during
+  # the day, so an overnight run picks up a full day's changes and nobody is
+  # looking at the feed while it writes.
+  schedule: "0 7 * * *"
+
+  # If a run somehow outlasts the next scheduled start, skip rather than
+  # overlap. Two extractors writing the same cache and posting the same events
+  # would not corrupt anything -- ingest upserts -- but it would double the
+  # model spend for no benefit.
+  concurrencyPolicy: Forbid
+
+  # Keep a few finished pods around so `kubectl logs` can still answer "what
+  # happened last night" without anyone having been awake for it.
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+
+  jobTemplate:
+    spec:
+      # A scraping run that has failed three times will fail a fourth. Better
+      # to stop and leave the evidence than to keep retrying into a rate limit.
+      backoffLimit: 2
+      # Ninety minutes is generous -- a full run takes about a minute -- but a
+      # hung HTTP call should not pin the volume open indefinitely.
+      activeDeadlineSeconds: 5400
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: extractor
+              image: yardbird/extractor:dev
+              imagePullPolicy: IfNotPresent
+              env:
+                # Both found by Service name, exactly as in compose.
+                - name: BACKEND_URL
+                  value: http://backend:8000
+                - name: LLM_BASE_URL
+                  value: http://llm-service:8001/v1
+                # llm-service requires a key in the cluster, unlike locally.
+                # This is the GATEWAY key, not the Gemini one -- the Gemini
+                # key never leaves llm-service, which is the whole point.
+                - name: LLM_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: yardbird-secrets
+                      key: GATEWAY_API_KEY
+                - name: CACHE_DIR
+                  value: /cache
+                # Never allow stub data into a real database. Franco's
+                # extractor already refuses when llm-service is in stub mode;
+                # this makes the refusal explicit rather than relying on a
+                # default staying the way it is.
+                - name: LLM_ALLOW_STUB
+                  value: "false"
+              volumeMounts:
+                - name: cache
+                  mountPath: /cache
+              resources:
+                requests:
+                  memory: 256Mi
+                  cpu: 100m
+                limits:
+                  memory: 1Gi
+          volumes:
+            - name: cache
+              persistentVolumeClaim:
+                claimName: extractor-cache

@@ -1,0 +1,126 @@
+# llm-service: the gateway in front of Gemini.
+#
+# This is the easiest service in the project to run here, and not by accident.
+# It is stateless, every setting already comes from an environment variable,
+# and it already has a /health endpoint. Those are exactly the three things
+# Kubernetes expects, so almost nothing had to change.
+#
+# Deliberately NOT exposed outside the cluster. Only the backend and the
+# extractor call it, both from inside, so there is no Ingress here. The
+# gateway holds the Gemini key -- the fewer things that can reach it, the
+# better.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-service
+  namespace: yardbird
+spec:
+  type: ClusterIP
+  selector:
+    app: llm-service
+  ports:
+    - port: 8001
+      targetPort: 8001
+      name: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-service
+  namespace: yardbird
+spec:
+  # One replica. The per-caller rate limit is counted in memory, per process,
+  # so N replicas means the real ceiling is N x the limit. One replica keeps
+  # the limit meaning what it says. Worth revisiting only if load ever needs
+  # it, and then the counter should move somewhere shared.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llm-service
+  template:
+    metadata:
+      labels:
+        app: llm-service
+    spec:
+      containers:
+        - name: llm-service
+          # Built locally for now:
+          #   docker build -t yardbird/llm-service:dev ./llm-service
+          # IfNotPresent means a locally built image is used as-is rather
+          # than Kubernetes trying to download one that does not exist.
+          # For GKE this becomes an Artifact Registry path and the policy
+          # goes back to Always.
+          image: yardbird/llm-service:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8001
+          env:
+            # Which model and which upstream. Not secret, so they stay
+            # readable -- these are the settings most likely to be changed,
+            # and hiding them in a Secret would make that harder for no gain.
+            - name: UPSTREAM_BASE_URL
+              value: https://generativelanguage.googleapis.com/v1beta
+            - name: CHAT_MODEL
+              value: gemini-3.5-flash-lite
+            - name: EMBEDDING_MODEL
+              value: gemini-embedding-2
+            # Fixed by team decision. pgvector cannot index above ~2000, and
+            # changing this means re-embedding every stored event.
+            - name: EMBEDDING_DIM
+              value: "768"
+            # Thinking cannot be switched off on Gemini 3.x; a budget of 0 is
+            # rejected outright. MINIMAL is the closest available.
+            - name: THINKING_LEVEL
+              value: minimal
+            - name: RATE_LIMIT_PER_MIN
+              value: "60"
+            # Stub mode is a convenience locally and a mistake here: nobody
+            # deploys the gateway intending it to invent answers. With this
+            # on, a missing or misnamed Secret makes /health return 503, so
+            # the pod never becomes ready and never receives traffic.
+            #
+            # Without it the pod would start, report healthy, and fail every
+            # request with a 403 -- which is precisely what happened in
+            # docker-compose before this existed.
+            - name: REQUIRE_UPSTREAM
+              value: "true"
+            # The two secrets. UPSTREAM_API_KEY is Google's; GATEWAY_API_KEY
+            # is what callers must present to us. Unset in docker-compose
+            # because nothing else can reach the gateway there -- set here
+            # because a mistake in cluster networking should not leave it open.
+            - name: UPSTREAM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: yardbird-secrets
+                  key: UPSTREAM_API_KEY
+            - name: GATEWAY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: yardbird-secrets
+                  key: GATEWAY_API_KEY
+          # Readiness: is this pod fit to receive requests? Until /health
+          # answers, Kubernetes keeps traffic away from it.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3
+          # Liveness: should this pod be killed and replaced? Slower and more
+          # forgiving than readiness, so a momentary stall does not cause a
+          # restart loop.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: 128Mi
+              cpu: 50m
+            limits:
+              memory: 512Mi

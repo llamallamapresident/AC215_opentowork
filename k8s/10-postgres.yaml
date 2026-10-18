@@ -1,0 +1,113 @@
+# Postgres: a StatefulSet with its own disk, reachable only from inside the
+# cluster.
+#
+# Why a StatefulSet and not a Deployment, which is what every other service
+# here uses: a Deployment treats its pods as interchangeable. If it replaces
+# one, the replacement is a fresh pod with a fresh name, and reattaching the
+# right disk to the right pod is not something it promises. A StatefulSet
+# gives each pod a stable name (postgres-0) and keeps its disk bound to that
+# name across restarts and rescheduling. For anything holding data, that is
+# the difference between a restart and data loss.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: yardbird
+spec:
+  # ClusterIP with no external exposure: only pods inside the cluster can
+  # reach this. The database should never be addressable from the internet.
+  # Note there is no `type: LoadBalancer` and no Ingress for this service.
+  type: ClusterIP
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+      name: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: yardbird
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          # Same image as docker-compose.yml. The pgvector variant matters:
+          # Simon needs the vector extension for the embedding column later,
+          # and swapping the image after there is data in it is painful.
+          image: pgvector/pgvector:pg17
+          ports:
+            - containerPort: 5432
+          env:
+            # User and database name are not secret, so they stay in plain
+            # sight where they are easy to read. Only the password is hidden.
+            - name: POSTGRES_USER
+              value: yardbird
+            - name: POSTGRES_DB
+              value: yardbird
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: yardbird-secrets
+                  key: POSTGRES_PASSWORD
+            # The volume gets mounted at /var/lib/postgresql/data, and some
+            # storage drivers leave a lost+found directory there. Postgres
+            # refuses to initialise into a non-empty directory, so point it
+            # at a subdirectory instead. This is the standard workaround and
+            # it costs nothing.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+          # Readiness controls whether other pods are allowed to talk to this
+          # one. pg_isready returns success only once Postgres is actually
+          # accepting connections, so the backend will not be pointed at a
+          # database that is still starting up.
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "yardbird", "-d", "yardbird"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          # Liveness controls whether the pod gets restarted. It is deliberately
+          # slower and more forgiving than readiness: a database briefly too
+          # busy to answer should be taken out of rotation, not killed.
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "yardbird", "-d", "yardbird"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: 100m
+            limits:
+              memory: 1Gi
+
+  # volumeClaimTemplates is the StatefulSet-only feature that makes this work.
+  # Kubernetes creates one disk per pod and keeps it bound to that pod's name,
+  # so postgres-0 always gets the same disk back. The disk also survives the
+  # StatefulSet being deleted, which is a safety net rather than an oversight:
+  # removing it is a deliberate, separate act.
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi
