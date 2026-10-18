@@ -1,13 +1,19 @@
 // Routes. The sign-in pages are public. Everything else needs a session (RequireAuth)
 // and shares the top bar (Layout). The event panel is not a route: list pages open it
-// from ?event=<id> in their own URL.
+// from ?event=<id> in their own URL. The admin pages add one more guard (RequireAdmin).
 import { Routes, Route, Link } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import RequireAuth from './components/RequireAuth.jsx'
+import RequireAdmin from './components/RequireAdmin.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
 import Discover from './pages/Discover.jsx'
 import MyList from './pages/MyList.jsx'
+import AdminEvents from './pages/admin/Events.jsx'
+import AdminEventDetail from './pages/admin/EventDetail.jsx'
+import AdminNewEvent from './pages/admin/NewEvent.jsx'
+import AdminSources from './pages/admin/Sources.jsx'
+import AdminUsers from './pages/admin/Users.jsx'
 
 function NotFound() {
   return (
@@ -32,6 +38,15 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Discover />} />
           <Route path="/mine" element={<MyList />} />
+
+          {/* Admin area: same top bar, plus the role check. */}
+          <Route element={<RequireAdmin />}>
+            <Route path="/admin" element={<AdminEvents />} />
+            <Route path="/admin/new" element={<AdminNewEvent />} />
+            <Route path="/admin/events/:id" element={<AdminEventDetail />} />
+            <Route path="/admin/sources" element={<AdminSources />} />
+            <Route path="/admin/users" element={<AdminUsers />} />
+          </Route>
         </Route>
       </Route>
 

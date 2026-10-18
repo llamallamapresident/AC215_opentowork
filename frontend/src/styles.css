@@ -183,3 +183,69 @@ a.fact-sub:hover { text-decoration: underline; }
 .section h3 { margin: 0 0 6px; font-size: 15px; }
 .section p { margin: 0; white-space: pre-line; }
 .section .hint { color: var(--muted); }
+
+/* Admin area: tab row, filter bar, tables, the two-column edit form, moderation badges */
+select, textarea { font: inherit; }
+.subnav { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 20px; }
+.subnav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); font-size: 14px; }
+.subnav a:hover { color: var(--text); background: var(--surface-hover); }
+.subnav a.active { color: var(--text); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+.page-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.page-head h1 { margin: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+.filters input[type="search"], .filters select, .inline-input {
+  padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+}
+.filters input[type="search"] { flex: 1 1 220px; min-width: 0; }
+.filters .check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.inline-input { width: 90px; padding: 6px 8px; }
+
+/* Tables scroll sideways inside their wrapper, so a phone never scrolls the whole page. */
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table th, .table td { padding: 10px 12px; text-align: left; vertical-align: top; white-space: nowrap; border-bottom: 1px solid var(--border); }
+.table th { background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table tbody tr:hover { background: var(--surface); }
+.table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.table .wrap { white-space: normal; min-width: 240px; }
+.table a:hover { text-decoration: underline; }
+.table select { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.pager { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--muted); font-size: 14px; }
+.pager .spacer { flex: 1; }
+
+.flags { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.badge-hidden { color: #ffb4b4; background: rgba(255, 107, 107, 0.18); }
+.badge-duplicate { color: #ffd38a; background: rgba(255, 184, 77, 0.18); text-transform: none; }
+.badge-edited { color: #9cc0ff; background: rgba(86, 126, 187, 0.18); }
+a.badge-duplicate:hover { text-decoration: underline; }
+
+/* The edit and add forms: two columns of fields, one on a phone; the description spans both. */
+.admin-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+@media (max-width: 800px) { .admin-columns { grid-template-columns: 1fr; } }
+.admin-columns aside { display: flex; flex-direction: column; gap: 16px; }
+.card-title { margin: 0 0 4px; font-size: 16px; }
+.card .muted.small { margin: 0 0 14px; }
+.card .spaced { margin-top: 18px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.form-grid .field-wide { grid-column: 1 / -1; }
+@media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+.field select, .field textarea {
+  padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+.field select:focus, .field textarea:focus { outline: none; border-color: var(--muted); }
+.field textarea { resize: vertical; min-height: 110px; }
+.field-edited label { color: #9cc0ff; }
+.field-edited input, .field-edited select, .field-edited textarea { border-color: rgba(86, 126, 187, 0.6); }
+.field-note { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.field-note strong { color: var(--text); font-weight: 500; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.notice { margin: 0 0 12px; color: #8fe0b8; font-size: 14px; }
+.btn-danger { border-color: rgba(255, 107, 107, 0.6); color: var(--danger); }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 14px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts a { text-decoration: underline; }
+code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
