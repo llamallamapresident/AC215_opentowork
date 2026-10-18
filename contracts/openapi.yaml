@@ -9,11 +9,17 @@ info:
     the backend does not implement yet so that everyone builds against the same
     shape.
 
-    **Implemented:** `GET /health`, `/auth/*`, `GET /feed`,
+    **Implemented:** `GET /health`, `/auth/*`, `GET /me`, `GET /feed`,
     `POST /events/{id}/interaction`, `/events/{id}/rsvp`, `GET /me/rsvps`,
-    `POST /api/v1/events/ingest`.
+    `POST /api/v1/events/ingest`, and every `/admin/*` route.
 
     **Not implemented yet:** `/ask`.
+
+    **Roles.** Every account has a `role`, `user` or `admin`. The `/admin/*`
+    routes need `admin` and answer 403 otherwise (never 401, which the
+    frontend treats as "sign in again"). Admin edits to an event are stored
+    as overrides next to the scraped values, so a later scraping run cannot
+    undo them.
   license:
     name: MIT
     identifier: MIT
@@ -33,6 +39,8 @@ tags:
     description: Internal endpoint the extractor calls to load events.
   - name: ask
     description: Retrieval-augmented question answering over events (post-MVP).
+  - name: admin
+    description: Moderation and bookkeeping. Every route needs the `admin` role.
   - name: ops
     description: Health and readiness.
 
@@ -114,6 +122,24 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  /me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      summary: Who the token belongs to
+      description: |
+        The caller's id, email, and role. The frontend reads `role` to decide
+        whether to show the admin area; the backend enforces it regardless.
+      responses:
+        "200":
+          description: The caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /feed:
     get:
       tags: [feed]
@@ -122,8 +148,9 @@ paths:
       description: |
         Returns upcoming events ordered for this user, each with the user's
         `rsvp_status`. Upcoming means not over yet: an event in progress is
-        included. Events the user has disliked are left out; saved events stay,
-        with their status.
+        included. Events the user has disliked are left out, as are events an
+        admin has hidden or marked as duplicates; saved events stay, with
+        their status.
 
         The current version orders soonest first, ignores `limit` and `cursor`,
         and always returns `next_cursor: null`. The real version pages with an
@@ -241,6 +268,285 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /admin/events:
+    get:
+      tags: [admin]
+      operationId: adminListEvents
+      summary: List stored events for moderation
+      description: |
+        Every event the backend holds, as an admin sees it: effective values,
+        the admin's overrides, moderation flags, and how users reacted.
+        Upcoming events by default; `include_past` adds the rest. Hidden and
+        duplicate events are included unless filtered out. Soonest first.
+      parameters:
+        - name: q
+          in: query
+          description: Case-insensitive substring of the title or description.
+          schema:
+            type: string
+        - name: source_id
+          in: query
+          schema:
+            type: string
+        - name: hidden
+          in: query
+          description: Only hidden (`true`) or only visible (`false`) events. Omit for both.
+          schema:
+            type: boolean
+        - name: max_confidence
+          in: query
+          description: Only events whose extractor confidence is at most this, to review the shakiest extractions first.
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1
+        - name: include_past
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: One page of events and the total that matched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEventPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [admin]
+      operationId: adminCreateEvent
+      summary: Add an event by hand
+      description: |
+        For events the scraper cannot reach. Stored under `source_id` `manual`
+        with a generated `external_id`, so no scraping run can touch it.
+        Validated against `event.schema.json` exactly like ingest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualEvent"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /admin/events/{id}:
+    get:
+      tags: [admin]
+      operationId: adminGetEvent
+      summary: One event as the admin sees it
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [admin]
+      operationId: adminModerateEvent
+      summary: Hide an event or mark it as a duplicate
+      description: |
+        Hidden events are shown to nobody. An event marked as a duplicate of
+        another leaves the feed, but stays on the list of anyone who had
+        already saved it. Only the keys sent are changed.
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventModeration"
+      responses:
+        "200":
+          description: The event after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /admin/events/{id}/overrides:
+    put:
+      tags: [admin]
+      operationId: adminSetOverrides
+      summary: Replace the admin's field edits for an event
+      description: |
+        Replaces the whole set of overrides. The event as it would read with
+        them applied must validate against `event.schema.json`; otherwise 422
+        and nothing is stored. Scraping runs never touch overrides.
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventOverrides"
+      responses:
+        "200":
+          description: The event with the overrides applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [admin]
+      operationId: adminClearOverrides
+      summary: Back to the scraped values
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The event with no overrides.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/sources:
+    get:
+      tags: [admin]
+      operationId: adminListSources
+      summary: Per-source counts and freshness
+      description: |
+        One row per `source_id` seen in the database, including `manual`.
+        A source whose `last_extracted_at` stops moving has silently broken.
+      responses:
+        "200":
+          description: Every source.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SourceStats"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/users:
+    get:
+      tags: [admin]
+      operationId: adminListUsers
+      summary: Every account
+      responses:
+        "200":
+          description: Every account, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/users/{id}:
+    patch:
+      tags: [admin]
+      operationId: adminSetRole
+      summary: Change an account's role
+      description: An admin cannot remove their own admin role, so nobody locks everyone out.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleChange"
+      responses:
+        "200":
+          description: The account after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No user with this id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The caller tried to remove their own admin role.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
   /api/v1/events/ingest:
     post:
       tags: [ingest]
@@ -332,6 +638,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: The caller is signed in but is not an admin.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     NotFound:
       description: No event with this id.
       content:
@@ -378,6 +690,269 @@ components:
         action:
           type: string
           enum: [like, dislike, skip]
+
+    User:
+      type: object
+      required: [id, email, role]
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [user, admin]
+
+    RoleChange:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [user, admin]
+
+    EventModeration:
+      type: object
+      description: Only the keys present are changed.
+      additionalProperties: false
+      properties:
+        hidden:
+          type: boolean
+          description: Hidden events are shown to nobody, in no list.
+        duplicate_of:
+          type: [integer, "null"]
+          description: The event this one repeats. `null` clears the mark. Must be another existing event.
+
+    EventOverrides:
+      type: object
+      description: |
+        Field values an admin sets by hand. Every key present becomes an
+        override, null included (`end_time: null` removes a scraped end time);
+        keys left out fall back to the scraped value. The event as it would
+        read with the overrides applied must still validate against
+        `event.schema.json`, otherwise 422 and nothing is stored. `{}` clears
+        every override, as does DELETE.
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: [string, "null"]
+        category:
+          type: string
+          enum: [career, social, academic, other]
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: [string, "null"]
+          format: date-time
+        location_name:
+          type: [string, "null"]
+        location_address:
+          type: [string, "null"]
+        location_lat:
+          type: [number, "null"]
+          minimum: -90
+          maximum: 90
+        location_lng:
+          type: [number, "null"]
+          minimum: -180
+          maximum: 180
+        image_url:
+          type: [string, "null"]
+          format: uri
+        rsvp_url:
+          type: [string, "null"]
+          format: uri
+        source_url:
+          type: string
+          format: uri
+
+    ManualEvent:
+      type: object
+      description: |
+        An event typed in by an admin: the flat shape of `event.schema.json`
+        minus what the backend fills in (`source_id`, `external_id`,
+        `extracted_at`, `confidence`, `tags`).
+      required: [title, start_time, source_url]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+        start_time:
+          type: string
+          format: date-time
+        source_url:
+          type: string
+          format: uri
+          description: Where the admin got the event from. Shown as the event page.
+        end_time:
+          type: [string, "null"]
+          format: date-time
+        description:
+          type: [string, "null"]
+        category:
+          type: [string, "null"]
+          enum: [career, social, academic, other, null]
+        location_name:
+          type: [string, "null"]
+        location_address:
+          type: [string, "null"]
+        location_lat:
+          type: [number, "null"]
+          minimum: -90
+          maximum: 90
+        location_lng:
+          type: [number, "null"]
+          minimum: -180
+          maximum: 180
+        image_url:
+          type: [string, "null"]
+          format: uri
+        rsvp_url:
+          type: [string, "null"]
+          format: uri
+
+    AdminEvent:
+      type: object
+      description: |
+        One stored event as an admin sees it. The top-level fields are the
+        effective values: scraped, with `overrides` applied. `scraped` holds
+        the scraped value behind each overridden field, so the UI can show
+        what an edit replaced. Not an `EventCard`: it has no per-user state.
+      required:
+        - id
+        - source_id
+        - external_id
+        - source_url
+        - title
+        - description
+        - category
+        - start_time
+        - end_time
+        - location_name
+        - location_address
+        - location_lat
+        - location_lng
+        - image_url
+        - rsvp_url
+        - tags
+        - extracted_at
+        - confidence
+        - hidden
+        - duplicate_of
+        - overrides
+        - scraped
+        - admin_updated_at
+        - stats
+      properties:
+        id:
+          type: integer
+        source_id:
+          type: string
+        external_id:
+          type: string
+        source_url:
+          type: string
+          format: uri
+        title:
+          type: string
+        description:
+          type: [string, "null"]
+        category:
+          type: [string, "null"]
+          enum: [career, social, academic, other, null]
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: [string, "null"]
+          format: date-time
+        location_name:
+          type: [string, "null"]
+        location_address:
+          type: [string, "null"]
+        location_lat:
+          type: [number, "null"]
+        location_lng:
+          type: [number, "null"]
+        image_url:
+          type: [string, "null"]
+          format: uri
+        rsvp_url:
+          type: [string, "null"]
+          format: uri
+        tags:
+          type: array
+          items:
+            type: string
+        extracted_at:
+          type: string
+          format: date-time
+        confidence:
+          type: [number, "null"]
+        hidden:
+          type: boolean
+        duplicate_of:
+          type: [integer, "null"]
+        overrides:
+          $ref: "#/components/schemas/EventOverrides"
+        scraped:
+          type: object
+          description: For each key in `overrides`, the scraped value it replaced.
+          additionalProperties: true
+        admin_updated_at:
+          type: [string, "null"]
+          format: date-time
+        stats:
+          type: object
+          required: [likes, dislikes, rsvps]
+          properties:
+            likes:
+              type: integer
+            dislikes:
+              type: integer
+            rsvps:
+              type: integer
+
+    AdminEventPage:
+      type: object
+      required: [events, total]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminEvent"
+        total:
+          type: integer
+          description: How many events matched the filters, across all pages.
+
+    SourceStats:
+      type: object
+      required: [source_id, events, upcoming, hidden, duplicates, edited, last_extracted_at, avg_confidence]
+      properties:
+        source_id:
+          type: string
+        events:
+          type: integer
+        upcoming:
+          type: integer
+        hidden:
+          type: integer
+        duplicates:
+          type: integer
+        edited:
+          type: integer
+          description: Events with at least one override.
+        last_extracted_at:
+          type: [string, "null"]
+          format: date-time
+        avg_confidence:
+          type: [number, "null"]
 
     EventCard:
       type: object

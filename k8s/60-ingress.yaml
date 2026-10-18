@@ -26,8 +26,8 @@
 # path. The extractor is unaffected: a CronJob in this namespace never goes
 # through an Ingress to reach a Service in the same namespace.
 #
-# Only the five prefixes the browser actually uses are routed:
-#     /auth  /feed  /events  /me  /health
+# Only the six prefixes the browser actually uses are routed:
+#     /auth  /feed  /events  /me  /admin  /health
 # Everything else, including /api/v1/, falls through to the frontend, which
 # serves index.html and its router shows a not-found page.
 #
@@ -100,6 +100,15 @@ spec:
                 port:
                   number: 8000
           - path: /me
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          # The admin pages. The backend answers 403 to anyone without the
+          # admin role, so routing it publicly exposes nothing by itself.
+          - path: /admin
             pathType: Prefix
             backend:
               service:
