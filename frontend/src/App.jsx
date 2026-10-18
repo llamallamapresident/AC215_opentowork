@@ -41,11 +41,11 @@ export default function App() {
 
           {/* Admin area: same top bar, plus the role check. */}
           <Route element={<RequireAdmin />}>
-            <Route path="/admin" element={<AdminEvents />} />
-            <Route path="/admin/new" element={<AdminNewEvent />} />
-            <Route path="/admin/events/:id" element={<AdminEventDetail />} />
-            <Route path="/admin/sources" element={<AdminSources />} />
-            <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/manage" element={<AdminEvents />} />
+            <Route path="/manage/new" element={<AdminNewEvent />} />
+            <Route path="/manage/events/:id" element={<AdminEventDetail />} />
+            <Route path="/manage/sources" element={<AdminSources />} />
+            <Route path="/manage/users" element={<AdminUsers />} />
           </Route>
         </Route>
       </Route>

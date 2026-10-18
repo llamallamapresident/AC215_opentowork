@@ -20,7 +20,7 @@ export default function Layout() {
             <NavLink to="/mine">My list</NavLink>
             {/* Shown from the role /me reported. Hiding the link is a courtesy, not
                 security: the backend refuses every /admin call from a non-admin. */}
-            {session.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
+            {session.role === 'admin' && <NavLink to="/manage">Admin</NavLink>}
           </nav>
           <div className="topbar-right">
             <span>{session.email}</span>

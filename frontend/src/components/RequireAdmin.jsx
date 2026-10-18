@@ -1,4 +1,5 @@
-// Route guard for /admin/*. Nested under RequireAuth and Layout in App.jsx, so there
+// Route guard for the admin pages, /manage/* (not /admin: behind the Ingress that prefix
+// is the backend API). Nested under RequireAuth and Layout in App.jsx, so there
 // is always a session and a top bar here; the only question is whether the session is
 // an admin's. A non-admin gets a short note, not a trip to /login: 401 means "sign in
 // again", 403 means "not for you", and the backend answers 403 to these calls anyway.

@@ -2,7 +2,7 @@
 // tabs; sign out clears it. AuthContext wraps this in a React context so the top bar and
 // the protected routes re-render when the session changes.
 //
-// The role is kept next to the token so an admin reloading /admin sees the page at
+// The role is kept next to the token so an admin reloading /manage sees the page at
 // once, before AuthContext has asked /me again. It is a hint for the UI, not a
 // permission: the backend checks the role on every /admin call.
 

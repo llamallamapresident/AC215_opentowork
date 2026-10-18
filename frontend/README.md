@@ -71,28 +71,33 @@ cd frontend && VITE_USE_MOCK=false npm run dev
 ## Admin area
 
 Accounts with the `admin` role get an **Admin** link in the top bar and the pages under
-`/admin`. The frontend learns the role from `GET /me` after sign-in (and once more on
+`/manage`. The frontend learns the role from `GET /me` after sign-in (and once more on
 every reload); the backend checks it on every `/admin/*` call regardless and answers 403
-to anyone else, so a signed-in user who types `/admin` sees "You need an admin account",
+to anyone else, so a signed-in user who types `/manage` sees "You need an admin account",
 not the sign-in page.
+
+The pages live under `/manage` rather than `/admin` because behind the single-origin
+Kubernetes Ingress (`k8s/60-ingress.yaml`) the `/admin` prefix is routed to the backend's
+API, so a page URL starting with `/admin` would never reach the app on a reload. The API
+calls in `src/api.js` still go to `/admin/*`.
 
 **How to become an admin**
 
 - Real backend: put the address in `ADMIN_EMAILS` (comma-separated) before that account
   registers or next logs in, for example `ADMIN_EMAILS=you@college.edu docker compose up -d backend`.
-  Once one admin exists, they can promote others on `/admin/users`.
+  Once one admin exists, they can promote others on `/manage/users`.
 - Mock (`VITE_USE_MOCK=true`): any account whose email starts with `admin`, such as
-  `admin@college.edu`. Roles changed on `/admin/users` stick, in localStorage.
+  `admin@college.edu`. Roles changed on `/manage/users` stick, in localStorage.
 
 **What the pages do**
 
 | Page | Does |
 |---|---|
-| `/admin` | Every stored event, soonest first, upcoming by default. Search, source, visibility, "include past" and "low confidence only" filters, kept in the URL. Badges for hidden, duplicate and edited events; like, dislike and RSVP counts. |
-| `/admin/events/<id>` | Edit the twelve overridable fields. **Save** sends the fields that differ from the scraped values as the event's whole override set (`PUT /admin/events/{id}/overrides`), so typing a field back to its scraped value removes that override; edited fields show "Was: ...". **Reset to scraped** deletes every override. **Hide / Unhide** and **Duplicate of** are `PATCH` calls. Times are edited in your time zone. |
-| `/admin/new` | Add an event by hand (`POST /admin/events`). Title, start and the event page URL are required. It is stored under the source `manual`, so no scraping run can touch it. |
-| `/admin/sources` | One row per source: counts, last extraction time, average confidence. |
-| `/admin/users` | Every account with a role select. Your own row is locked; the backend refuses an admin demoting themselves (409). |
+| `/manage` | Every stored event, soonest first, upcoming by default. Search, source, visibility, "include past" and "low confidence only" filters, kept in the URL. Badges for hidden, duplicate and edited events; like, dislike and RSVP counts. |
+| `/manage/events/<id>` | Edit the twelve overridable fields. **Save** sends the fields that differ from the scraped values as the event's whole override set (`PUT /admin/events/{id}/overrides`), so typing a field back to its scraped value removes that override; edited fields show "Was: ...". **Reset to scraped** deletes every override. **Hide / Unhide** and **Duplicate of** are `PATCH` calls. Times are edited in your time zone. |
+| `/manage/new` | Add an event by hand (`POST /admin/events`). Title, start and the event page URL are required. It is stored under the source `manual`, so no scraping run can touch it. |
+| `/manage/sources` | One row per source: counts, last extraction time, average confidence. |
+| `/manage/users` | Every account with a role select. Your own row is locked; the backend refuses an admin demoting themselves (409). |
 
 In mock mode the same rules apply to the fixture events: hiding one or marking it a
 duplicate takes it out of Discover, an override changes its tile, and an event added by

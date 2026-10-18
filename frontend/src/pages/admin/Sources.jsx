@@ -1,4 +1,4 @@
-// /admin/sources: one row per source_id, with counts and when it last delivered. A
+// /manage/sources: one row per source_id, with counts and when it last delivered. A
 // source whose "last extracted" stops moving has silently broken; that is what this
 // page is for. The source name filters the events list.
 import { useEffect, useState } from 'react'
@@ -43,7 +43,7 @@ export default function AdminSources() {
               {sources.map((s) => (
                 <tr key={s.source_id}>
                   <td>
-                    <Link to={`/admin?source=${encodeURIComponent(s.source_id)}&past=1`}>{s.source_id}</Link>
+                    <Link to={`/manage?source=${encodeURIComponent(s.source_id)}&past=1`}>{s.source_id}</Link>
                   </td>
                   <td className="num">{s.events}</td>
                   <td className="num">{s.upcoming}</td>

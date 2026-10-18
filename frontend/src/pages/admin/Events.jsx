@@ -1,4 +1,4 @@
-// /admin: every stored event, searchable and filterable, for moderation. The filters
+// /manage: every stored event, searchable and filterable, for moderation. The filters
 // live in the URL query string, so a reload or a shared link keeps them and Back
 // returns to the previous filters. Default: upcoming events, visible and hidden.
 import { useEffect, useState } from 'react'
@@ -82,7 +82,7 @@ export default function AdminEvents() {
       <AdminNav />
       <div className="page-head">
         <h1>Events</h1>
-        <Link to="/admin/new" className="btn btn-small">
+        <Link to="/manage/new" className="btn btn-small">
           Add event
         </Link>
       </div>
@@ -153,7 +153,7 @@ export default function AdminEvents() {
                 <tr key={event.id}>
                   <td>{formatDateLine(event.start_time)}</td>
                   <td className="wrap">
-                    <Link to={`/admin/events/${event.id}`}>{event.title}</Link>
+                    <Link to={`/manage/events/${event.id}`}>{event.title}</Link>
                   </td>
                   <td>{event.source_id}</td>
                   <td className="num">{event.confidence === null ? '–' : event.confidence.toFixed(2)}</td>

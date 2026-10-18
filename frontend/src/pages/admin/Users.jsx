@@ -1,4 +1,4 @@
-// /admin/users: every account and its role. Changing the select calls the backend at
+// /manage/users: every account and its role. Changing the select calls the backend at
 // once. Your own row is locked: the backend refuses an admin demoting themselves (409),
 // so nobody can lock everyone out, and there is no point offering it.
 import { useEffect, useState } from 'react'

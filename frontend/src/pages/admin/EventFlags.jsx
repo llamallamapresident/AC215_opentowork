@@ -10,7 +10,7 @@ export default function EventFlags({ event }) {
     <span className="flags">
       {event.hidden && <span className="badge badge-hidden">hidden</span>}
       {event.duplicate_of !== null && (
-        <Link to={`/admin/events/${event.duplicate_of}`} className="badge badge-duplicate">
+        <Link to={`/manage/events/${event.duplicate_of}`} className="badge badge-duplicate">
           duplicate of #{event.duplicate_of}
         </Link>
       )}

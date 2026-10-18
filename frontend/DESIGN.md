@@ -212,17 +212,18 @@ Each step ends with something you can click on. Status as of 2026-10-12.
 
 ## 8. Admin area (added 2026-10-18)
 
-Five more routes, under the same top bar, for accounts with the `admin` role (`GET /me`
+Five more routes under `/manage` (not `/admin`: the Ingress gives that prefix to the
+backend API), under the same top bar, for accounts with the `admin` role (`GET /me`
 reports it; the backend answers 403 to anyone else, so hiding the link is a courtesy).
 Each one is a thin screen over a `/admin/*` endpoint in `contracts/openapi.yaml`.
 
 | Route | Screen | What it does |
 |---|---|---|
-| `/admin` | Events | Every stored event, soonest first, with search, source, visibility, past and low-confidence filters in the URL query string, Prev/Next paging, moderation badges (hidden, duplicate, edited) and like / dislike / RSVP counts. |
-| `/admin/events/:id` | Event | A form over the twelve overridable fields. Save sends the fields that differ from the scraped values as the whole override set (`PUT .../overrides`); Reset drops them (`DELETE`). Hide / Unhide and Duplicate of are `PATCH` calls. Read-only facts and links on the side. |
-| `/admin/new` | Add event | The same form, empty, posting a `ManualEvent`. Lands on the new event's page. |
-| `/admin/sources` | Sources | One row per `source_id`: counts and when it last delivered. |
-| `/admin/users` | Users | Every account with a role select. Your own row is locked (the backend answers 409). |
+| `/manage` | Events | Every stored event, soonest first, with search, source, visibility, past and low-confidence filters in the URL query string, Prev/Next paging, moderation badges (hidden, duplicate, edited) and like / dislike / RSVP counts. |
+| `/manage/events/:id` | Event | A form over the twelve overridable fields. Save sends the fields that differ from the scraped values as the whole override set (`PUT .../overrides`); Reset drops them (`DELETE`). Hide / Unhide and Duplicate of are `PATCH` calls. Read-only facts and links on the side. |
+| `/manage/new` | Add event | The same form, empty, posting a `ManualEvent`. Lands on the new event's page. |
+| `/manage/sources` | Sources | One row per `source_id`: counts and when it last delivered. |
+| `/manage/users` | Users | Every account with a role select. Your own row is locked (the backend answers 409). |
 
-A non-admin who opens `/admin` sees "You need an admin account" and a link back, not a
+A non-admin who opens `/manage` sees "You need an admin account" and a link back, not a
 sign-in page: 401 means sign in again, 403 means not allowed.

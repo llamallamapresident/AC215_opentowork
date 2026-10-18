@@ -1,4 +1,4 @@
-// /admin/events/:id: one event as the admin sees it, and the place to change it.
+// /manage/events/:id: one event as the admin sees it, and the place to change it.
 //
 // Three kinds of change, three calls:
 // - The form holds the effective values. Save sends the difference from the scraped
@@ -123,7 +123,7 @@ export default function AdminEventDetail() {
     <>
       <AdminNav />
       <p className="muted small">
-        <Link to="/admin">← All events</Link>
+        <Link to="/manage">← All events</Link>
       </p>
       <div className="page-head">
         <h1>{event.title}</h1>
@@ -175,7 +175,7 @@ export default function AdminEventDetail() {
                 'Not marked as a duplicate.'
               ) : (
                 <>
-                  Duplicate of <Link to={`/admin/events/${event.duplicate_of}`}>#{event.duplicate_of}</Link>: out of
+                  Duplicate of <Link to={`/manage/events/${event.duplicate_of}`}>#{event.duplicate_of}</Link>: out of
                   the feed, still on the lists of people who had saved it.
                 </>
               )}
