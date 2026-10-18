@@ -1,6 +1,6 @@
 // The mock backend's behaviour, which is also what frontend/BACKEND_NEEDS.md asks the
 // real backend to do. Each test signs in through the same auth.js the app uses.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSession, saveSession } from './auth.js'
 
 // The required EventCard fields in contracts/openapi.yaml.
@@ -114,5 +114,207 @@ describe('feed and My list', () => {
     vi.resetModules()
     const reloaded = await import('./mock.js')
     expect((await reloaded.getMyList()).map((e) => e.id)).toEqual([1])
+  })
+})
+
+// -- admin ----------------------------------------------------------------------
+
+// The required AdminEvent fields in contracts/openapi.yaml.
+const ADMIN_EVENT_FIELDS = [
+  'id', 'source_id', 'external_id', 'source_url', 'title', 'description', 'category', 'start_time', 'end_time',
+  'location_name', 'location_address', 'location_lat', 'location_lng', 'image_url', 'rsvp_url', 'tags',
+  'extracted_at', 'confidence', 'hidden', 'duplicate_of', 'overrides', 'scraped', 'admin_updated_at', 'stats',
+]
+
+const MANUAL = { title: 'Hand-typed', start_time: '2026-12-01T18:00:00Z', source_url: 'https://example.edu/e' }
+
+// Every admin call, as thunks so each test can start them one at a time.
+const adminCalls = (m) => [
+  () => m.adminListEvents(),
+  () => m.adminGetEvent(1),
+  () => m.adminCreateEvent(MANUAL),
+  () => m.adminModerateEvent(1, { hidden: true }),
+  () => m.adminSetOverrides(1, {}),
+  () => m.adminClearOverrides(1),
+  () => m.adminListSources(),
+  () => m.adminListUsers(),
+  () => m.adminSetRole(1, 'admin'),
+]
+
+describe('roles', () => {
+  it('gives an account whose email starts with admin the admin role, everyone else user', async () => {
+    await signUp('admin@college.edu')
+    expect(await mock.getMe()).toEqual({ id: 1, email: 'admin@college.edu', role: 'admin' })
+    await signUp('a@college.edu')
+    expect(await mock.getMe()).toEqual({ id: 2, email: 'a@college.edu', role: 'user' })
+  })
+
+  it('answers 403, not 401, to a signed-in user on every admin call', async () => {
+    await signUp('a@college.edu')
+    for (const call of adminCalls(mock)) await expect(call()).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('answers 401 when signed out', async () => {
+    clearSession()
+    await expect(mock.getMe()).rejects.toMatchObject({ status: 401 })
+    await expect(mock.adminListEvents()).rejects.toMatchObject({ status: 401 })
+  })
+})
+
+describe('admin events', () => {
+  const NOW = new Date('2026-10-20T12:00:00Z') // 7 fixture events are over by then, 18 are not
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }) // only Date: the mock's setTimeout must still fire
+    vi.setSystemTime(NOW)
+    await signUp('admin@college.edu')
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('lists upcoming events by default, soonest first, and every event with include_past', async () => {
+    const page = await mock.adminListEvents()
+    expect(page.total).toBe(18)
+    expect(page.events.map((e) => e.id).slice(0, 3)).toEqual([19, 3, 14])
+    for (const field of ADMIN_EVENT_FIELDS) expect(page.events[0]).toHaveProperty(field)
+    expect((await mock.adminListEvents({ include_past: true })).total).toBe(25)
+  })
+
+  it('filters by text, source, visibility and confidence', async () => {
+    const all = { include_past: true }
+    expect((await mock.adminListEvents({ ...all, q: 'RESUME' })).events.map((e) => e.id)).toEqual([1, 2])
+    expect((await mock.adminListEvents({ ...all, source_id: 'student_union' })).total).toBe(9)
+    expect((await mock.adminListEvents({ ...all, max_confidence: 0.8 })).events.map((e) => e.id)).toEqual([24])
+    await mock.adminModerateEvent(3, { hidden: true })
+    expect((await mock.adminListEvents({ ...all, hidden: true })).events.map((e) => e.id)).toEqual([3])
+    expect((await mock.adminListEvents({ ...all, hidden: false })).total).toBe(24)
+  })
+
+  it('pages with limit and offset and reports the total', async () => {
+    const first = await mock.adminListEvents({ include_past: true, limit: 10, offset: 0 })
+    const third = await mock.adminListEvents({ include_past: true, limit: 10, offset: 20 })
+    expect(first.events).toHaveLength(10)
+    expect(third.events).toHaveLength(5)
+    expect(third.total).toBe(25)
+    expect(first.events.map((e) => e.id)).not.toContain(third.events[0].id)
+  })
+
+  it('overrides change what users see, show the scraped value, and DELETE restores it', async () => {
+    const before = await mock.adminGetEvent(1)
+    expect(before.overrides).toEqual({})
+    const after = await mock.adminSetOverrides(1, { title: 'Renamed', end_time: null })
+    expect(after).toMatchObject({ title: 'Renamed', end_time: null, scraped: { title: before.title, end_time: before.end_time } })
+    expect(after.admin_updated_at).not.toBeNull()
+    expect((await mock.getFeed()).events.find((e) => e.id === 1)).toMatchObject({ title: 'Renamed', end_time: null })
+    const restored = await mock.adminClearOverrides(1)
+    expect(restored).toMatchObject({ title: before.title, end_time: before.end_time, overrides: {}, scraped: {} })
+  })
+
+  it('PUT replaces the whole set', async () => {
+    await mock.adminSetOverrides(1, { title: 'One' })
+    const after = await mock.adminSetOverrides(1, { location_name: 'Elsewhere' })
+    expect(after.overrides).toEqual({ location_name: 'Elsewhere' })
+    expect(after.title).not.toBe('One')
+  })
+
+  it('rejects overrides that break the event schema, and stores nothing', async () => {
+    await expect(mock.adminSetOverrides(1, { title: '' })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.adminSetOverrides(1, { location_lat: 123 })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.adminSetOverrides(1, { bogus: 1 })).rejects.toMatchObject({ status: 422 })
+    expect((await mock.adminGetEvent(1)).overrides).toEqual({})
+  })
+
+  it('hidden events leave the feed and My list; duplicates leave the feed but stay on My list', async () => {
+    await mock.setRsvp(3, 'going')
+    await mock.setRsvp(4, 'interested')
+    await mock.adminModerateEvent(3, { hidden: true })
+    await mock.adminModerateEvent(4, { duplicate_of: 5 })
+    const ids = (await mock.getFeed()).events.map((e) => e.id)
+    expect(ids).not.toContain(3)
+    expect(ids).not.toContain(4)
+    expect((await mock.getMyList()).map((e) => e.id)).toEqual([4])
+    await mock.adminModerateEvent(3, { hidden: false })
+    await mock.adminModerateEvent(4, { duplicate_of: null })
+    const back = (await mock.getFeed()).events.map((e) => e.id)
+    expect(back).toContain(3)
+    expect(back).toContain(4)
+  })
+
+  it('duplicate_of must name another existing event', async () => {
+    await expect(mock.adminModerateEvent(1, { duplicate_of: 1 })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.adminModerateEvent(1, { duplicate_of: 999 })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.adminModerateEvent(999, { hidden: true })).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('counts likes, dislikes and RSVPs across users', async () => {
+    await mock.setRsvp(5, 'going')
+    await mock.recordInteraction(5, 'like')
+    await signUp('b@college.edu')
+    await mock.recordInteraction(5, 'dislike')
+    await signUp('admin2@college.edu')
+    expect((await mock.adminGetEvent(5)).stats).toEqual({ likes: 1, dislikes: 1, rsvps: 1 })
+  })
+
+  it('creates a manual event under source manual and shows it to users', async () => {
+    const created = await mock.adminCreateEvent(MANUAL)
+    expect(created).toMatchObject({ source_id: 'manual', title: 'Hand-typed', confidence: 1, tags: [], hidden: false })
+    expect(created.external_id).toMatch(/^manual-/)
+    expect((await mock.adminGetEvent(created.id)).id).toBe(created.id)
+    expect((await mock.getFeed()).events.some((e) => e.id === created.id)).toBe(true)
+  })
+
+  it('validates a manual event like ingest', async () => {
+    await expect(mock.adminCreateEvent({ title: 'No url', start_time: MANUAL.start_time })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.adminCreateEvent({ ...MANUAL, category: 'party' })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.adminCreateEvent({ ...MANUAL, source_id: 'x' })).rejects.toMatchObject({ status: 422 })
+  })
+
+  it('counts per source', async () => {
+    await mock.adminModerateEvent(1, { hidden: true })
+    await mock.adminSetOverrides(2, { title: 'Edited' })
+    const rows = await mock.adminListSources()
+    expect(rows.map((r) => r.source_id)).toEqual(['career_center', 'cs_department', 'student_union'])
+    expect(rows[0]).toMatchObject({ events: 8, hidden: 1, edited: 1, duplicates: 0 })
+    expect(rows[0].avg_confidence).toBeGreaterThan(0)
+    expect(rows[0].last_extracted_at).toBeTruthy()
+  })
+
+  it('keeps admin changes across a reload', async () => {
+    await mock.adminSetOverrides(1, { title: 'Kept' })
+    await mock.adminModerateEvent(2, { hidden: true })
+    vi.resetModules()
+    const reloaded = await import('./mock.js')
+    expect((await reloaded.adminGetEvent(1)).title).toBe('Kept')
+    expect((await reloaded.adminGetEvent(2)).hidden).toBe(true)
+  })
+})
+
+describe('admin users', () => {
+  beforeEach(async () => {
+    await signUp('a@college.edu')
+    await signUp('admin@college.edu')
+  })
+
+  it('lists every account oldest first', async () => {
+    expect(await mock.adminListUsers()).toEqual([
+      { id: 1, email: 'a@college.edu', role: 'user' },
+      { id: 2, email: 'admin@college.edu', role: 'admin' },
+    ])
+  })
+
+  it('changes a role, which takes effect at once', async () => {
+    expect(await mock.adminSetRole(1, 'admin')).toEqual({ id: 1, email: 'a@college.edu', role: 'admin' })
+    saveSession({ token: 'mock-token-for-a@college.edu', email: 'a@college.edu' })
+    expect((await mock.getMe()).role).toBe('admin')
+    await expect(mock.adminListUsers()).resolves.toHaveLength(2)
+  })
+
+  it('refuses an admin removing their own admin role with 409', async () => {
+    await expect(mock.adminSetRole(2, 'user')).rejects.toMatchObject({ status: 409 })
+    expect((await mock.getMe()).role).toBe('admin')
+  })
+
+  it('answers 404 for an unknown user and 422 for an unknown role', async () => {
+    await expect(mock.adminSetRole(99, 'admin')).rejects.toMatchObject({ status: 404 })
+    await expect(mock.adminSetRole(1, 'owner')).rejects.toMatchObject({ status: 422 })
   })
 })
