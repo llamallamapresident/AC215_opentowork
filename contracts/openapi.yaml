@@ -574,6 +574,153 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /admin/events/{id}/retag:
+    post:
+      tags: [admin]
+      operationId: adminRetagEvent
+      summary: Run the classifier for one event now
+      description: |
+        One model call through llm-service, synchronous (a few seconds). The
+        model's categories and subcategories replace the automatic ones,
+        keywords are refreshed, and the admin's tag overrides stay on top.
+        Rule tags are refreshed first in every case.
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The event after classification.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: The model did not return a usable classification. Already retried by the gateway; nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: llm-service is unreachable or in stub mode. Rule tags were refreshed, nothing else.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /admin/keywords:
+    get:
+      tags: [admin]
+      operationId: adminListKeywords
+      summary: The classifier's keyword vocabulary
+      description: Most used first. Merged-away and banned keywords are left out unless `include_retired` is set.
+      parameters:
+        - name: q
+          in: query
+          description: Case-insensitive substring of the slug.
+          schema:
+            type: string
+        - name: include_retired
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Keywords.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Keyword"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/keywords/{slug}:
+    patch:
+      tags: [admin]
+      operationId: adminChangeKeyword
+      summary: Ban or unban a keyword
+      description: Banning removes the keyword from every event and makes the classifier drop it from then on.
+      parameters:
+        - $ref: "#/components/parameters/KeywordSlug"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeywordChange"
+      responses:
+        "200":
+          description: The keyword after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Keyword"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No keyword with this slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /admin/keywords/{slug}/merge:
+    post:
+      tags: [admin]
+      operationId: adminMergeKeyword
+      summary: Fold a keyword into another
+      description: |
+        Every event that carried `slug` now carries `into` instead, `slug`
+        becomes an alias of `into` so the classifier maps it on sight, and
+        `slug` is marked merged. Returns `into`.
+      parameters:
+        - $ref: "#/components/parameters/KeywordSlug"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeywordMerge"
+      responses:
+        "200":
+          description: The keyword everything was merged into.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Keyword"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: One of the two keywords does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
   /admin/sources:
     get:
       tags: [admin]
@@ -743,6 +890,13 @@ components:
       schema:
         type: integer
         minimum: 1
+    KeywordSlug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
 
   responses:
     Unauthorized:
@@ -946,6 +1100,44 @@ components:
           items:
             $ref: "#/components/schemas/TaxonomyTag"
 
+    Keyword:
+      type: object
+      required: [slug, label, usage_count, merged_into, banned, created_at]
+      properties:
+        slug:
+          type: string
+        label:
+          type: string
+        usage_count:
+          type: integer
+          description: Events carrying the keyword.
+        merged_into:
+          type: [string, "null"]
+          description: Set when the keyword was folded into another.
+        banned:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    KeywordChange:
+      type: object
+      required: [banned]
+      additionalProperties: false
+      properties:
+        banned:
+          type: boolean
+
+    KeywordMerge:
+      type: object
+      required: [into]
+      additionalProperties: false
+      properties:
+        into:
+          type: string
+          minLength: 1
+          description: The keyword to keep.
+
     EventTagSet:
       type: object
       description: The full set of topic tags an event should carry. The first category is the primary one.
@@ -1051,6 +1243,8 @@ components:
         - general_tags
         - keywords
         - tag_overrides
+        - enriched_at
+        - enriched_model
       properties:
         id:
           type: integer
@@ -1098,6 +1292,12 @@ components:
               type: array
               items:
                 type: string
+        enriched_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the classifier last ran for this event. `null` means rule tags only so far.
+        enriched_model:
+          type: [string, "null"]
         start_time:
           type: string
           format: date-time
@@ -1264,7 +1464,7 @@ components:
             type: string
         keywords:
           type: array
-          description: The classifier's open-vocabulary keywords. Empty until the classifier has run.
+          description: The classifier's open-vocabulary keywords, alphabetical. Empty until the classifier has run for the event.
           items:
             type: string
 

@@ -13,6 +13,7 @@ someone remembering to run it.
 | `30-backend.yaml` | FastAPI, with migrations as an initContainer |
 | `40-frontend.yaml` | nginx serving the built React app |
 | `50-extractor.yaml` | CronJob at 07:00 UTC + a persistent cache |
+| `55-enricher.yaml` | CronJob at 07:30 UTC: the classifier (backend image, `python -m app.enrich`) |
 | `60-ingress.yaml` | One public address. Does nothing locally — see below |
 | `deploy-gke.sh` | Build, push, apply, and tear down on GKE |
 
@@ -89,6 +90,14 @@ is why the image was built with that address.
 ```bash
 kubectl -n yardbird create job --from=cronjob/extractor extractor-manual
 kubectl -n yardbird logs -f job/extractor-manual
+```
+
+Then the classifier, which normally follows at 07:30 (rules only while
+llm-service is in stub mode):
+
+```bash
+kubectl -n yardbird create job --from=cronjob/enricher enricher-manual
+kubectl -n yardbird logs -f job/enricher-manual
 ```
 
 ### Tearing down

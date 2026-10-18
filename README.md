@@ -44,6 +44,7 @@ Useful checks:
 
 ```bash
 docker compose logs extractor                 # per-source table: found / ok / rejected / new / updated
+docker compose logs enricher                  # the classifier's summary; "mode": "stub" means rule tags only (no Gemini key)
 curl -i http://localhost:8000/feed            # 401: the feed needs a token
 curl -X POST http://localhost:8000/auth/register -H 'Content-Type: application/json' \
   -d '{"email":"check@example.com","password":"password123"}'   # {"token": "..."}; use /auth/login on a rerun
