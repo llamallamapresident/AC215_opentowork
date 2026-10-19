@@ -26,8 +26,8 @@
 # path. The extractor is unaffected: a CronJob in this namespace never goes
 # through an Ingress to reach a Service in the same namespace.
 #
-# Only the six prefixes the browser actually uses are routed:
-#     /auth  /feed  /events  /me  /admin  /health
+# Only the seven prefixes the browser actually uses are routed:
+#     /auth  /feed  /events  /me  /admin  /health  /ask
 # Everything else, including /api/v1/, falls through to the frontend, which
 # serves index.html and its router shows a not-found page.
 #
@@ -116,6 +116,16 @@ spec:
                 port:
                   number: 8000
           - path: /health
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          # POST /ask: the RAG answer, needs a token like the feed. The
+          # frontend's page for it lives at /chat for this reason: a page at
+          # /ask would never reach the app on a reload.
+          - path: /ask
             pathType: Prefix
             backend:
               service:

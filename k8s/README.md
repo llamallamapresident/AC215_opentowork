@@ -14,6 +14,7 @@ someone remembering to run it.
 | `40-frontend.yaml` | nginx serving the built React app |
 | `50-extractor.yaml` | CronJob at 07:00 UTC + a persistent cache |
 | `55-enricher.yaml` | CronJob at 07:30 UTC: the classifier (backend image, `python -m app.enrich`) |
+| `57-embedder.yaml` | CronJob at 07:45 UTC: the RAG index for `POST /ask` (backend image, `python -m app.rag`) |
 | `60-ingress.yaml` | One public address. Does nothing locally — see below |
 | `deploy-gke.sh` | Build, push, apply, and tear down on GKE |
 
@@ -100,6 +101,13 @@ kubectl -n yardbird create job --from=cronjob/enricher enricher-manual
 kubectl -n yardbird logs -f job/enricher-manual
 ```
 
+And the embedder, which normally follows at 07:45 and writes nothing in stub mode:
+
+```bash
+kubectl -n yardbird create job --from=cronjob/embedder embedder-manual
+kubectl -n yardbird logs -f job/embedder-manual
+```
+
 ### Tearing down
 
 ```bash
@@ -134,8 +142,8 @@ command passes `http://localhost:8000` and the GKE one passes nothing.
 marks it `security: []` deliberately.
 
 Rather than exposing it and then protecting it, **it is simply not routed**.
-`60-ingress.yaml` lists the five prefixes the browser actually uses
-(`/auth`, `/feed`, `/events`, `/me`, `/health`) and nothing else reaches the
+`60-ingress.yaml` lists the prefixes the browser actually uses
+(`/auth`, `/feed`, `/events`, `/me`, `/admin`, `/health`, `/ask`) and nothing else reaches the
 backend. There is no rule to bypass and no credential to leak, because there
 is no path.
 

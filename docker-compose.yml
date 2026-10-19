@@ -11,6 +11,12 @@
 #   enricher     one-shot job after the extractor: topic tags and keywords for events
 #                whose text changed, through llm-service. Rules only while llm-service
 #                is in stub mode.
+#   embedder     one-shot job after the enricher: chunks and embeds events whose text
+#                changed into event_chunks (pgvector), which POST /ask searches. Does
+#                nothing while llm-service is in stub mode.
+#
+# GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up --build   bakes the commit
+# into the images; the run reports and the backend log carry it (docs/data-versioning.md).
 #   frontend     static bundle served by nginx on :5173
 
 services:
@@ -35,9 +41,15 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
     environment:
       DATABASE_URL: postgresql://yardbird:yardbird@postgres:5432/yardbird
       LLM_BASE_URL: http://llm-service:8001/v1
+      LLM_API_KEY: ${GATEWAY_API_KEY:-}
+      # POST /ask answers 503 while llm-service is in stub mode, because stub vectors
+      # and stub answers are placeholders. true accepts them, for working on the flow.
+      LLM_ALLOW_STUB: ${LLM_ALLOW_STUB:-false}
       JWT_SECRET: dev-only-not-a-secret
       FRONTEND_ORIGIN: http://localhost:5173
       # Off: every request needs a valid token, as openapi.yaml specifies. The backend's
@@ -100,6 +112,8 @@ services:
     build:
       context: .
       dockerfile: extractor/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
     command: ["sh", "-c", "python main.py $${EXTRACTOR_ARGS}"]
     environment:
       BACKEND_URL: http://backend:8000
@@ -130,6 +144,8 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
     command: ["sh", "-c", "python -m app.enrich $${ENRICH_ARGS}"]
     environment:
       DATABASE_URL: postgresql://yardbird:yardbird@postgres:5432/yardbird
@@ -139,6 +155,35 @@ services:
       ENRICH_ARGS: ${ENRICH_ARGS:-}
     depends_on:
       extractor:
+        condition: service_completed_successfully
+      llm-service:
+        condition: service_healthy
+    restart: "no"
+
+  embedder:
+    # The RAG index (backend/app/rag.py), same image as the backend. Runs once the
+    # enricher has finished, so the chunks carry the classifier's tags: for every
+    # upcoming, visible event whose text changed, cut it into chunks, embed them through
+    # llm-service, store them in event_chunks (pgvector). With llm-service in stub mode
+    # it writes nothing, so POST /ask never searches placeholder vectors.
+    # Re-run by hand: `docker compose run --rm embedder` (EMBED_ARGS=--force redoes everything;
+    # EMBED_ARGS='--ask "any AI talks this week?"' prints one retrieval and answer).
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    command: ["sh", "-c", "python -m app.rag $${EMBED_ARGS}"]
+    environment:
+      DATABASE_URL: postgresql://yardbird:yardbird@postgres:5432/yardbird
+      LLM_BASE_URL: http://llm-service:8001/v1
+      LLM_API_KEY: ${GATEWAY_API_KEY:-}
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
+      # Extra CLI flags, e.g. "--force", "--all", "--limit 20", "--dry-run", "--ask ...".
+      EMBED_ARGS: ${EMBED_ARGS:-}
+      LLM_ALLOW_STUB: ${LLM_ALLOW_STUB:-false}
+    depends_on:
+      enricher:
         condition: service_completed_successfully
       llm-service:
         condition: service_healthy

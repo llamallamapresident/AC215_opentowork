@@ -86,3 +86,50 @@ def chat_json(client: httpx.Client, messages: list[dict], *, schema_name: str, s
         str(payload.get("model") or LLM_MODEL or "unknown"),
         int(response.headers.get("X-Yardbird-Retries", 0) or 0),
     )
+
+
+# Fixed by team decision (docs/decisions/0001-llm-serving.md); the gateway pins
+# it too. Checked on every response so a wrong upstream cannot fill the index
+# with vectors of another size.
+EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "768"))
+# Empty: the gateway's pinned embedding model.
+EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "")
+
+
+def embed(client: httpx.Client, texts: list[str]) -> tuple[list[list[float]], dict, str]:
+    """One embeddings call for `texts`, in order.
+
+    Returns (vectors, usage, model). Raises LLMError on any failure, including
+    a vector of the wrong dimension. No retries here either.
+    """
+    body: dict = {"input": texts}
+    if EMBEDDING_MODEL:
+        body["model"] = EMBEDDING_MODEL
+    headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
+
+    try:
+        response = client.post(f"{LLM_BASE_URL}/embeddings", json=body, headers=headers, timeout=LLM_TIMEOUT_S)
+    except httpx.HTTPError as exc:
+        raise LLMError(f"could not reach the LLM at {LLM_BASE_URL}: {exc}") from exc
+
+    if response.status_code == 502:
+        raise LLMError(f"gateway gave up after its own retry (502): {response.text[:300]}")
+    if response.status_code == 429:
+        raise LLMError("gateway rate limit (429); run again later")
+    if response.status_code != 200:
+        raise LLMError(f"embeddings returned HTTP {response.status_code}: {response.text[:300]}")
+
+    try:
+        payload = response.json()
+        data = sorted(payload["data"], key=lambda d: int(d["index"]))
+        vectors = [[float(x) for x in d["embedding"]] for d in data]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise LLMError(f"embeddings response was not the expected JSON: {exc}") from exc
+
+    if len(vectors) != len(texts):
+        raise LLMError(f"asked for {len(texts)} embeddings, got {len(vectors)}")
+    bad = [len(v) for v in vectors if len(v) != EMBEDDING_DIM]
+    if bad:
+        raise LLMError(f"embedding dimension {bad[0]} is not the pinned {EMBEDDING_DIM}")
+
+    return vectors, payload.get("usage") or {}, str(payload.get("model") or EMBEDDING_MODEL or "unknown")
