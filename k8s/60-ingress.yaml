@@ -115,6 +115,17 @@ spec:
                 name: backend
                 port:
                   number: 8000
+          # The taxonomy the filter bar is built from. Added with the tagging
+          # work; without this rule it falls through to `/` below and returns
+          # index.html, so the filter bar receives HTML where it expects JSON
+          # and fails in a way that points at the wrong layer.
+          - path: /tags
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
           - path: /health
             pathType: Prefix
             backend:
