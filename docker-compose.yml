@@ -47,6 +47,10 @@ services:
       # Comma-separated emails that get the admin role when they register or log in.
       # Set it in the repo-root .env (see .env.example) to reach the admin pages locally.
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      # Turns an address into coordinates so the frontend can place a pin.
+      # Unset means no geocoding: events keep whatever lat/lng their source
+      # supplied, which for most of them is none. Nothing fails without it.
+      GEOCODING_API_KEY: ${GEOCODING_API_KEY:-}
     ports:
       - "8000:8000"
     depends_on:

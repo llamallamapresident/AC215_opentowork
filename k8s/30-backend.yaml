@@ -150,6 +150,23 @@ spec:
             # someone through the API. Not a secret, so a plain value is fine.
             - name: ADMIN_EMAILS
               value: ""
+            # Turns an address into coordinates at ingest, so the frontend can
+            # place a pin. A server key, restricted to the Geocoding API --
+            # not the browser key the frontend uses to draw the map, which is
+            # public by design and compiled into the bundle.
+            #
+            # optional: true matters. Without it, a cluster whose Secret has
+            # no GEOCODING_API_KEY entry fails to start the backend at all
+            # (CreateContainerConfigError) -- a hard failure for a feature
+            # that may not be in use. With it, the variable is simply absent
+            # and the backend skips geocoding, which is the same thing that
+            # happens locally when nobody has set it.
+            - name: GEOCODING_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: yardbird-secrets
+                  key: GEOCODING_API_KEY
+                  optional: true
           # /health checks the database since PR #9, so this is a real
           # readiness signal: the pod is only sent traffic once it can
           # actually reach Postgres.
