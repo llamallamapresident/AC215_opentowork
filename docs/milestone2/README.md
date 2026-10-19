@@ -43,10 +43,17 @@ manifest), and the local alternative (Docker Desktop's Kubernetes or minikube wi
 | `57-embedder.yaml` | CronJob 07:45 UTC, the RAG index |
 | `60-ingress.yaml` | one public address; only the browser's prefixes reach the backend |
 
-**Screenshot of running instances.** To add: `screenshots/gke-pods.png` and
-`screenshots/gke-console.png` (see [`screenshots/README.md`](screenshots/README.md)
-for exactly what to capture). The text equivalent for the local run is
-[`evidence/docker-compose-ps.txt`](evidence/docker-compose-ps.txt).
+**Screenshots of running instances.**
+[`screenshots/running-instances.png`](screenshots/running-instances.png) is
+`docker compose ps -a` with the long-running services healthy and the one-shots
+exited 0; [`screenshots/docker-desktop.png`](screenshots/docker-desktop.png) is the
+same containers in Docker Desktop with the engine and Kubernetes status. Both were
+captured by Daniel on 19 October; [`screenshots/README.md`](screenshots/README.md)
+describes each image. The app was also deployed to GKE that day (four pods, a
+public load balancer, 719 events ingested by the CronJob) and the cluster was
+destroyed the same day to preserve credit, so the screenshots are of the local
+stack, which the deliverable accepts. The text equivalent for the run documented
+below is [`evidence/docker-compose-ps.txt`](evidence/docker-compose-ps.txt).
 
 ## 2. End-to-end containerized pipeline
 
@@ -143,6 +150,7 @@ evidence rather than a blemish on it:
 | `quota-429.log` | the first attempt: the gateway's retries and 502 on the exhausted lite-model quota |
 | `enricher-rerun.log`, `embedder-rerun.log` | the second, slower pass of each job after the per-minute limits were measured |
 | `ask-example.md` | the retrieval example for section 3 |
+| `../screenshots/pipeline-run.png` | an earlier run the same day with all seven sources, the three model-read ones included: 1,011 events (`screenshots/README.md` reads the table) |
 
 **The numbers from that run.** `run_id` `20261019T191443Z`, commit `105a5d3`,
 targets file SHA-256 `21e8858118b6…`, event schema `f1d26e2119c1…`
@@ -237,8 +245,9 @@ classifier eval in `backend/eval/`) is in the decision record.
 **Mock-up.** [`frontend/DESIGN.md`](../../frontend/DESIGN.md) holds the wireframes
 for every screen (sign in, Discover, the event panel, My list, the admin pages,
 Ask) and the field list mapping each thing on screen to where its data comes
-from. Screenshots of the running app go in `screenshots/` (`app-discover.png`,
-`app-ask.png`, `app-panel.png`).
+from. [`screenshots/feed.png`](screenshots/feed.png) is Discover with real scraped
+events, images, tags and the filter bar; [`screenshots/rsvp.png`](screenshots/rsvp.png)
+is My list after two events were marked, the saved state coming back from the backend.
 
 **Working skeleton.** It is past a skeleton: every screen works against the real
 backend. Sign up at http://localhost:5173, scroll Discover (search, type and tag
