@@ -10,6 +10,7 @@ import Register from './pages/Register.jsx'
 import Discover from './pages/Discover.jsx'
 import MultiDay from './pages/MultiDay.jsx'
 import MyList from './pages/MyList.jsx'
+import Ask from './pages/Ask.jsx'
 import AdminEvents from './pages/admin/Events.jsx'
 import AdminEventDetail from './pages/admin/EventDetail.jsx'
 import AdminNewEvent from './pages/admin/NewEvent.jsx'
@@ -40,6 +41,8 @@ export const routes = createRoutesFromElements(
         <Route path="/" element={<Discover />} />
         <Route path="/multi-day" element={<MultiDay />} />
         <Route path="/mine" element={<MyList />} />
+        {/* /chat, not /ask: the Ingress gives /ask to the backend (k8s/60-ingress.yaml). */}
+        <Route path="/chat" element={<Ask />} />
 
         {/* Admin area: same top bar, plus the role check. */}
         <Route element={<RequireAdmin />}>

@@ -17,6 +17,7 @@ that branch's PR.
 | 6 | Interactions | **Done**, in main. Recorded for the real user, 404 for unknown events. |
 | 7-9 | `location_address`, `source_url`, `tags` | **Done** 2026-10-15 on `franco/extractor`: returned on every `EventCard`, optional in `openapi.yaml`. Tags come from the extractor's controlled vocabulary. |
 | 10-14 | Display fields, later items | Not started. Nothing breaks without them. |
+| `/ask` | RAG question box | **Done** 2026-10-19 on `milestone2`: `POST /ask` returns `{answer, events}`, the frontend page is `/chat`. |
 
 ## Before any deployment
 

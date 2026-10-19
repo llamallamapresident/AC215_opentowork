@@ -103,6 +103,16 @@ In mock mode the same rules apply to the fixture events: hiding one or marking i
 duplicate takes it out of Discover, an override changes its tile, and an event added by
 hand appears in the feed.
 
+## Ask
+
+`/chat` is a question box. The backend's `POST /ask` embeds the question, retrieves the
+nearest event chunks from pgvector and has the model answer from those alone; the events
+the answer relied on come back as EventCards and show as the usual tiles with the panel,
+so I'm Going and the heart work there too. The page is `/chat` rather than `/ask` because
+the Ingress gives the `/ask` prefix to the backend, like `/admin`. In mock mode the answer
+is a keyword match over the fixture events. With llm-service in stub mode the real backend
+answers 503 and the page shows that message; see `docs/decisions/0003-rag.md`.
+
 ## Layout
 
 ```
@@ -125,7 +135,7 @@ src/
   components/         Layout (top bar), RequireAuth, RequireAdmin, AdminNav, AuthForm, EventList, EventTile, Thumbnail, EventPanel,
                       Dropdown (animated menu), BackToTop, MultiDayMenu, SearchBar, TypeFilter, JumpToDay,
                       TagFilter, FilterChips, icons
-  pages/              Login, Register, Discover, MultiDay, MyList
+  pages/              Login, Register, Discover, MultiDay, MyList, Ask (at /chat)
   pages/admin/        Events, EventDetail, NewEvent, Sources, Users; eventFields.js (the form's rules)
 Dockerfile            Node builds the bundle, nginx serves it
 nginx.conf            fallback to index.html for app routes, caching headers

@@ -505,3 +505,31 @@ export async function adminSetRole(id, role) {
   persist()
   return { ...user, role }
 }
+
+// -- ask ------------------------------------------------------------------------
+
+/** POST /ask. The mock has no model: it scores the visible events by how many words of
+ *  the question appear in their text, answers with the best few, and returns them as the
+ *  events the answer relied on, which is the shape the backend's RAG route returns. */
+export async function ask(question) {
+  await sleep()
+  const list = currentList()
+  const words = [...new Set(String(question ?? '').toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])]
+  if (!words.length) throw new ApiError(422, 'question must not be empty.')
+  const matches = allRows()
+    .filter((row) => !isHidden(row.id) && duplicateOf(row.id) === null && !list.hidden.includes(row.id))
+    .map(effective)
+    .map((e) => {
+      const text = `${e.title} ${e.description ?? ''} ${e.location_name ?? ''} ${e.category ?? ''} ${e.tags.join(' ')}`.toLowerCase()
+      return { e, score: words.filter((w) => text.includes(w)).length }
+    })
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || byStartTime(a.e, b.e))
+    .slice(0, 3)
+  const events = matches.map(({ e }) => withStatus(toEventCard(e), list))
+  const named = events.map((e) => `${e.title} (${new Date(e.start_time).toLocaleDateString()})`).join('; ')
+  const answer = events.length
+    ? `Mock answer: ${events.length === 1 ? 'one event matches' : `${events.length} events match`} your question. ${named}.`
+    : 'Mock answer: none of the fixture events match those words.'
+  return { answer, events }
+}

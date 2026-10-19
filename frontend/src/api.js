@@ -67,6 +67,9 @@ const real = {
   setRsvp: (id, status) => request(`/events/${id}/rsvp`, { method: 'POST', body: { status } }),
   deleteRsvp: (id) => request(`/events/${id}/rsvp`, { method: 'DELETE' }),
   recordInteraction: (id, action) => request(`/events/${id}/interaction`, { method: 'POST', body: { action } }),
+  // RAG: the backend retrieves the nearest event chunks and the model answers from them.
+  // Returns { answer, events }: the EventCards the answer relied on, in the model's order.
+  ask: (question) => request('/ask', { method: 'POST', body: { question } }),
 
   // The admin area. Every call needs the admin role; the backend answers 403 otherwise
   // (not 401, so the user is not signed out for opening a page that is not theirs).
