@@ -30,7 +30,7 @@ Notes on the active sources:
 - **The Gazette window is 30 days.** Its feed stops at 1000 records, and 90 days hit that limit.
 - **The Gazette overlaps the others.** It aggregates many units, including some events that SEAS and HBS also publish. Events are not yet deduplicated across sources, so the same event can appear once per source. Doing that needs a cross-source key such as normalized title plus start time. That is for the backend or a later extractor pass.
 - **The Gazette is also how we get the sites that block us.** The Art Museums, HMNH, Radcliffe, the Office for the Arts and others turn away non-browser clients. They all publish to the Gazette feed.
-- **The LLM sources read only their first listing page.** OCS has about 18 pages and HKS about 13, and both include past events. Following `/page/N/` (OCS) and `?page=N` (HKS) is the next step, either here or as extra targets from the crawler.
+- **LLM sources follow their listing's pages** (since 2026-10-15; `parsers/paging.py`). Before, only page 1 was read and most events were missing: a live run found 169 Career Services events on 17 pages (about 10 before) and 113 HKS events on 12 pages. OCS has no `rel="next"`, so its numbered `/page/N/` links are followed; HKS marks `rel="next"` (`?page=N`, zero-based). Innovation Labs is one page. Reading stops at a page whose events all start after the lookahead window, so listings that run into next year are not read to the end.
 - **SEAS and HBS publish JSON-LD too.** The Localist API is used instead because it returns every page of results, not only the first, plus event types, registration and in-person or online. `parse: jsonld` on the same URL also works, and `auto` picks it.
 
 ## Candidates

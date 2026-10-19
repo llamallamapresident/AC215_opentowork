@@ -63,7 +63,7 @@ describe('feed and My list', () => {
     for (const card of events) for (const field of EVENT_CARD_FIELDS) expect(card).toHaveProperty(field)
   })
 
-  it('puts Must go and Might go on My list with their status', async () => {
+  it("puts I'm Going and Maybe I'll Go on My list with their status", async () => {
     await mock.setRsvp(1, 'going')
     await mock.setRsvp(2, 'interested')
     const mine = await mock.getMyList()
@@ -86,6 +86,12 @@ describe('feed and My list', () => {
     expect(events.find((e) => e.id === 1).rsvp_status).toBe('none')
   })
 
+  it('a like or skip after a dislike brings the event back (Undo)', async () => {
+    await mock.recordInteraction(1, 'dislike')
+    await mock.recordInteraction(1, 'skip')
+    expect((await mock.getFeed()).events.some((e) => e.id === 1)).toBe(true)
+  })
+
   it('a dislike removes the event from the feed', async () => {
     await mock.recordInteraction(1, 'dislike')
     const { events } = await mock.getFeed()
@@ -93,8 +99,13 @@ describe('feed and My list', () => {
     expect(events).toHaveLength(24)
   })
 
-  it('a like changes nothing visible', async () => {
+  it("a like marks I'm interested and a skip takes it back, hiding nothing", async () => {
+    const liked = async () => (await mock.getFeed()).events.find((e) => e.id === 1).liked
+    expect(await liked()).toBe(false)
     await mock.recordInteraction(1, 'like')
+    expect(await liked()).toBe(true)
+    await mock.recordInteraction(1, 'skip')
+    expect(await liked()).toBe(false)
     expect((await mock.getFeed()).events).toHaveLength(25)
   })
 

@@ -25,7 +25,7 @@ cd opentowork
 docker compose up --build
 ```
 
-Then open **http://localhost:5173**, create an account with any email and an 8+ character password, and you'll see the fixture events that have not happened yet. Must go and Might go save events to My list, and Not for me hides them; all of it is stored in Postgres under your account.
+Then open **http://localhost:5173**, create an account with any email and an 8+ character password, and you'll see the fixture events that have not happened yet. I'm Going and Maybe I'll Go save events to My list, and Not for me hides them; all of it is stored in Postgres under your account.
 
 To see only the frontend, running on its built-in mock of the backend instead:
 
@@ -54,7 +54,7 @@ curl -H "Authorization: Bearer <token>" http://localhost:8000/tags   # the taxon
 curl -H "Authorization: Bearer <token>" http://localhost:8000/me     # {"id", "email", "role"}; ADMIN_EMAILS in .env makes an account an admin
 curl -H "Authorization: Bearer <token>" http://localhost:8000/admin/sources   # per-source counts (admins only, 403 otherwise)
 curl http://localhost:8000/docs               # FastAPI's interactive docs
-docker compose exec postgres psql -U yardbird -c "select * from rsvps"          # what Must go and Might go saved
+docker compose exec postgres psql -U yardbird -c "select * from rsvps"          # what I'm Going and Maybe I'll Go saved
 docker compose exec postgres psql -U yardbird -c "select * from interactions"   # likes and dislikes
 docker compose down -v                        # stop everything and wipe the database
 ```
@@ -117,7 +117,7 @@ Every stub's entry file starts with a comment saying what it stubs, what it does
 |---|---|---|---|
 | **backend** | `backend/app/main.py` | Creates tables with plain SQL on startup and seeds user 1. `POST /api/v1/events/ingest` validates each event against `contracts/event.schema.json` and upserts on `(source_id, external_id)`. `GET /feed` returns every event as an `EventCard`, newest first, no paging. `POST /events/{id}/interaction` inserts a row for user 1. No auth; everyone is user 1. | JWT auth, cursor paging, per-user ranking (MVP: weight by liked sources), RSVP endpoints, `GET /me/rsvps`, `POST /ask` with pgvector. All already specified in `contracts/openapi.yaml`. |
 | **extractor** | `extractor/main.py` | Real. Reads each target through the best method available: the Localist, Trumba or Tribe API, an ICS feed, JSON-LD, or page text through llm-service. It then fixes time zones, assigns stable IDs, validates against the schema with sanity checks, and posts. Every run writes a report of accepted and rejected records. See [`extractor/README.md`](extractor/README.md). | Pagination and detail pages for LLM sources, deduplication across sources, images and emails. |
-| **frontend** | `frontend/src/App.jsx` | Real UI against the real backend: sign in, Discover, event panel with Must go / Might go / Not for me, My list. A built-in mock of the backend (`src/mock.js`) is one build flag away. See [`frontend/README.md`](frontend/README.md). | Paging, `/ask`, and the display fields in [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md). |
+| **frontend** | `frontend/src/App.jsx` | Real UI against the real backend: sign in, Discover, event panel with I'm Going / Maybe I'll Go / Not for me, My list. A built-in mock of the backend (`src/mock.js`) is one build flag away. See [`frontend/README.md`](frontend/README.md). | Paging, `/ask`, and the display fields in [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md). |
 | **llm-service** | `llm-service/main.py` | `POST /v1/chat/completions` returns a fixed string; `POST /v1/embeddings` returns a fixed 768-dimension vector. OpenAI request and response shapes. | A gateway keeping these two routes while calling Gemini upstream: enforces JSON against the caller's schema, pins embeddings to 768 dimensions, owns retries, and holds the API key so no other service needs one. Stub mode remains, so `docker compose up` works without credentials. See [`docs/decisions/0001-llm-serving.md`](docs/decisions/0001-llm-serving.md). |
 | **crawler** | `crawler/README.md` | Nothing yet. | Discover event pages and emit them in the `targets.json` format. |
 | **k8s** | `k8s/README.md` | Nothing yet. | One manifest per service. |

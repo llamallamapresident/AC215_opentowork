@@ -7,7 +7,7 @@ What it does:
     POST /auth/login                exchange credentials for a JWT
     GET  /me                        who the token belongs to, with their role
     POST /api/v1/events/ingest      validate against contracts/event.schema.json, upsert
-    GET  /feed                      upcoming, visible events the caller has not disliked, soonest first
+    GET  /feed                      upcoming, visible events the caller has not (last) disliked, soonest first
     POST /events/{id}/interaction   record like/dislike/skip for the caller
     POST /events/{id}/rsvp          save to the caller's list as going or interested
     DELETE /events/{id}/rsvp        remove from the caller's list
@@ -273,10 +273,13 @@ def to_event_card(row: dict) -> dict:
         "location_address": row["location_address"],
         "image_url": row["image_url"],
         "source_id": row["source_id"],
+        # The page the event came from, for the panel's "Event page" link.
         "source_url": row["source_url"],
         "rsvp_url": row["rsvp_url"],
-        # Filled in by the queries in db.py that join this user's RSVP.
+        "tags": list(row["tags"] or []),
+        # Filled in by the queries in db.py that join this user's RSVP and interactions.
         "rsvp_status": row.get("rsvp_status", "none"),
+        "liked": bool(row.get("liked", False)),
         **tag_fields(row),
     }
 

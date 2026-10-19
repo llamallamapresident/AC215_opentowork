@@ -169,6 +169,18 @@ LEFT JOIN LATERAL (
 """
 CARD_TAGS_COLUMNS = "tg.tags_json, kw.keywords_json"
 
+# "I'm interested": the user's latest signal about the event is a like. Every Must go
+# and Might go also sends one; a skip after it withdraws the interest without hiding
+# the event the way a dislike does.
+LIKED = """
+COALESCE((
+    SELECT i.action = 'like' FROM interactions i
+    WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+    ORDER BY i.created_at DESC, i.id DESC
+    LIMIT 1
+), false) AS liked
+"""
+
 # Feed filters. Within one kind the slugs are OR (any of them); kinds are AND.
 TAG_FILTER_KINDS = (("category", "categories"), ("subcategory", "subcategories"), ("general", "general_tags"))
 
@@ -187,20 +199,25 @@ def _tag_filter_sql(filters: dict) -> tuple[str, dict]:
 
 
 def feed_rows(conn, user_id: int, **filters) -> list[dict]:
-    """Upcoming, visible events this user has not disliked, soonest first, each
-    with the user's `rsvp_status` and `tags_json`. Optional filters: categories,
-    subcategories, general_tags (lists of slugs). No ranking yet."""
+    """Upcoming, visible events this user has not (last) disliked, soonest first, each
+    with the user's `rsvp_status`, `liked` and `tags_json`. Optional filters: categories,
+    subcategories, general_tags (lists of slugs). No ranking yet; the recommender will
+    reorder this."""
     where_tags, params = _tag_filter_sql(filters)
     sql = f"""
-    SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {CARD_TAGS_COLUMNS}
+    SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {CARD_TAGS_COLUMNS}, {LIKED}
     FROM events_effective e
     LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
     {CARD_TAGS_JOIN}
     WHERE {UPCOMING} AND {VISIBLE}
-      AND NOT EXISTS (
-          SELECT 1 FROM interactions i
-          WHERE i.user_id = %(user_id)s AND i.event_id = e.id AND i.action = 'dislike'
-      )
+      -- Hidden while the user's latest signal about it is a dislike, so undoing Not for
+      -- me (a like or skip after it) brings it back.
+      AND COALESCE((
+          SELECT i.action FROM interactions i
+          WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+          ORDER BY i.created_at DESC, i.id DESC
+          LIMIT 1
+      ), '') <> 'dislike'
       {where_tags}
     ORDER BY e.start_time, e.id
     """
@@ -210,7 +227,7 @@ def feed_rows(conn, user_id: int, **filters) -> list[dict]:
 # A saved event stays on the list even if an admin later marks it a duplicate
 # (the user chose that row); a hidden one does not.
 MY_RSVPS_SQL = f"""
-SELECT e.*, r.status AS rsvp_status, {CARD_TAGS_COLUMNS}
+SELECT e.*, r.status AS rsvp_status, {CARD_TAGS_COLUMNS}, {LIKED}
 FROM rsvps r
 JOIN events_effective e ON e.id = r.event_id
 {CARD_TAGS_JOIN}

@@ -70,7 +70,8 @@ const byStartTime = (a, b) => new Date(a.start_time) - new Date(b.start_time) ||
 // What the real backend keeps in Postgres, kept here in localStorage instead:
 //   users: { email: password }                         the users table; ids are insertion order
 //   lists: { email: { rsvps: { eventId: 'going' | 'interested' },   the rsvps table
-//                     hidden: [eventId], liked: [eventId] } }       dislikes and likes, from interactions
+//                     hidden: [eventId],                 latest interaction is a dislike
+//                     liked: { eventId: true } } }       latest interaction is a like
 //   roles: { email: 'user' | 'admin' }                 only the accounts whose role an admin changed
 //   admin: { overrides: { eventId: {...} },            events.admin_overrides
 //            hidden: [eventId],                        events.hidden
@@ -92,6 +93,11 @@ function load() {
   data.admin ??= {}
   for (const [key, empty] of Object.entries({ overrides: {}, hidden: [], duplicates: {}, updated: {}, manual: [] })) {
     data.admin[key] ??= empty
+  }
+  for (const list of Object.values(data.lists)) {
+    // Lists saved before "I'm interested" existed lack `liked`; for a while it was an array.
+    if (Array.isArray(list.liked)) list.liked = Object.fromEntries(list.liked.map((id) => [id, true]))
+    list.liked ??= {}
   }
   return data
 }
@@ -135,11 +141,9 @@ function requireAdmin() {
 function currentList() {
   const email = getToken() && getEmail()
   if (!email) throw new ApiError(401, 'Not signed in.')
-  db.lists[email] ??= { rsvps: {}, hidden: [], liked: [] }
-  db.lists[email].liked ??= [] // lists saved before likes were counted
+  db.lists[email] ??= { rsvps: {}, hidden: [], liked: {} }
   return db.lists[email]
 }
-
 function checkCredentials(email, password) {
   if (!email.includes('@')) throw new ApiError(422, 'Enter a valid email address.')
   if (password.length < 8) throw new ApiError(422, 'Password must be at least 8 characters.')
@@ -207,14 +211,19 @@ function toAdminEvent(row) {
     scraped: Object.fromEntries(Object.keys(overrides).map((field) => [field, row[field]])),
     admin_updated_at: db.admin.updated[row.id] ?? null,
     stats: {
-      likes: lists.filter((l) => l.liked?.includes(row.id)).length,
+      likes: lists.filter((l) => l.liked[row.id]).length,
       dislikes: lists.filter((l) => l.hidden.includes(row.id)).length,
       rsvps: lists.filter((l) => l.rsvps[row.id]).length,
     },
   }
 }
 
-const withStatus = (card, list) => ({ ...card, rsvp_status: list.rsvps[card.id] ?? 'none' })
+/** The per-user fields of an EventCard: the list status, and "I'm interested" (liked). */
+const withStatus = (card, list) => ({
+  ...card,
+  rsvp_status: list.rsvps[card.id] ?? 'none',
+  liked: Boolean(list.liked[card.id]),
+})
 
 /** Record that an admin touched an event, and save. */
 function touch(id) {
@@ -339,11 +348,14 @@ export async function recordInteraction(id, action) {
   await sleep()
   const list = currentList()
   rowOr404(id)
-  // The real backend appends a row to `interactions` for the recommender. The mock has no
-  // recommender: a dislike takes the event out of the feed, and both are counted per
-  // user for the admin's stats.
-  if (action === 'dislike' && !list.hidden.includes(Number(id))) list.hidden.push(Number(id))
-  if (action === 'like' && !list.liked.includes(Number(id))) list.liked.push(Number(id))
+  // The real backend appends a row to `interactions` for the recommender. The mock keeps
+  // only what is visible, which follows the latest signal: `liked` while it is a like,
+  // hidden while it is a dislike (a later like or skip, Undo, brings the event back).
+  // Both are counted per user for the admin's stats.
+  if (action === 'like') list.liked[id] = true
+  else delete list.liked[id]
+  list.hidden = list.hidden.filter((h) => h !== Number(id))
+  if (action === 'dislike') list.hidden.push(Number(id))
   persist()
   return null
 }

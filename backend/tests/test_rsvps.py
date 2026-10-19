@@ -130,11 +130,29 @@ def test_feed_shows_the_users_rsvp_status(client, auth, make_events):
     assert feed_status(client, auth, untouched) == "none"
 
 
+def test_feed_cards_carry_source_link_tags_and_address(client, auth, make_events):
+    (event,) = make_events(1)
+    card = next(e for e in client.get("/feed", headers=auth).json()["events"] if e["id"] == event)
+    assert card["source_url"] == "https://example.edu/events/test"
+    assert card["tags"] == []
+    assert "location_address" in card
+
+
 def test_feed_hides_events_the_user_disliked(client, auth, other_auth, make_events):
     (event,) = make_events(1)
     client.post(f"/events/{event}/interaction", json={"action": "dislike"}, headers=auth)
     assert feed_status(client, auth, event) is None
     assert feed_status(client, other_auth, event) == "none", "one user's dislike hides nothing for others"
+
+
+def test_undoing_a_dislike_brings_the_event_back(client, auth, make_events):
+    (event,) = make_events(1)
+    client.post(f"/events/{event}/interaction", json={"action": "dislike"}, headers=auth)
+    assert feed_status(client, auth, event) is None
+    client.post(f"/events/{event}/interaction", json={"action": "skip"}, headers=auth)
+    assert feed_status(client, auth, event) == "none", "the latest signal wins"
+    client.post(f"/events/{event}/interaction", json={"action": "dislike"}, headers=auth)
+    assert feed_status(client, auth, event) is None
 
 
 def test_feed_skips_events_that_are_over(client, auth, make_events):
@@ -147,3 +165,28 @@ def test_feed_is_soonest_first(client, auth, make_events):
     later, sooner = make_events(4, 2)
     ids = [c["id"] for c in client.get("/feed", headers=auth).json()["events"]]
     assert ids.index(sooner) < ids.index(later)
+
+
+# --- I'm interested ------------------------------------------------------------
+
+def feed_liked(client, auth, event_id):
+    cards = client.get("/feed", headers=auth).json()["events"]
+    return next(c["liked"] for c in cards if c["id"] == event_id)
+
+
+def test_like_marks_interest_and_skip_withdraws_it(client, auth, other_auth, make_events):
+    (event,) = make_events(1)
+    assert feed_liked(client, auth, event) is False
+    client.post(f"/events/{event}/interaction", json={"action": "like"}, headers=auth)
+    assert feed_liked(client, auth, event) is True
+    assert feed_liked(client, other_auth, event) is False, "one user's interest is theirs alone"
+    client.post(f"/events/{event}/interaction", json={"action": "skip"}, headers=auth)
+    assert feed_liked(client, auth, event) is False
+    assert feed_status(client, auth, event) == "none", "a skip does not hide the event"
+
+
+def test_my_list_carries_liked(client, auth, make_events):
+    (event,) = make_events(1)
+    client.post(f"/events/{event}/rsvp", headers=auth)
+    client.post(f"/events/{event}/interaction", json={"action": "like"}, headers=auth)
+    assert [c["liked"] for c in client.get("/me/rsvps", headers=auth).json()] == [True]
