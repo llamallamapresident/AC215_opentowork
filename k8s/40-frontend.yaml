@@ -1,0 +1,88 @@
+# frontend: the React app, built to static files and served by nginx.
+#
+# The awkward part of this service is not Kubernetes, it is Vite. The backend
+# address is read at BUILD time:
+#
+#     const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+#
+# By the time the image exists, that address is already written into the
+# JavaScript. No environment variable on the pod can change it, so the image
+# is specific to wherever it will be served from:
+#
+#     docker build -t yardbird/frontend:dev \
+#       --build-arg VITE_API_BASE_URL=http://localhost:8000 \
+#       -f frontend/Dockerfile .
+#
+# That is why this manifest sets no VITE_* variables -- they would be ignored.
+#
+# There is a neater way available if Austin agrees to one character in
+# frontend/src/api.js: changing `||` to `??` would let an explicitly empty
+# VITE_API_BASE_URL mean "same origin", so the app would call /auth/login
+# rather than http://host:8000/auth/login. Then one image works everywhere and
+# CORS disappears entirely, because the browser is no longer crossing origins.
+# Until then, one image per environment.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: yardbird
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend
+  ports:
+    - port: 80
+      targetPort: 80
+      name: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: yardbird
+spec:
+  # Static files behind nginx: genuinely stateless, so this is the one service
+  # where more replicas would cost nothing. Kept at one while the whole stack
+  # has to fit on a laptop.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: yardbird/frontend:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          # No env here on purpose. See the note at the top: the backend
+          # address is already compiled into the bundle.
+          #
+          # nginx serves index.html for any unknown path, so a probe on / is a
+          # real check that the server is up and the files are present -- a
+          # missing bundle would still return index.html, but a broken nginx
+          # would not respond at all.
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: 32Mi
+              cpu: 10m
+            limits:
+              memory: 128Mi

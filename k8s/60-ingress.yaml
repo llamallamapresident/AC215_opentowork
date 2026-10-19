@@ -1,0 +1,140 @@
+# One public address for the whole app.
+#
+# Without this you need two port-forwards and the frontend has to know the
+# backend's separate address. With it, both are served from one origin, which
+# is also what lets the frontend use relative URLs and drop CORS entirely --
+# see the note on VITE_API_BASE_URL in README.md.
+#
+# Local clusters have no ingress controller by default, so this does nothing
+# on Docker Desktop or a bare minikube. Keep using port-forward there. It
+# matters on GKE, where an Ingress provisions a real load balancer.
+#
+#
+# WHY THE PATHS ARE LISTED INDIVIDUALLY
+#
+# The obvious thing is to send everything to the frontend and /api to the
+# backend. That is not what this does, and the difference is deliberate.
+#
+# `POST /api/v1/events/ingest` is how events get into the database, and
+# contracts/openapi.yaml marks it `security: []` -- no credential required.
+# That is not an oversight: it is a service-to-service call between the
+# extractor and the backend, both of which run inside this cluster and talk
+# to each other directly over `backend:8000`. Nothing outside ever needs it.
+#
+# So rather than exposing it and then protecting it, it simply is not routed.
+# There is no rule to bypass and no credential to leak, because there is no
+# path. The extractor is unaffected: a CronJob in this namespace never goes
+# through an Ingress to reach a Service in the same namespace.
+#
+# Only the six prefixes the browser actually uses are routed:
+#     /auth  /feed  /events  /me  /admin  /health
+# Everything else, including /api/v1/, falls through to the frontend, which
+# serves index.html and its router shows a not-found page.
+#
+#
+# THE WEAKNESS, STATED PLAINLY
+#
+# This is security by routing. Add a catch-all rule sending /api to the
+# backend -- an easy thing to do while debugging something else -- and ingest
+# is silently public again, with nothing failing to warn you.
+#
+# If that risk is ever unacceptable, the fix is a credential on the endpoint
+# itself, which is a coordinated change across contracts/openapi.yaml, the
+# backend and the extractor. Worth doing deliberately rather than in a hurry.
+#
+#
+# ===> ADDING A BACKEND ENDPOINT? ADD IT HERE TOO. <===
+#
+# The cost of listing paths rather than using a catch-all: a new backend
+# route is unreachable from the public address until it appears below.
+#
+# The failure is quiet and misleading. The endpoint works locally, works
+# through `kubectl port-forward`, and passes its tests -- then returns the
+# frontend's index.html in the deployed app, because the `/` rule catches
+# anything not listed. A 404 would at least point at routing; HTML that
+# parses as "not JSON" sends people looking at the wrong layer entirely.
+#
+# Whoever adds the endpoint will not think of this file, so it is worth
+# saying in review: "does this need an Ingress path?"
+#
+# Query strings are not part of the match, so adding a parameter to an
+# existing route needs nothing here -- `/feed?cursor=abc` is still `/feed`.
+# Only genuinely new path prefixes matter.
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: yardbird
+  namespace: yardbird
+  annotations:
+    # GKE's own ingress controller. Swap for "nginx" if ingress-nginx is
+    # installed instead -- the rules below are the same either way.
+    kubernetes.io/ingress.class: gce
+spec:
+  rules:
+    - http:
+        paths:
+          # --- backend: only what the browser calls -------------------------
+          - path: /auth
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          - path: /feed
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          # /events/{id}/interaction and /events/{id}/rsvp. Note this is a
+          # different prefix from /api/v1/events/ingest, which is why one can
+          # be routed without the other.
+          - path: /events
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          - path: /me
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          # The admin pages. The backend answers 403 to anyone without the
+          # admin role, so routing it publicly exposes nothing by itself.
+          - path: /admin
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          - path: /health
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+
+          # --- frontend: everything else -----------------------------------
+          # Last, so the more specific prefixes above win. Serves index.html
+          # for unknown paths, which is what makes a refresh on /mine work.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
+
+# Deliberately absent:
+#   /api/v1/           ingest -- internal only, see the note above
+#   llm-service        holds the Gemini key; nothing outside should reach it
+#   postgres           a database should never have a public address

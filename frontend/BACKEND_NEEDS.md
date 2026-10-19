@@ -31,11 +31,13 @@ Both sides agreed to track these here. Tick them in the PR that does each one.
   `docker-compose.yml` is a 21-byte dev placeholder and must never be the deployed one.
 - [x] **Frontend built with `VITE_USE_MOCK=false`.** The compose default is now false.
 
-## Not needed by the frontend: `/me`
+## `/me` exists now (2026-10-18)
 
-The frontend shows the email the user signed in with, lowercased like the backend, and
-learns that a token is bad from the 401 on its next call. So it does not need a "who am I"
-endpoint. It would become useful for a profile page or for display names.
+`GET /me` returns `{id, email, role}`. The frontend did not need it for the feed (it shows
+the email it signed in with and learns that a token is bad from the next 401), but the
+admin area needs `role` to decide whether to show itself. The backend enforces the role on
+every `/admin/*` call regardless, answering **403** to a signed-in non-admin. 401 still
+means "sign in again".
 
 The frontend is finished against a local stand-in for the backend, `src/mock.js`. Every
 item below is something the mock does today that the real backend does not yet. When

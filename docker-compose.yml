@@ -41,6 +41,9 @@ services:
       # own default is on (token-less requests act as the demo user), so any other
       # deployment must set this to false too, until the shim is deleted.
       ALLOW_ANONYMOUS: ${ALLOW_ANONYMOUS:-false}
+      # Comma-separated emails that get the admin role when they register or log in.
+      # Set it in the repo-root .env (see .env.example) to reach the admin pages locally.
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
     ports:
       - "8000:8000"
     depends_on:

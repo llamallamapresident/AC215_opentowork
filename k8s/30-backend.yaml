@@ -1,0 +1,175 @@
+# backend: the FastAPI service that owns the database.
+#
+# Two things here are more involved than the previous services, and both are
+# worth understanding rather than copying.
+#
+# 1. Migrations. The image's own command is
+#       alembic upgrade head && uvicorn ...
+#    which works fine with one pod and is a race with several: each would try
+#    to migrate the same database at the same moment. Splitting the migration
+#    into an initContainer makes the ordering explicit -- Kubernetes runs it
+#    to completion before the app container starts -- and leaves a clean place
+#    to move it to a Job if we ever want more than one replica.
+#
+# 2. The database URL. Postgres needs the password as its own variable, and
+#    the backend needs it embedded in a connection string. Rather than keeping
+#    the password in two Secret entries that can drift apart, the URL is
+#    assembled from the one entry using Kubernetes' $(VAR) substitution.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: yardbird
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+    - port: 8000
+      targetPort: 8000
+      name: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: yardbird
+spec:
+  # One replica while migrations run on pod start. Going beyond one needs the
+  # migration moved to a Job that runs once per deploy, otherwise several pods
+  # race to migrate the same database.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      # initContainers run to completion, in order, before any app container
+      # starts. If this fails the pod never serves traffic -- which is what we
+      # want: a backend running against an un-migrated database would fail in
+      # confusing ways rather than obviously.
+      initContainers:
+        # Wait for Postgres before trying to migrate. Without this the
+        # migration runs the moment the pod starts, which is a second or two
+        # before Postgres finishes initialising its data directory. Kubernetes
+        # recovers -- the initContainer fails, is restarted, and eventually
+        # succeeds -- but the restarts use exponential backoff, so a database
+        # that takes a few seconds longer than usual can turn a 20-second
+        # start into a minute or more. It also leaves CrashLoopBackOff in the
+        # pod's history, which looks like a real problem to whoever reads it
+        # next.
+        #
+        # Polling here is cheap and makes the dependency explicit rather than
+        # relying on the retry loop to paper over it.
+        - name: wait-for-postgres
+          image: pgvector/pgvector:pg17
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h postgres -p 5432 -U yardbird -d yardbird; do
+                echo "postgres is not accepting connections yet; waiting"
+                sleep 2
+              done
+              echo "postgres is ready"
+          resources:
+            requests:
+              memory: 32Mi
+              cpu: 10m
+            limits:
+              memory: 128Mi
+
+        - name: migrate
+          image: yardbird/backend:dev
+          imagePullPolicy: IfNotPresent
+          command: ["alembic", "upgrade", "head"]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: yardbird-secrets
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: postgresql://yardbird:$(POSTGRES_PASSWORD)@postgres:5432/yardbird
+            # Alembic imports the app, which refuses to start without this.
+            # The value is irrelevant for a migration but it has to be present.
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: yardbird-secrets
+                  key: JWT_SECRET
+
+      containers:
+        - name: backend
+          image: yardbird/backend:dev
+          imagePullPolicy: IfNotPresent
+          # Overriding the image's command because the migration has already
+          # happened in the initContainer. Running it twice would be harmless
+          # but misleading about where the work takes place.
+          command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - containerPort: 8000
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: yardbird-secrets
+                  key: POSTGRES_PASSWORD
+            # $(POSTGRES_PASSWORD) is substituted by Kubernetes from the entry
+            # above. One source of truth for the password, two shapes of it.
+            - name: DATABASE_URL
+              value: postgresql://yardbird:$(POSTGRES_PASSWORD)@postgres:5432/yardbird
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: yardbird-secrets
+                  key: JWT_SECRET
+            # Reaches llm-service by Service name, exactly as in compose.
+            # Nothing uses it yet -- POST /ask is not built -- but the wiring
+            # belongs here rather than being remembered later.
+            - name: LLM_BASE_URL
+              value: http://llm-service:8001/v1
+            # llm-service requires a key in the cluster, unlike locally.
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: yardbird-secrets
+                  key: GATEWAY_API_KEY
+            # Which origin the browser calls from, for CORS. Points at the
+            # frontend's address, so it changes when the real hostname is
+            # settled -- see 40-frontend.yaml.
+            - name: FRONTEND_ORIGIN
+              value: http://localhost:8080
+            # Comma-separated emails that become admins when they register or
+            # log in. Empty means nobody, until an existing admin promotes
+            # someone through the API. Not a secret, so a plain value is fine.
+            - name: ADMIN_EMAILS
+              value: ""
+          # /health checks the database since PR #9, so this is a real
+          # readiness signal: the pod is only sent traffic once it can
+          # actually reach Postgres.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: 100m
+            limits:
+              memory: 768Mi

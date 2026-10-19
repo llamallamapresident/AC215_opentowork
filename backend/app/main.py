@@ -2,21 +2,28 @@
 
 What it stubs: the backend API in contracts/openapi.yaml.
 What it does:
-    GET  /health                    liveness, used by docker-compose
+    GET  /health                    readiness: 200 with the database up, 503 without
     POST /auth/register             create an account, return a JWT
     POST /auth/login                exchange credentials for a JWT
+    GET  /me                        who the token belongs to, with their role
     POST /api/v1/events/ingest      validate against contracts/event.schema.json, upsert
-    GET  /feed                      upcoming events the caller has not (last) disliked, soonest first
+    GET  /feed                      upcoming, visible events the caller has not (last) disliked, soonest first
     POST /events/{id}/interaction   record like/dislike/skip for the caller
     POST /events/{id}/rsvp          save to the caller's list as going or interested
     DELETE /events/{id}/rsvp        remove from the caller's list
     GET  /me/rsvps                  the caller's list, upcoming only, soonest first
+    GET  /admin/events              every stored event, searchable, with moderation state and counts
+    POST /admin/events              add an event by hand (source_id "manual")
+    GET  /admin/events/{id}         one event as the admin sees it
+    PATCH /admin/events/{id}        hide or unhide, mark as a duplicate of another event
+    PUT  /admin/events/{id}/overrides     replace the admin's field edits for an event
+    DELETE /admin/events/{id}/overrides   back to the scraped values
+    GET  /admin/sources             per-source counts and the newest extracted_at
+    GET  /admin/users               every account
+    PATCH /admin/users/{id}         change an account's role
 Auth is real: every route above except /health and /auth/* acts as whoever the
-bearer token identifies. Ingest is public because the spec marks it
-`security: []`. The RSVP routes always require a token, even with the shim on.
-While ALLOW_ANONYMOUS is on (the default, temporarily), a request with no
-Authorization header at all is served as the demo user rather than 401, so the
-frontend keeps working until it has a login screen. A bad token is still 401.
+bearer token identifies. /admin/* additionally needs role "admin" and answers
+403 otherwise. Ingest is public because the spec marks it `security: []`.
 What the real version should do: cursor paging and per-user ranking on /feed
 (MVP: weight by the sources the user likes); a service credential on ingest;
 and POST /ask backed by pgvector plus the LLM at LLM_BASE_URL.
@@ -24,16 +31,18 @@ and POST /ask backed by pgvector plus the LLM at LLM_BASE_URL.
 import json
 import logging
 import os
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
 import psycopg
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jsonschema import Draft202012Validator
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 load_dotenv()
 
@@ -45,26 +54,17 @@ event_validator = Draft202012Validator(EVENT_SCHEMA, format_checker=Draft202012V
 
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173")
 
-# TEMPORARY. While the frontend has no login screen, a request with no
-# Authorization header is served as the seeded demo user instead of 401, so
-# `docker compose up` still shows a working feed. Set ALLOW_ANONYMOUS=false to
-# get the behaviour contracts/openapi.yaml actually specifies.
-#
-# This must be false before any deployment: with it on, anyone can read the
-# feed and write interactions without an account. Delete this flag, and
-# get_current_user_or_demo below, once Austin's login ships.
-ALLOW_ANONYMOUS = os.environ.get("ALLOW_ANONYMOUS", "true").lower() in {"1", "true", "yes"}
-DEMO_USER_EMAIL = "demo@example.com"
+# Comma-separated addresses that are admins. Checked on register and login, so
+# the first admin of a fresh database needs no SQL; after that, admins can
+# promote others through PATCH /admin/users/{id}.
+ADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
+
+# Events an admin types in by hand carry this source_id. The extractor never
+# posts under it, so nothing it does can overwrite them.
+MANUAL_SOURCE_ID = "manual"
 
 logger = logging.getLogger("yardbird.backend")
 
-
-if ALLOW_ANONYMOUS:
-    logger.warning(
-        "ALLOW_ANONYMOUS is on: requests without a bearer token are served as %s. "
-        "This is a temporary shim for the frontend and MUST be off in deployment.",
-        DEMO_USER_EMAIL,
-    )
 
 app = FastAPI(title="Yardbird backend (stub)", version="0.1.0")
 app.add_middleware(
@@ -93,6 +93,52 @@ class Credentials(BaseModel):
 
 class Token(BaseModel):
     token: str
+
+
+class RoleChange(BaseModel):
+    role: Literal["user", "admin"]
+
+
+class EventModeration(BaseModel):
+    """PATCH /admin/events/{id}. Only the keys sent are changed; `duplicate_of: null` clears it."""
+    model_config = ConfigDict(extra="forbid")
+    hidden: bool | None = None
+    duplicate_of: int | None = None
+
+
+class EventOverrides(BaseModel):
+    """PUT /admin/events/{id}/overrides. Every key sent becomes an override, null included;
+    keys left out fall back to the scraped value. Validated as a whole event below."""
+    model_config = ConfigDict(extra="forbid")
+    title: str | None = None
+    description: str | None = None
+    category: str | None = None
+    start_time: str | None = None
+    end_time: str | None = None
+    location_name: str | None = None
+    location_address: str | None = None
+    location_lat: float | None = None
+    location_lng: float | None = None
+    image_url: str | None = None
+    rsvp_url: str | None = None
+    source_url: str | None = None
+
+
+class ManualEvent(BaseModel):
+    """POST /admin/events. The flat shape of event.schema.json minus what the backend fills in."""
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1)
+    start_time: str
+    source_url: str
+    end_time: str | None = None
+    description: str | None = None
+    category: Literal["career", "social", "academic", "other"] | None = None
+    location_name: str | None = None
+    location_address: str | None = None
+    location_lat: float | None = None
+    location_lng: float | None = None
+    image_url: str | None = None
+    rsvp_url: str | None = None
 
 
 # auto_error=False because the default raises 403 when the Authorization header
@@ -126,40 +172,23 @@ def get_current_user(
     return user
 
 
-def get_current_user_or_demo(
-    request: Request,
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-) -> dict:
-    """get_current_user, but a request with no Authorization header at all
-    falls back to the demo user.
+def require_admin(user: dict = Depends(get_current_user)) -> dict:
+    """The caller, if they are an admin; otherwise 403.
 
-    TEMPORARY -- see ALLOW_ANONYMOUS above. Note what this does NOT do: any
-    Authorization header that is present but unusable is still a 401. Falling
-    back there would silently downgrade an expired session into a shared
-    account, so a logged-in user whose token aged out would start writing
-    interactions as someone else.
-
-    The raw header has to be checked directly, because HTTPBearer(auto_error=
-    False) hands back None for a *malformed* header ("Basic ...", a bare token
-    with no scheme, an empty "Bearer ") exactly as it does for a missing one.
-    Keying the fallback on `credentials is None` alone would let all of those
-    through as the demo user.
+    403 and not 401 on purpose: the frontend signs the user out on any 401,
+    and a signed-in non-admin opening /admin should just be told no.
     """
-    if credentials is not None:
-        return get_current_user(credentials)
-    if request.headers.get("Authorization") is not None:
-        raise unauthorized()
-    if not ALLOW_ANONYMOUS:
-        raise unauthorized()
-    with db.connect() as conn:
-        user = db.get_user_by_email(conn, DEMO_USER_EMAIL)
-    if user is None:
-        raise unauthorized()
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
     return user
 
 
+def _iso(value) -> str | None:
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
 def to_event_card(row: dict) -> dict:
-    """events table row -> EventCard from contracts/openapi.yaml."""
+    """events_effective row -> EventCard from contracts/openapi.yaml."""
     return {
         "id": row["id"],
         "title": row["title"],
@@ -181,8 +210,85 @@ def to_event_card(row: dict) -> dict:
     }
 
 
+def to_admin_event(row: dict) -> dict:
+    """Admin row (db.ADMIN_EVENT_SELECT) -> AdminEvent from contracts/openapi.yaml."""
+    overrides = row["admin_overrides"] or {}
+    return {
+        "id": row["id"],
+        "source_id": row["source_id"],
+        "external_id": row["external_id"],
+        "source_url": row["source_url"],
+        "title": row["title"],
+        "description": row["description"],
+        "category": row["category"],
+        "start_time": _iso(row["start_time"]),
+        "end_time": _iso(row["end_time"]),
+        "location_name": row["location_name"],
+        "location_address": row["location_address"],
+        "location_lat": row["location_lat"],
+        "location_lng": row["location_lng"],
+        "image_url": row["image_url"],
+        "rsvp_url": row["rsvp_url"],
+        "tags": list(row["tags"] or []),
+        "extracted_at": _iso(row["extracted_at"]),
+        "confidence": row["confidence"],
+        "hidden": bool(row["hidden"]),
+        "duplicate_of": row["duplicate_of"],
+        "overrides": overrides,
+        # The scraped value behind each override, so the UI can show what changed.
+        "scraped": {field: _iso(row[f"scraped_{field}"]) for field in overrides},
+        "admin_updated_at": _iso(row["admin_updated_at"]),
+        "stats": {"likes": int(row["likes"]), "dislikes": int(row["dislikes"]), "rsvps": int(row["rsvps"])},
+    }
+
+
+def to_user(row: dict) -> dict:
+    return {"id": row["id"], "email": row["email"], "role": row["role"]}
+
+
+def schema_record(flat: dict) -> dict:
+    """Flat admin fields -> the nested shape of event.schema.json, for validation and insert.
+
+    None values are left out: every optional field may be absent, but some
+    (description) may not be null.
+    """
+    location = {k: flat.get(f"location_{k}") for k in ("name", "address", "lat", "lng")}
+    record = {k: v for k, v in flat.items() if not k.startswith("location_")}
+    if any(v is not None for v in location.values()):
+        record["location"] = location
+    return {k: v for k, v in record.items() if v is not None}
+
+
+def validate_or_422(record: dict) -> None:
+    errors = [
+        {"path": list(err.absolute_path), "message": err.message}
+        for err in event_validator.iter_errors(record)
+    ]
+    if errors:
+        raise HTTPException(status_code=422, detail=errors)
+
+
+def _role_for(email: str) -> str:
+    return "admin" if email in ADMIN_EMAILS else "user"
+
+
 @app.get("/health")
 def health():
+    """Readiness, not just liveness.
+
+    The process being up is not useful on its own: every route here needs the
+    database, so a backend that cannot reach Postgres should report unhealthy
+    and let docker-compose (and later Kubernetes) act on it. The spec defines
+    the 503 for exactly this.
+    """
+    try:
+        with db.connect() as conn:
+            conn.execute("SELECT 1")
+    except Exception:
+        # The real error goes to the log, never to the client: connection
+        # strings carry credentials.
+        logger.exception("health check could not reach the database")
+        raise HTTPException(status_code=503, detail="Database unavailable")
     return {"status": "ok"}
 
 
@@ -192,7 +298,7 @@ def register(body: Credentials):
     password_hash = security.hash_password(body.password)
     try:
         with db.connect() as conn:
-            user = db.create_user(conn, email, password_hash)
+            user = db.create_user(conn, email, password_hash, role=_role_for(email))
     except psycopg.errors.UniqueViolation:
         # Relying on the UNIQUE constraint rather than a SELECT-then-INSERT:
         # two simultaneous registrations for the same email cannot both win.
@@ -204,11 +310,19 @@ def register(body: Credentials):
 def login(body: Credentials):
     with db.connect() as conn:
         user = db.get_user_by_email(conn, body.email.lower())
-    # One message for "no such account" and for "wrong password". Telling them
-    # apart would let anyone test which email addresses are registered.
-    if user is None or not security.verify_password(body.password, user["password_hash"]):
-        raise HTTPException(status_code=401, detail="Invalid email or password")
+        # One message for "no such account" and for "wrong password". Telling them
+        # apart would let anyone test which email addresses are registered.
+        if user is None or not security.verify_password(body.password, user["password_hash"]):
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+        # An address added to ADMIN_EMAILS after the account existed becomes an admin here.
+        if user["role"] != "admin" and _role_for(user["email"]) == "admin":
+            db.set_user_role(conn, user["id"], "admin")
     return Token(token=security.create_access_token(user["id"]))
+
+
+@app.get("/me")
+def me(user: dict = Depends(get_current_user)):
+    return to_user(user)
 
 
 @app.post("/api/v1/events/ingest")
@@ -232,7 +346,7 @@ def ingest_events(events: list[dict]):
 
 
 @app.get("/feed")
-def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(get_current_user_or_demo)):
+def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(get_current_user)):
     # limit and cursor are accepted but ignored; every upcoming event comes back.
     # Soonest first until ranking by source weights arrives.
     with db.connect() as conn:
@@ -241,7 +355,7 @@ def get_feed(limit: int = 20, cursor: str | None = None, user: dict = Depends(ge
 
 
 @app.post("/events/{event_id}/interaction", status_code=204)
-def record_interaction(event_id: int, body: Interaction, user: dict = Depends(get_current_user_or_demo)):
+def record_interaction(event_id: int, body: Interaction, user: dict = Depends(get_current_user)):
     with db.connect() as conn:
         # Checked inside the same transaction as the insert, so the event
         # cannot vanish between the two statements.
@@ -278,3 +392,136 @@ def list_my_rsvps(user: dict = Depends(get_current_user)):
     with db.connect() as conn:
         rows = db.my_rsvp_rows(conn, user["id"])
     return [to_event_card(r) for r in rows]
+
+
+# -- admin --------------------------------------------------------------------
+
+def _admin_event_or_404(conn, event_id: int) -> dict:
+    row = db.admin_event(conn, event_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="No event with this id")
+    return row
+
+
+@app.get("/admin/events")
+def admin_list_events(
+    q: str | None = None,
+    source_id: str | None = None,
+    hidden: bool | None = None,
+    max_confidence: float | None = Query(None, ge=0, le=1),
+    include_past: bool = False,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    _: dict = Depends(require_admin),
+):
+    with db.connect() as conn:
+        rows, total = db.admin_events(conn, q=q, source_id=source_id, hidden=hidden,
+                                      max_confidence=max_confidence, include_past=include_past,
+                                      limit=limit, offset=offset)
+    return {"events": [to_admin_event(r) for r in rows], "total": total}
+
+
+@app.post("/admin/events", status_code=201)
+def admin_create_event(body: ManualEvent, _: dict = Depends(require_admin)):
+    record = schema_record(body.model_dump())
+    record.update({
+        "source_id": MANUAL_SOURCE_ID,
+        "external_id": f"manual-{uuid.uuid4().hex[:12]}",
+        "extracted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "tags": [],
+        "confidence": 1.0,
+    })
+    # The same validator ingest uses, so a hand-typed event obeys the same contract.
+    validate_or_422(record)
+    with db.connect() as conn:
+        event_id = db.insert_event_returning_id(conn, record)
+        row = db.admin_event(conn, event_id)
+    return to_admin_event(row)
+
+
+@app.get("/admin/events/{event_id}")
+def admin_get_event(event_id: int, _: dict = Depends(require_admin)):
+    with db.connect() as conn:
+        return to_admin_event(_admin_event_or_404(conn, event_id))
+
+
+@app.patch("/admin/events/{event_id}")
+def admin_moderate_event(event_id: int, body: EventModeration, _: dict = Depends(require_admin)):
+    changes = body.model_dump(exclude_unset=True)
+    with db.connect() as conn:
+        _admin_event_or_404(conn, event_id)
+        if "duplicate_of" in changes and changes["duplicate_of"] is not None:
+            if changes["duplicate_of"] == event_id:
+                raise HTTPException(status_code=422, detail="An event cannot be a duplicate of itself")
+            if not db.event_exists(conn, changes["duplicate_of"]):
+                raise HTTPException(status_code=422, detail="duplicate_of names an event that does not exist")
+        if "hidden" in changes and changes["hidden"] is not None:
+            db.set_event_hidden(conn, event_id, changes["hidden"])
+        if "duplicate_of" in changes:
+            db.set_event_duplicate_of(conn, event_id, changes["duplicate_of"])
+        return to_admin_event(db.admin_event(conn, event_id))
+
+
+@app.put("/admin/events/{event_id}/overrides")
+def admin_set_overrides(event_id: int, body: EventOverrides, _: dict = Depends(require_admin)):
+    overrides = body.model_dump(exclude_unset=True)
+    with db.connect() as conn:
+        row = _admin_event_or_404(conn, event_id)
+        # Validate the event as it would read with these overrides applied, with
+        # the same validator ingest uses: an edit cannot break the contract.
+        merged = {field: _iso(row[f"scraped_{field}"]) for field in db.OVERRIDABLE_FIELDS}
+        merged.update(overrides)
+        record = schema_record(merged)
+        record.update({
+            "source_id": row["source_id"],
+            "external_id": row["external_id"],
+            "extracted_at": _iso(row["extracted_at"]),
+        })
+        validate_or_422(record)
+        db.set_event_overrides(conn, event_id, overrides)
+        return to_admin_event(db.admin_event(conn, event_id))
+
+
+@app.delete("/admin/events/{event_id}/overrides")
+def admin_clear_overrides(event_id: int, _: dict = Depends(require_admin)):
+    with db.connect() as conn:
+        _admin_event_or_404(conn, event_id)
+        db.set_event_overrides(conn, event_id, {})
+        return to_admin_event(db.admin_event(conn, event_id))
+
+
+@app.get("/admin/sources")
+def admin_sources(_: dict = Depends(require_admin)):
+    with db.connect() as conn:
+        rows = db.source_stats(conn)
+    return [
+        {
+            "source_id": r["source_id"],
+            "events": int(r["events"]),
+            "upcoming": int(r["upcoming"]),
+            "hidden": int(r["hidden"]),
+            "duplicates": int(r["duplicates"]),
+            "edited": int(r["edited"]),
+            "last_extracted_at": _iso(r["last_extracted_at"]),
+            "avg_confidence": round(float(r["avg_confidence"]), 2) if r["avg_confidence"] is not None else None,
+        }
+        for r in rows
+    ]
+
+
+@app.get("/admin/users")
+def admin_list_users(_: dict = Depends(require_admin)):
+    with db.connect() as conn:
+        return [to_user(r) for r in db.list_users(conn)]
+
+
+@app.patch("/admin/users/{user_id}")
+def admin_set_role(user_id: int, body: RoleChange, admin: dict = Depends(require_admin)):
+    # The last admin demoting themselves would lock everyone out of /admin.
+    if user_id == admin["id"] and body.role != "admin":
+        raise HTTPException(status_code=409, detail="You cannot remove your own admin role")
+    with db.connect() as conn:
+        row = db.set_user_role(conn, user_id, body.role)
+    if row is None:
+        raise HTTPException(status_code=404, detail="No user with this id")
+    return to_user(row)
