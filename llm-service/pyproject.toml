@@ -1,0 +1,29 @@
+# The gateway's dependencies, managed with uv (https://docs.astral.sh/uv/).
+#
+#   uv sync                 create .venv with everything, dev tools included
+#   uv sync --no-dev        what the Docker image installs
+#   uv run uvicorn main:app --port 8001 --env-file .env
+#   uv run pytest tests -q  no key, no network
+#   uv lock                 after editing the lists below; commit uv.lock
+[project]
+name = "yardbird-llm-service"
+version = "0.2.0"
+description = "OpenAI-compatible gateway in front of Gemini: JSON enforcement, pinned 768-d embeddings, retries, the key"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+    "jsonschema[format-nongpl]>=4.21",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

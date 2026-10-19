@@ -1,0 +1,42 @@
+# The extractor's dependencies, managed with uv (https://docs.astral.sh/uv/).
+#
+#   uv sync                     create .venv with everything, dev tools included
+#   uv sync --no-dev            what the Docker image installs
+#   uv sync --extra playwright  also the browser driver, for targets with "fetch": "playwright"
+#   uv run python main.py --dry-run
+#   uv run pytest -q            saved pages and API responses; no network, key or backend
+#   uv lock                     after editing the lists below; commit uv.lock
+[project]
+name = "yardbird-extractor"
+version = "0.2.0"
+description = "Turns event listings into contracts/event.schema.json records and posts them to the backend"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.27",
+    "beautifulsoup4>=4.12",
+    "lxml>=5.2",
+    "icalendar>=5.0",
+    "jsonschema[format-nongpl]>=4.23",
+    "python-dotenv>=1.0",
+    # IANA time zones for zoneinfo on systems without them (Windows, slim images).
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+# Opt-in: about 500 MB with the browser. Only targets that build their event
+# list in JavaScript need it (`fetch: playwright` in targets.json).
+playwright = [
+    "playwright>=1.47",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

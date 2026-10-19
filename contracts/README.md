@@ -6,7 +6,7 @@ The agreements between services. Every service is built against these files, so 
 |---|---|---|
 | `event.schema.json` | JSON Schema (draft 2020-12) for one normalized event record | extractor (produces), backend (validates on ingest, stores), crawler (indirectly) |
 | `openapi.yaml` | OpenAPI 3.1 spec for the whole backend API, including endpoints that are not implemented yet | backend (implements), frontend (consumes), extractor (calls ingest) |
-| `fixtures/events.json` | 25 fake university events that match `event.schema.json` | extractor stub (posts them), tests, frontend dev |
+| `fixtures/events.json` | 25 fake university events that match `event.schema.json` | extractor (`--fixtures` posts them), the backend's classifier eval, the frontend's mock |
 | `target.schema.json` | JSON Schema for one target: the crawler's base fields plus optional extractor hints (`parse`, `fetch`, `timezone`, `category`, `name`) | crawler (produces), extractor (consumes) |
 | `fixtures/targets.json` | The sources the extractor reads (see `extractor/SOURCES.md`); the format the crawler emits | extractor, crawler |
 | `validate_fixtures.py` | Checks the fixtures against the schema; same script CI runs | everyone, before pushing |

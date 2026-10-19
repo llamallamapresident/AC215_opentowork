@@ -2,19 +2,33 @@
 # include contracts/: the event and target schemas, and the default targets.
 FROM python:3.12-slim
 
+# uv installs the locked dependency set (pyproject.toml + uv.lock) into a
+# virtualenv inside the image. One pinned uv version, same as the other images.
+COPY --from=ghcr.io/astral-sh/uv:0.12.9 /uv /uvx /bin/
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+
 # Playwright adds ~500 MB, so it is opt-in: only targets with "fetch": "playwright" need it.
 #   docker compose build --build-arg INSTALL_PLAYWRIGHT=true extractor
 ARG INSTALL_PLAYWRIGHT=false
 
 WORKDIR /app/extractor
 
-COPY extractor/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
-    && if [ "$INSTALL_PLAYWRIGHT" = "true" ]; then \
-         pip install --no-cache-dir playwright && playwright install --with-deps chromium; \
-       fi
+COPY extractor/pyproject.toml extractor/uv.lock ./
+RUN if [ "$INSTALL_PLAYWRIGHT" = "true" ]; then \
+      uv sync --frozen --no-dev --extra playwright; \
+    else \
+      uv sync --frozen --no-dev; \
+    fi
+
+ENV PATH="/app/extractor/.venv/bin:$PATH"
+RUN if [ "$INSTALL_PLAYWRIGHT" = "true" ]; then playwright install --with-deps chromium; fi
 
 COPY contracts /app/contracts
 COPY extractor /app/extractor
+
+# Which commit built this image; written into every run's summary.json
+# (docs/data-versioning.md). docker-compose.yml passes it from GIT_COMMIT.
+ARG GIT_COMMIT=unknown
+ENV GIT_COMMIT=$GIT_COMMIT
 
 CMD ["python", "main.py"]

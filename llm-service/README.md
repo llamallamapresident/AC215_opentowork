@@ -141,8 +141,8 @@ export UPSTREAM_API_KEY=...              # never commit this
 docker compose up llm-service            # proxy mode
 
 cd llm-service
-pip install -r requirements-dev.txt
-python -m pytest tests/ -q               # no key, no network
+uv sync                      # .venv from pyproject.toml + uv.lock
+uv run pytest tests/ -q       # no key, no network
 ```
 
 Reliability numbers come from `eval/` — see [`eval/README.md`](eval/README.md).
