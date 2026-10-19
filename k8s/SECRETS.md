@@ -19,8 +19,13 @@ kubectl -n yardbird create secret generic yardbird-secrets \
   --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)" \
   --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
   --from-literal=GATEWAY_API_KEY="$(openssl rand -hex 32)" \
-  --from-literal=UPSTREAM_API_KEY="$(grep '^UPSTREAM_API_KEY=' .env | cut -d= -f2-)"
+  --from-literal=UPSTREAM_API_KEY="$(grep '^UPSTREAM_API_KEY=' .env | cut -d= -f2-)" \
+  --from-literal=GEOCODING_API_KEY="$(grep '^GEOCODING_API_KEY=' .env | cut -d= -f2-)"
 ```
+
+Drop the last line if geocoding is not in use. The backend reads that one as
+`optional`, so a Secret without it starts normally and simply does no
+geocoding.
 
 Three are generated on the spot, so nobody — including you — ever sees them.
 The Gemini key is read straight out of `.env` rather than retyped, so it stays
@@ -34,6 +39,7 @@ out of shell history.
 | `JWT_SECRET` | backend | Signs login tokens. Changing it invalidates every existing login, which is correct |
 | `UPSTREAM_API_KEY` | llm-service **only** | The Gemini key. Nothing else in the cluster needs it — that is the point of the gateway |
 | `GATEWAY_API_KEY` | llm-service, and its callers | What callers present *to* the gateway. Unset in docker-compose because nothing else can reach it there |
+| `GEOCODING_API_KEY` | backend | **Optional.** Turns an address into coordinates at ingest. A *server* key restricted to the Geocoding API — not the browser key the frontend uses to draw the map, which is public by design and lives in the frontend build. Absent means no geocoding, not a failure |
 
 ## Checking without revealing anything
 
