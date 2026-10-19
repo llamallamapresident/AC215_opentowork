@@ -124,10 +124,12 @@ def chunks_of(event_id):
                             "ORDER BY chunk_index", (event_id,)).fetchall()
 
 
-def embed_all(gateway, **kwargs):
+def embed(gateway, ids, **kwargs):
+    """One embedding run over just these events, so whatever else the shared database
+    holds (a scraped feed, other tests' rows) never changes the counts."""
     client, _ = gateway
     with db.connect() as conn:
-        return rag.run(conn, client, **kwargs)
+        return rag.run(conn, client, event_ids=ids, **kwargs)
 
 
 # --- chunking, no database ------------------------------------------------------------------
@@ -187,7 +189,7 @@ def test_vector_literal_is_pgvector_text():
 def test_stub_mode_writes_nothing(ingest, clean_index):
     (event_id,) = ingest(make_event())
     gateway = fake_gateway(mode="stub")
-    summary = embed_all(gateway, allow_stub=False)
+    summary = embed(gateway, [event_id], allow_stub=False)
     assert summary["mode"] == "stub" and summary["calls"] == 0 and summary["embedded_events"] == 0
     assert gateway[1]["embeddings"] == [] and chunks_of(event_id) == []
 
@@ -209,7 +211,7 @@ def test_run_embeds_changed_events_only(ingest, clean_index):
     a, b = ingest(make_event(title="Short one"), make_event(title="Long one", description=long_text))
     gateway = fake_gateway()
 
-    first = embed_all(gateway)
+    first = embed(gateway, [a, b])
     assert first["mode"] == "proxy" and first["pending"] == 2 and first["embedded_events"] == 2
     assert first["model"] == "fake-embedding" and first["calls"] >= 1
     assert len(chunks_of(a)) == 1
@@ -221,7 +223,7 @@ def test_run_embeds_changed_events_only(ingest, clean_index):
 
     # Nothing changed: no call, nothing rewritten.
     sent_before = len(gateway[1]["embeddings"])
-    second = embed_all(gateway)
+    second = embed(gateway, [a, b])
     assert second["pending"] == 0 and second["calls"] == 0 and len(gateway[1]["embeddings"]) == sent_before
 
     # The text changed: only that event is redone.
@@ -231,21 +233,21 @@ def test_run_embeds_changed_events_only(ingest, clean_index):
         external_id = conn.execute("SELECT external_id FROM events WHERE id = %s", (a,)).fetchone()["external_id"]
     changed["external_id"] = external_id
     ingest(changed)
-    third = embed_all(gateway)
+    third = embed(gateway, [a, b])
     assert third["pending"] == 1 and third["embedded_events"] == 1
     assert "robotics and pizza" in chunks_of(a)[0]["content"]
 
     # --force redoes everything; --dry-run calls the model but writes nothing.
-    assert embed_all(gateway, force=True)["embedded_events"] == 2
+    assert embed(gateway, [a, b], force=True)["embedded_events"] == 2
     before = chunks_of(b)
-    dry = embed_all(gateway, force=True, dry_run=True)
+    dry = embed(gateway, [a, b], force=True, dry_run=True)
     assert dry["calls"] >= 1 and dry["embedded_events"] == 0 and chunks_of(b) == before
 
 
 def test_failed_embedding_batch_is_skipped_not_retried(ingest, clean_index):
     (event_id,) = ingest(make_event())
     gateway = fake_gateway(embed_status=502)
-    summary = embed_all(gateway)
+    summary = embed(gateway, [event_id])
     assert summary["failed_batches"] == 1 and summary["embedded_events"] == 0
     assert len(gateway[1]["embeddings"]) == 1, "no retry on a 502"
     assert chunks_of(event_id) == []
@@ -260,11 +262,13 @@ def test_prune_drops_hidden_and_past_events(ingest, clean_index):
                    end_time=(past_start + timedelta(hours=1)).isoformat(timespec="seconds")),
     )
     gateway = fake_gateway()
-    embed_all(gateway, include_past=True)
+    embed(gateway, [visible, hidden, past], include_past=True)
     assert all(chunks_of(i) for i in (visible, hidden, past))
     with db.connect() as conn:
         db.set_event_hidden(conn, hidden, True)
-    summary = embed_all(gateway)
+    # Naming an event means "do it anyway", so only the visible one is named here;
+    # the prune at the start of the run is what the test is about.
+    summary = embed(gateway, [visible])
     assert summary["pruned"] == 2
     assert chunks_of(visible) and not chunks_of(hidden) and not chunks_of(past)
 
@@ -277,7 +281,7 @@ def test_retrieval_finds_the_event_that_shares_the_words(ingest, clean_index):
         make_event(title="Robotics workshop", description="Build a robot arm; free pizza afterwards."),
     )
     gateway = fake_gateway()
-    embed_all(gateway)
+    embed(gateway, [film, robots])
     client, calls = gateway
     with db.connect() as conn:
         result = rag.answer(conn, client, None, "robotics workshop with free pizza")
@@ -304,7 +308,7 @@ def test_ask_route(client, auth, ingest, clean_index, monkeypatch):
         make_event(title="Documentary night", description="A screening followed by a reception."),
         make_event(title="Robotics workshop", description="Build a robot arm; free pizza afterwards."),
     )
-    embed_all(fake_gateway())
+    embed(fake_gateway(), [film, robots])
     # A fresh client per request: the route closes the one it is handed.
     monkeypatch.setattr(main, "llm_client", lambda: fake_gateway()[0])
 
@@ -328,14 +332,13 @@ def test_ask_route(client, auth, ingest, clean_index, monkeypatch):
 
 
 def test_ask_refuses_stub_mode_and_reports_model_failures(client, auth, ingest, clean_index, monkeypatch):
-    ingest(make_event())
+    (event_id,) = ingest(make_event())
     monkeypatch.setattr(rag, "ALLOW_STUB", False)
     monkeypatch.setattr(main, "llm_client", lambda: fake_gateway(mode="stub")[0])
     response = client.post("/ask", json={"question": "anything?"}, headers=auth)
     assert response.status_code == 503 and "stub mode" in response.json()["detail"]
 
-    gateway = fake_gateway()
-    embed_all(gateway)
+    embed(fake_gateway(), [event_id])
     monkeypatch.setattr(main, "llm_client", lambda: fake_gateway(chat_status=502)[0])
     response = client.post("/ask", json={"question": "anything?"}, headers=auth)
     assert response.status_code == 502 and "502" in response.json()["detail"]

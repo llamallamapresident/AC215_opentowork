@@ -153,6 +153,8 @@ services:
       LLM_API_KEY: ${GATEWAY_API_KEY:-}
       # Extra CLI flags, e.g. "--force", "--all", "--limit 20", "--dry-run".
       ENRICH_ARGS: ${ENRICH_ARGS:-}
+      # Seconds between model calls: 4.5 stays under a free-tier per-minute limit; 0 on a paid key.
+      LLM_MIN_INTERVAL_S: ${LLM_MIN_INTERVAL_S:-0}
     depends_on:
       extractor:
         condition: service_completed_successfully
@@ -181,6 +183,7 @@ services:
       GIT_COMMIT: ${GIT_COMMIT:-unknown}
       # Extra CLI flags, e.g. "--force", "--all", "--limit 20", "--dry-run", "--ask ...".
       EMBED_ARGS: ${EMBED_ARGS:-}
+      LLM_MIN_INTERVAL_S: ${LLM_MIN_INTERVAL_S:-0}
       LLM_ALLOW_STUB: ${LLM_ALLOW_STUB:-false}
     depends_on:
       enricher:

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 import httpx
 
@@ -22,6 +23,23 @@ LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 # Empty: let the gateway use its pinned model.
 LLM_MODEL = os.environ.get("LLM_MODEL", "")
 LLM_TIMEOUT_S = float(os.environ.get("LLM_TIMEOUT_S", "180"))
+# Minimum seconds between model calls from this process. The classifier and the
+# embedder fire one call after another, which trips a free-tier per-minute limit
+# (15 for Gemini's lite model); 4.5 keeps under it. 0 means no pacing, the
+# default, which is right for the API process answering /ask. This is pacing,
+# not retrying: the gateway still owns retries.
+LLM_MIN_INTERVAL_S = float(os.environ.get("LLM_MIN_INTERVAL_S", "0"))
+_last_call = 0.0
+
+
+def _pace() -> None:
+    global _last_call
+    if LLM_MIN_INTERVAL_S <= 0:
+        return
+    wait = _last_call + LLM_MIN_INTERVAL_S - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    _last_call = time.monotonic()
 
 
 class LLMError(Exception):
@@ -59,6 +77,7 @@ def chat_json(client: httpx.Client, messages: list[dict], *, schema_name: str, s
         body["model"] = LLM_MODEL
     headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
 
+    _pace()
     try:
         response = client.post(f"{LLM_BASE_URL}/chat/completions", json=body, headers=headers,
                                timeout=LLM_TIMEOUT_S)
@@ -107,6 +126,7 @@ def embed(client: httpx.Client, texts: list[str]) -> tuple[list[list[float]], di
         body["model"] = EMBEDDING_MODEL
     headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
 
+    _pace()
     try:
         response = client.post(f"{LLM_BASE_URL}/embeddings", json=body, headers=headers, timeout=LLM_TIMEOUT_S)
     except httpx.HTTPError as exc:
