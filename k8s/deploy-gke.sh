@@ -20,6 +20,15 @@ CLUSTER="${GKE_CLUSTER:-yardbird}"
 REGISTRY="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}"
 TAG="${TAG:-$(git rev-parse --short HEAD)}"
 
+# The cluster's region is tracked separately from the registry's, because the
+# two are not required to match and in practice did not: us-central1 refused
+# the first Autopilot cluster with "does not have enough resources available",
+# a capacity shortage on Google's side, so the cluster moved to us-east1 while
+# the images stayed where they had already been pushed. Cross-region pulls
+# work; a `destroy` that looks in the wrong region does not, which is the
+# expensive half of the mistake.
+CLUSTER_REGION="${GKE_REGION:-us-east1}"
+
 # Tagging images with the git commit rather than :latest, so a rollout is
 # always a real change. With :latest Kubernetes may see the same tag and
 # decline to restart anything, which produces the memorable experience of
@@ -115,9 +124,9 @@ destroy)
   # The cluster costs roughly $13 per node per month whether or not anyone is
   # using it. On a $50 credit this is the most important command in the file.
   say "Deleting the cluster and everything in it"
-  read -r -p "Type the cluster name (${CLUSTER}) to confirm: " confirm
+  read -r -p "Type the cluster name (${CLUSTER} in ${CLUSTER_REGION}) to confirm: " confirm
   [ "$confirm" = "$CLUSTER" ] || { echo "Not confirmed, nothing deleted."; exit 1; }
-  gcloud container clusters delete "$CLUSTER" --region "$REGION" --quiet
+  gcloud container clusters delete "$CLUSTER" --region "$CLUSTER_REGION" --quiet
   say "Gone. Images remain in Artifact Registry; delete the repo too if you want them gone."
   ;;
 
