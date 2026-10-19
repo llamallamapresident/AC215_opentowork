@@ -297,15 +297,16 @@ def build_messages(question: str, rows: list[dict], now: datetime | None = None)
     ]
 
 
-def answer(conn, client: httpx.Client, user_id: int | None, question: str) -> Answer:
-    """The whole flow for one question. Raises llm.LLMError when a model call fails."""
-    (vector,), embed_usage, embed_model = llm.embed(client, [question.strip()])
-    rows = retrieve(conn, user_id, vector)
-    if not rows:
-        log.info("ask %r: nothing indexed", question[:80])
-        return Answer(NOTHING_INDEXED, [], usage=embed_usage, models={"embedding": embed_model})
+def retrieve_for(conn, client: httpx.Client, user_id: int | None, question: str) -> tuple[list[dict], dict, str]:
+    """Embed the question and find the nearest events: (rows, embedding usage, embedding model)."""
+    (vector,), usage, model = llm.embed(client, [question.strip()])
+    return retrieve(conn, user_id, vector), usage, model
 
-    parsed, chat_usage, chat_model, retries = llm.chat_json(
+
+def generate(client: httpx.Client, question: str, rows: list[dict]) -> tuple[str, list[int], dict, str, int]:
+    """One chat completion over the retrieved rows: (answer, cited ids, usage, model, gateway retries).
+    Ids the model names that were not among `rows` are dropped: it cannot cite what it was not shown."""
+    parsed, usage, model, retries = llm.chat_json(
         client, build_messages(question, rows), schema_name="AskAnswer", schema=ANSWER_SCHEMA)
     by_id = {row["id"]: row for row in rows}
     cited: list[int] = []
@@ -317,7 +318,18 @@ def answer(conn, client: httpx.Client, user_id: int | None, question: str) -> An
         if event_id in by_id and event_id not in cited:
             cited.append(event_id)
     text = str(parsed.get("answer") or "").strip() or "I could not put together an answer from the events I found."
+    return text, cited, usage, model, retries
 
+
+def answer(conn, client: httpx.Client, user_id: int | None, question: str) -> Answer:
+    """The whole flow for one question. Raises llm.LLMError when a model call fails."""
+    rows, embed_usage, embed_model = retrieve_for(conn, client, user_id, question)
+    if not rows:
+        log.info("ask %r: nothing indexed", question[:80])
+        return Answer(NOTHING_INDEXED, [], usage=embed_usage, models={"embedding": embed_model})
+
+    text, cited, chat_usage, chat_model, retries = generate(client, question, rows)
+    by_id = {row["id"]: row for row in rows}
     log.info("ask %r: %d event(s) retrieved (nearest %.3f), cited %s", question[:80], len(rows),
              float(rows[0]["distance"]), cited)
     return Answer(text, [by_id[i] for i in cited], retrieved=rows, cited_ids=cited,
@@ -335,15 +347,26 @@ def _print_ask(conn, client: httpx.Client, question: str) -> int:
     if mode == "stub" and not ALLOW_STUB:
         print("llm-service is in stub mode; set UPSTREAM_* on it, or LLM_ALLOW_STUB=true here", file=sys.stderr)
         return 1
-    result = answer(conn, client, None, question)
+    # Retrieval first, and printed before the model is asked: the retrieved context is
+    # worth seeing on its own, and it survives a failed or rate-limited chat call.
+    rows, embed_usage, embed_model = retrieve_for(conn, client, None, question)
     print(f"question: {question}\n")
-    print(f"retrieved {len(result.retrieved)} event(s):")
-    for row in result.retrieved:
-        marker = "*" if row["id"] in result.cited_ids else " "
-        print(f"  {marker} id {row['id']}  distance {float(row['distance']):.3f}  {row['title'][:70]}")
+    print(f"retrieved {len(rows)} event(s) ({embed_model}, nearest first, cosine distance):")
+    for row in rows:
+        print(f"  id {row['id']}  distance {float(row['distance']):.3f}  {row['title'][:70]}")
         print("      " + row["matched_chunk"].replace("\n", "\n      ")[:400].rstrip())
-    print(f"\nanswer ({result.models.get('chat')}):\n{result.answer}")
-    print(f"\ncited: {result.cited_ids}   usage: {json.dumps(result.usage)}")
+    if not rows:
+        print(NOTHING_INDEXED)
+        return 0
+    try:
+        text, cited, chat_usage, chat_model, _ = generate(client, question, rows)
+    except llm.LLMError as exc:
+        print(f"\nanswer: none, the chat call failed and is not retried here: {str(exc)[:300]}")
+        return 2
+    print(f"\nanswer ({chat_model}):\n{text}")
+    titles = ", ".join(f"[{i}] {next(r['title'] for r in rows if r['id'] == i)[:50]}" for i in cited)
+    print(f"\ncited: {cited}  {titles}")
+    print(f"usage: {json.dumps({'embedding': embed_usage, 'chat': chat_usage})}")
     return 0
 
 
