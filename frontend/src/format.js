@@ -370,3 +370,11 @@ export function icsFileName(event) {
   const slug = event.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
   return `${slug || 'event'}.ics`
 }
+
+/** "Wed, Oct 14 · 11:00 AM", in the viewer's time zone. The admin tables use it. */
+export function formatDateLine(iso) {
+  const d = new Date(iso)
+  const date = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return `${date} · ${time}`
+}

@@ -44,10 +44,13 @@ Useful checks:
 
 ```bash
 docker compose logs extractor                 # per-source table: found / ok / rejected / new / updated
+docker compose logs enricher                  # the classifier's summary; "mode": "stub" means rule tags only (no Gemini key)
 curl -i http://localhost:8000/feed            # 401: the feed needs a token
 curl -X POST http://localhost:8000/auth/register -H 'Content-Type: application/json' \
   -d '{"email":"check@example.com","password":"password123"}'   # {"token": "..."}; use /auth/login on a rerun
 curl -H "Authorization: Bearer <token>" http://localhost:8000/feed   # upcoming EventCards, soonest first
+curl -H "Authorization: Bearer <token>" "http://localhost:8000/feed?category=arts&tag=free"   # filtered by the tags in contracts/taxonomy.json
+curl -H "Authorization: Bearer <token>" http://localhost:8000/tags   # the taxonomy, with how many upcoming events carry each tag
 curl -H "Authorization: Bearer <token>" http://localhost:8000/me     # {"id", "email", "role"}; ADMIN_EMAILS in .env makes an account an admin
 curl -H "Authorization: Bearer <token>" http://localhost:8000/admin/sources   # per-source counts (admins only, 403 otherwise)
 curl http://localhost:8000/docs               # FastAPI's interactive docs
@@ -89,7 +92,7 @@ Everything speaks through the files in [`contracts/`](contracts/): the event sch
 
 ```
 opentowork/
-├── contracts/            shared agreements: event.schema.json, openapi.yaml, fixtures/, validate_fixtures.py
+├── contracts/            shared agreements: event.schema.json, taxonomy.json, openapi.yaml, fixtures/, validate_fixtures.py
 ├── backend/              FastAPI service (app/main.py routes, app/db.py SQL)
 ├── extractor/            Python job: targets -> events -> POST ingest (SOURCES.md: every event site and how it is read)
 ├── frontend/             React + Vite web app (BACKEND_NEEDS.md: what it needs from the backend)

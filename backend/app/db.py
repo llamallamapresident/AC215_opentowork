@@ -97,6 +97,12 @@ def insert_event_returning_id(conn, event: dict) -> int:
     return int(_upsert(conn, event)["id"])
 
 
+def upsert_event_with_id(conn, event: dict) -> tuple[int, bool]:
+    """Same upsert, returning (id, inserted). Ingest needs the id to apply the rule tags."""
+    row = _upsert(conn, event)
+    return int(row["id"]), bool(row["inserted"])
+
+
 # -- users ------------------------------------------------------------------
 
 def create_user(conn, email: str, password_hash: str, role: str = "user") -> dict:
@@ -143,6 +149,26 @@ UPCOMING = "COALESCE(e.end_time, e.start_time) >= now()"
 # What the feed may show: not hidden by an admin, and not a copy of another event.
 VISIBLE = "NOT e.hidden AND e.duplicate_of IS NULL"
 
+# The event's effective tags (`tags_json`) and keywords (`keywords_json`) as
+# one JSON array each per row, so a card is built from a single row. Joined
+# into every query that returns cards.
+CARD_TAGS_JOIN = """
+LEFT JOIN LATERAL (
+    SELECT json_agg(json_build_object(
+               'slug', t.tag_slug, 'kind', t.kind, 'parent', t.parent_slug,
+               'auto_primary', t.auto_primary, 'admin_primary', t.admin_primary, 'set_by', t.set_by)
+           ORDER BY t.sort_order) AS tags_json
+    FROM event_effective_tags t
+    WHERE t.event_id = e.id
+) tg ON true
+LEFT JOIN LATERAL (
+    SELECT json_agg(k.keyword_slug ORDER BY k.keyword_slug) AS keywords_json
+    FROM event_keywords k
+    WHERE k.event_id = e.id
+) kw ON true
+"""
+CARD_TAGS_COLUMNS = "tg.tags_json, kw.keywords_json"
+
 # "I'm interested": the user's latest signal about the event is a like. Every Must go
 # and Might go also sends one; a skip after it withdraws the interest without hiding
 # the event the way a dislike does.
@@ -155,37 +181,59 @@ COALESCE((
 ), false) AS liked
 """
 
-FEED_SQL = f"""
-SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {LIKED}
-FROM events_effective e
-LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
-WHERE {UPCOMING} AND {VISIBLE}
-  -- Hidden while the user's latest signal about it is a dislike, so undoing Not for
-  -- me (a like or skip after it) brings it back.
-  AND COALESCE((
-      SELECT i.action FROM interactions i
-      WHERE i.user_id = %(user_id)s AND i.event_id = e.id
-      ORDER BY i.created_at DESC, i.id DESC
-      LIMIT 1
-  ), '') <> 'dislike'
-ORDER BY e.start_time, e.id
-"""
+# Feed filters. Within one kind the slugs are OR (any of them); kinds are AND.
+TAG_FILTER_KINDS = (("category", "categories"), ("subcategory", "subcategories"), ("general", "general_tags"))
+
+
+def _tag_filter_sql(filters: dict) -> tuple[str, dict]:
+    clauses, params = [], {}
+    for kind, key in TAG_FILTER_KINDS:
+        slugs = [s for s in (filters.get(key) or []) if s]
+        if slugs:
+            clauses.append(
+                f"AND EXISTS (SELECT 1 FROM event_effective_tags t "
+                f"WHERE t.event_id = e.id AND t.kind = '{kind}' AND t.tag_slug = ANY(%({key})s))"
+            )
+            params[key] = slugs
+    return " ".join(clauses), params
+
+
+def feed_rows(conn, user_id: int, **filters) -> list[dict]:
+    """Upcoming, visible events this user has not (last) disliked, soonest first, each
+    with the user's `rsvp_status`, `liked` and `tags_json`. Optional filters: categories,
+    subcategories, general_tags (lists of slugs). No ranking yet; the recommender will
+    reorder this."""
+    where_tags, params = _tag_filter_sql(filters)
+    sql = f"""
+    SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {CARD_TAGS_COLUMNS}, {LIKED}
+    FROM events_effective e
+    LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
+    {CARD_TAGS_JOIN}
+    WHERE {UPCOMING} AND {VISIBLE}
+      -- Hidden while the user's latest signal about it is a dislike, so undoing Not for
+      -- me (a like or skip after it) brings it back.
+      AND COALESCE((
+          SELECT i.action FROM interactions i
+          WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+          ORDER BY i.created_at DESC, i.id DESC
+          LIMIT 1
+      ), '') <> 'dislike'
+      {where_tags}
+    ORDER BY e.start_time, e.id
+    """
+    return conn.execute(sql, {"user_id": user_id, **params}).fetchall()
+
 
 # A saved event stays on the list even if an admin later marks it a duplicate
 # (the user chose that row); a hidden one does not.
 MY_RSVPS_SQL = f"""
-SELECT e.*, r.status AS rsvp_status, {LIKED}
+SELECT e.*, r.status AS rsvp_status, {CARD_TAGS_COLUMNS}, {LIKED}
 FROM rsvps r
 JOIN events_effective e ON e.id = r.event_id
+{CARD_TAGS_JOIN}
 WHERE r.user_id = %(user_id)s AND {UPCOMING} AND NOT e.hidden
 ORDER BY e.start_time, e.id
 """
-
-
-def feed_rows(conn, user_id: int) -> list[dict]:
-    """Upcoming, visible events this user has not (last) disliked, soonest first, each
-    with the user's `rsvp_status` and `liked`. No ranking yet; the recommender will reorder this."""
-    return conn.execute(FEED_SQL, {"user_id": user_id}).fetchall()
 
 
 def my_rsvp_rows(conn, user_id: int) -> list[dict]:
@@ -223,12 +271,17 @@ OVERRIDABLE_FIELDS = (
 ADMIN_EVENT_SELECT = f"""
 SELECT e.*,
        {", ".join(f"raw.{f} AS scraped_{f}" for f in OVERRIDABLE_FIELDS)},
+       {CARD_TAGS_COLUMNS},
+       raw.enriched_at, raw.enriched_model,
+       (SELECT json_agg(json_build_object('slug', o.tag_slug, 'action', o.action, 'is_primary', o.is_primary))
+        FROM event_tag_overrides o WHERE o.event_id = e.id) AS tag_overrides_json,
        (SELECT count(*) FROM interactions i WHERE i.event_id = e.id AND i.action = 'like') AS likes,
        (SELECT count(*) FROM interactions i WHERE i.event_id = e.id AND i.action = 'dislike') AS dislikes,
        (SELECT count(*) FROM rsvps r WHERE r.event_id = e.id) AS rsvps,
        count(*) OVER () AS total
 FROM events_effective e
 JOIN events raw ON raw.id = e.id
+{CARD_TAGS_JOIN}
 """
 
 ADMIN_EVENTS_SQL = ADMIN_EVENT_SELECT + """
@@ -297,3 +350,54 @@ ORDER BY e.source_id
 def source_stats(conn) -> list[dict]:
     """One row per source_id: how many events it has and when it last delivered."""
     return conn.execute(SOURCE_STATS_SQL).fetchall()
+
+
+# -- tags -----------------------------------------------------------------------
+
+def tag_index(conn) -> dict[str, dict]:
+    """The active taxonomy as {slug: row}, for validating slugs and finding parents."""
+    rows = conn.execute(
+        "SELECT slug, kind, label, parent_slug, tag_group, sort_order FROM tags WHERE active"
+    ).fetchall()
+    return {r["slug"]: r for r in rows}
+
+
+def list_tags(conn) -> list[dict]:
+    """Every active tag in display order."""
+    return conn.execute(
+        "SELECT slug, kind, label, description, parent_slug, tag_group, assigned_by, fallback, sort_order "
+        "FROM tags WHERE active ORDER BY sort_order"
+    ).fetchall()
+
+
+TAG_COUNTS_SQL = f"""
+SELECT t.tag_slug, count(*) AS n
+FROM event_effective_tags t
+JOIN events_effective e ON e.id = t.event_id
+WHERE {UPCOMING} AND {VISIBLE}
+GROUP BY t.tag_slug
+"""
+
+
+def tag_counts(conn) -> dict[str, int]:
+    """Upcoming, visible events per tag slug. Tags with no events are absent."""
+    return {r["tag_slug"]: int(r["n"]) for r in conn.execute(TAG_COUNTS_SQL).fetchall()}
+
+
+def automatic_tags(conn, event_id: int) -> dict[str, bool]:
+    """The rule/classifier assignment for one event: {slug: is_primary}. Overrides excluded."""
+    rows = conn.execute("SELECT tag_slug, is_primary FROM event_tags WHERE event_id = %s", (event_id,)).fetchall()
+    return {r["tag_slug"]: bool(r["is_primary"]) for r in rows}
+
+
+def set_tag_overrides(conn, event_id: int, adds: list[tuple[str, bool]], removes: list[str],
+                      admin_user_id: int | None) -> None:
+    """Replace an event's tag overrides. `adds` are (slug, is_primary) pairs."""
+    conn.execute("DELETE FROM event_tag_overrides WHERE event_id = %s", (event_id,))
+    conn.cursor().executemany(
+        "INSERT INTO event_tag_overrides (event_id, tag_slug, action, is_primary, admin_user_id) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        [(event_id, slug, "add", primary, admin_user_id) for slug, primary in adds]
+        + [(event_id, slug, "remove", False, admin_user_id) for slug in removes],
+    )
+    conn.execute("UPDATE events SET admin_updated_at = now() WHERE id = %s", (event_id,))

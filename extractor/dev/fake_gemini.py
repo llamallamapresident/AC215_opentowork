@@ -15,6 +15,11 @@ spent.
 Expect Career Services events to be found. Pages without dated links (HKS,
 i-lab) yield only the invented event, which must appear in rejected.jsonl.
 For real extraction quality, use a real key; see extractor/README.md.
+
+It also answers the backend classifier's prompt (backend/app/enrich.py, run
+as `python -m app.enrich` against the same gateway): a category and one
+subcategory picked from a few title words, plus keywords that include
+"Harvard" and a year, which the backend's blocklist must drop.
 """
 import json
 import re
@@ -49,18 +54,56 @@ def extract(prompt: str) -> list[dict]:
     return events
 
 
+CAREER_WORDS = ("career", "interview", "resume", "recruit", "info session", "job", "networking", "employer")
+ARTS_WORDS = ("film", "music", "concert", "open mic", "exhibit", "screening", "theater")
+SOCIAL_WORDS = ("trivia", "party", "fest", "coffee", "food", "ball", "night")
+
+
+def classify(prompt: str) -> list[dict]:
+    """The backend's classifier prompt (backend/app/enrich.py): one result per
+    "### id N" block, decided by a few title words. Valid slugs only, because the
+    gateway checks the enums; plus "Harvard" and a year as keywords, which the
+    backend's blocklist must drop."""
+    results = []
+    for block in prompt.split("### id ")[1:]:
+        event_id = int(block.split("\n", 1)[0].strip())
+        match = re.search(r"^title: (.*)$", block, re.M)
+        title = (match.group(1) if match else "").lower()
+        if any(w in title for w in CAREER_WORDS):
+            primary, sub = "career", ("info-session" if "info session" in title else "career-skills")
+        elif any(w in title for w in ARTS_WORDS):
+            primary, sub = "arts", ("film-screening" if "film" in title or "screening" in title else "music-concert")
+        elif any(w in title for w in SOCIAL_WORDS):
+            primary, sub = "social", ("games-trivia" if "trivia" in title else "party-mixer")
+        else:
+            primary, sub = "academic", "lecture"
+        words = re.findall(r"[a-z]{5,}", title)[:3]
+        results.append({
+            "id": event_id, "primary_category": primary, "secondary_category": "none",
+            "subcategories": [sub], "general_tags": [], "keywords": words + ["Harvard", "2026"],
+            "confidence": 0.8,
+        })
+    return results
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         prompt = "".join(p.get("text", "") for c in body.get("contents", []) for p in c.get("parts", []))
         CALLS["n"] += 1
-        events = extract(prompt)
-        print(f"[fake-gemini] call {CALLS['n']}: {self.path} schema={'responseSchema' in body.get('generationConfig', {})} "
-              f"prompt={len(prompt)} chars -> {len(events)} events", flush=True)
+        if "Classify each event" in prompt:
+            results = classify(prompt)
+            print(f"[fake-gemini] call {CALLS['n']}: classification of {len(results)} events", flush=True)
+            answer = {"results": results}
+        else:
+            events = extract(prompt)
+            print(f"[fake-gemini] call {CALLS['n']}: {self.path} schema={'responseSchema' in body.get('generationConfig', {})} "
+                  f"prompt={len(prompt)} chars -> {len(events)} events", flush=True)
+            answer = {"events": events}
         out = json.dumps({
-            "candidates": [{"content": {"role": "model", "parts": [{"text": json.dumps({"events": events})}]}}],
-            "usageMetadata": {"promptTokenCount": len(prompt) // 4, "candidatesTokenCount": 50 * len(events),
-                              "totalTokenCount": len(prompt) // 4 + 50 * len(events)},
+            "candidates": [{"content": {"role": "model", "parts": [{"text": json.dumps(answer)}]}}],
+            "usageMetadata": {"promptTokenCount": len(prompt) // 4, "candidatesTokenCount": 50 * len(next(iter(answer.values()))),
+                              "totalTokenCount": len(prompt) // 4 + 50 * len(next(iter(answer.values())))},
         }).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")

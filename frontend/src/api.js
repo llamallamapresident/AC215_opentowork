@@ -22,13 +22,24 @@ export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 // image per environment with the backend address compiled in.
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000').replace(/\/$/, '')
 
-async function request(path, { method = 'GET', body } = {}) {
+/** "?q=fair&limit=50" from an object. null and undefined entries are left out, so a
+ *  page can pass every filter it has and only the set ones travel. */
+function queryString(params) {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== null) search.set(key, String(value))
+  }
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+
+async function request(path, { method = 'GET', body, params } = {}) {
   const headers = {}
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await fetch(`${API_BASE_URL}${path}${queryString(params)}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -50,11 +61,25 @@ async function request(path, { method = 'GET', body } = {}) {
 const real = {
   register: (email, password) => request('/auth/register', { method: 'POST', body: { email, password } }),
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
+  getMe: () => request('/me'),
   getFeed: () => request('/feed'),
   getMyList: () => request('/me/rsvps'),
   setRsvp: (id, status) => request(`/events/${id}/rsvp`, { method: 'POST', body: { status } }),
   deleteRsvp: (id) => request(`/events/${id}/rsvp`, { method: 'DELETE' }),
   recordInteraction: (id, action) => request(`/events/${id}/interaction`, { method: 'POST', body: { action } }),
+
+  // The admin area. Every call needs the admin role; the backend answers 403 otherwise
+  // (not 401, so the user is not signed out for opening a page that is not theirs).
+  adminListEvents: (params) => request('/admin/events', { params }),
+  adminGetEvent: (id) => request(`/admin/events/${id}`),
+  adminCreateEvent: (body) => request('/admin/events', { method: 'POST', body }),
+  adminModerateEvent: (id, body) => request(`/admin/events/${id}`, { method: 'PATCH', body }),
+  // PUT replaces the whole set: send every override the event should have, not a delta.
+  adminSetOverrides: (id, overrides) => request(`/admin/events/${id}/overrides`, { method: 'PUT', body: overrides }),
+  adminClearOverrides: (id) => request(`/admin/events/${id}/overrides`, { method: 'DELETE' }),
+  adminListSources: () => request('/admin/sources'),
+  adminListUsers: () => request('/admin/users'),
+  adminSetRole: (id, role) => request(`/admin/users/${id}`, { method: 'PATCH', body: { role } }),
 }
 
 // The mock is loaded only when the flag is on, so the fixture data never ships in a

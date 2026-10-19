@@ -1,0 +1,133 @@
+{
+  "$comment": "The fixed, user-facing tag vocabulary. Validated against taxonomy.schema.json by validate_fixtures.py. Slugs are permanent: rename a label, never a slug; retire a tag by deleting it (the backend keeps old rows and marks the tag inactive). Descriptions are written as classification rules because the backend pastes them into the model's prompt. See docs/decisions/0002-tagging.md.",
+  "version": 1,
+  "groups": {
+    "format": "Format",
+    "access": "Cost and access",
+    "perks": "Perks",
+    "audience": "Audience",
+    "timing": "Timing"
+  },
+  "categories": [
+    {
+      "slug": "career",
+      "label": "Career",
+      "description": "Getting a job, internship, fellowship, or funding, or starting a venture. The event's main purpose is the attendee's career.",
+      "subcategories": [
+        {"slug": "career-fair", "label": "Career fair", "description": "Career fairs, expos, and employer showcases with many organizations in one place."},
+        {"slug": "info-session", "label": "Info session", "description": "One employer, program, or school presenting itself and answering questions."},
+        {"slug": "networking", "label": "Networking", "description": "Mixers, coffee chats, and alumni nights whose point is meeting people professionally."},
+        {"slug": "interview-prep", "label": "Interview prep", "description": "Mock interviews, case practice, and technical interview preparation."},
+        {"slug": "career-skills", "label": "Career skills", "description": "Resume, cover letter, LinkedIn, negotiation, and job-search workshops."},
+        {"slug": "entrepreneurship", "label": "Entrepreneurship", "description": "Startups, founders, pitch events, venture, and innovation-lab programming."},
+        {"slug": "grad-school", "label": "Grad school", "description": "Applying to graduate or professional school, including test prep and admissions panels."},
+        {"slug": "fellowships-funding", "label": "Fellowships & funding", "description": "Fellowships, scholarships, grants, and their information sessions and deadlines."},
+        {"slug": "industry-talk", "label": "Industry talk", "description": "A practitioner describing work in a field. Not a hiring event and not scholarly research."}
+      ]
+    },
+    {
+      "slug": "academic",
+      "label": "Academic",
+      "description": "Learning and research: talks, seminars, training, and advising. The event's main purpose is its intellectual content.",
+      "subcategories": [
+        {"slug": "lecture", "label": "Lecture", "description": "A public talk or keynote by one speaker, usually named and open to a broad audience."},
+        {"slug": "seminar-colloquium", "label": "Seminar / colloquium", "description": "Department seminars, colloquia, and research talks aimed at specialists."},
+        {"slug": "conference-symposium", "label": "Conference", "description": "Multi-session conferences, symposia, and summits."},
+        {"slug": "panel-discussion", "label": "Panel", "description": "Several speakers in a moderated conversation."},
+        {"slug": "workshop-training", "label": "Workshop / training", "description": "Hands-on instruction in a skill, method, or tool, including library and software training."},
+        {"slug": "reading-group", "label": "Reading group", "description": "Reading groups, journal clubs, and study groups that meet to discuss material."},
+        {"slug": "thesis-defense", "label": "Thesis defense", "description": "Dissertation and thesis defenses."},
+        {"slug": "book-talk", "label": "Book talk", "description": "An author presenting a scholarly or nonfiction book."},
+        {"slug": "academic-advising", "label": "Advising", "description": "Course previews, concentration or program information, advising, and academic open houses."},
+        {"slug": "office-hours", "label": "Office hours", "description": "Drop-in office hours and one-on-one consultations."}
+      ]
+    },
+    {
+      "slug": "social",
+      "label": "Social",
+      "description": "Meeting people and having fun, with no other main purpose.",
+      "subcategories": [
+        {"slug": "party-mixer", "label": "Party / mixer", "description": "Parties, mixers, receptions, and happy hours."},
+        {"slug": "food-drink", "label": "Food & drink", "description": "Meals, coffee hours, tastings, and potlucks where the food is the point."},
+        {"slug": "games-trivia", "label": "Games & trivia", "description": "Trivia, game nights, board games, and esports."},
+        {"slug": "festival-celebration", "label": "Festival", "description": "Festivals, cultural celebrations, and holiday events."},
+        {"slug": "outing-trip", "label": "Outing", "description": "Trips, excursions, and outings away from campus."},
+        {"slug": "student-org", "label": "Student org", "description": "Club and student organization general meetings and socials."},
+        {"slug": "cultural-affinity", "label": "Cultural & affinity", "description": "Gatherings of a cultural, national, or identity community."}
+      ]
+    },
+    {
+      "slug": "arts",
+      "label": "Arts & Culture",
+      "description": "Exhibitions, performances, film, music, literature, and making art.",
+      "subcategories": [
+        {"slug": "exhibition", "label": "Exhibition", "description": "Museum and gallery exhibitions and openings."},
+        {"slug": "film-screening", "label": "Film", "description": "Film and documentary screenings, with or without discussion."},
+        {"slug": "music-concert", "label": "Music", "description": "Concerts, recitals, and live music."},
+        {"slug": "theater-dance", "label": "Theater & dance", "description": "Theater, dance, opera, and performance art."},
+        {"slug": "comedy-open-mic", "label": "Comedy / open mic", "description": "Comedy, improv, and open mics."},
+        {"slug": "literary-reading", "label": "Readings", "description": "Fiction and poetry readings and spoken word."},
+        {"slug": "arts-workshop", "label": "Arts workshop", "description": "Making art: studio sessions, crafts, and maker events."},
+        {"slug": "tour", "label": "Tour", "description": "Guided tours of museums, collections, buildings, or campus."}
+      ]
+    },
+    {
+      "slug": "wellness",
+      "label": "Wellness & Recreation",
+      "description": "Body and mind: fitness, sports, outdoor recreation, health, and mental health.",
+      "subcategories": [
+        {"slug": "fitness-class", "label": "Fitness", "description": "Yoga, group fitness, and run clubs."},
+        {"slug": "sports-game", "label": "Sports", "description": "Varsity, club, and intramural games, and watch parties."},
+        {"slug": "outdoor-recreation", "label": "Outdoors", "description": "Hikes, paddling, and other outdoor trips."},
+        {"slug": "mental-health", "label": "Mental health", "description": "Mindfulness, stress relief, support groups, and counseling programming."},
+        {"slug": "health-info", "label": "Health", "description": "Screenings, vaccine clinics, nutrition, and sexual health programming."}
+      ]
+    },
+    {
+      "slug": "community",
+      "label": "Community & Civic",
+      "description": "Service, politics, faith, identity communities, and campus life: belonging to or improving a community.",
+      "subcategories": [
+        {"slug": "volunteering-service", "label": "Volunteering", "description": "Service days, volunteering, and donation drives."},
+        {"slug": "activism-advocacy", "label": "Activism", "description": "Rallies, teach-ins, and organizing."},
+        {"slug": "politics-policy", "label": "Politics & policy", "description": "Political forums, debates, election events, and policy discussions."},
+        {"slug": "governance-town-hall", "label": "Town hall", "description": "Student government, town halls, and university forums."},
+        {"slug": "religious-spiritual", "label": "Religious & spiritual", "description": "Services, prayer, meditation, and faith community events."},
+        {"slug": "diversity-inclusion", "label": "Diversity & inclusion", "description": "Heritage months, DEI programming, and identity-focused dialogues."},
+        {"slug": "orientation-open-house", "label": "Orientation / open house", "description": "Resource fairs, orientations, and open houses for campus services."}
+      ]
+    },
+    {
+      "slug": "other",
+      "label": "Other",
+      "description": "Nothing above fits. Use rarely, and never when a category is a reasonable match.",
+      "fallback": true,
+      "subcategories": []
+    }
+  ],
+  "general": [
+    {"slug": "in-person", "label": "In person", "group": "format", "assigned_by": "either", "description": "Held at a physical location."},
+    {"slug": "virtual", "label": "Virtual", "group": "format", "assigned_by": "either", "description": "Held online only, for example on Zoom."},
+    {"slug": "hybrid", "label": "Hybrid", "group": "format", "assigned_by": "either", "description": "Held both in person and online."},
+
+    {"slug": "free", "label": "Free", "group": "access", "assigned_by": "either", "description": "No cost to attend."},
+    {"slug": "ticketed", "label": "Ticketed", "group": "access", "assigned_by": "either", "description": "Attendance costs money or needs a paid ticket."},
+    {"slug": "registration-required", "label": "Registration required", "group": "access", "assigned_by": "either", "description": "An RSVP, sign-up, or ticket is needed, paid or not."},
+    {"slug": "walk-in", "label": "Walk-ins welcome", "group": "access", "assigned_by": "either", "description": "No registration needed; drop in."},
+    {"slug": "harvard-id-required", "label": "Harvard ID required", "group": "access", "assigned_by": "either", "description": "Only people with a Harvard ID or HarvardKey may attend."},
+    {"slug": "open-to-public", "label": "Open to the public", "group": "access", "assigned_by": "either", "description": "Anyone may attend, not only members of the university."},
+
+    {"slug": "food-provided", "label": "Food provided", "group": "perks", "assigned_by": "llm", "description": "Food or refreshments are served, as stated on the page."},
+
+    {"slug": "undergrads", "label": "Undergrads", "group": "audience", "assigned_by": "either", "description": "Aimed at undergraduate students."},
+    {"slug": "grad-students", "label": "Grad students", "group": "audience", "assigned_by": "either", "description": "Aimed at graduate or professional students."},
+    {"slug": "faculty-staff", "label": "Faculty & staff", "group": "audience", "assigned_by": "either", "description": "Aimed at faculty, researchers, or staff."},
+    {"slug": "alumni", "label": "Alumni", "group": "audience", "assigned_by": "either", "description": "Aimed at alumni."},
+    {"slug": "families-kids", "label": "Families & kids", "group": "audience", "assigned_by": "either", "description": "Suitable for children or families."},
+
+    {"slug": "all-day", "label": "All day", "group": "timing", "assigned_by": "rule", "description": "Listed with a date but no time of day."},
+    {"slug": "evening", "label": "Evening", "group": "timing", "assigned_by": "rule", "description": "Starts at or after 5 pm local time."},
+    {"slug": "weekend", "label": "Weekend", "group": "timing", "assigned_by": "rule", "description": "Starts on a Saturday or Sunday."},
+    {"slug": "multi-day", "label": "Multi-day", "group": "timing", "assigned_by": "rule", "description": "Runs for more than 24 hours between start and end."}
+  ]
+}
