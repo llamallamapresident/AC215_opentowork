@@ -175,11 +175,29 @@ gcloud services enable container.googleapis.com artifactregistry.googleapis.com
 gcloud artifacts repositories create yardbird \
   --repository-format=docker --location=us-central1
 
-# Two small nodes. Roughly $13 each per month, so this is the line that
-# spends the credit.
-gcloud container clusters create-auto yardbird --region us-central1
-gcloud container clusters get-credentials yardbird --region us-central1
+# Autopilot, roughly $1-1.50/day for our four pods. This is the line that
+# spends the credit, so set a budget alert before running it.
+gcloud container clusters create-auto yardbird --region us-east1
+gcloud container clusters get-credentials yardbird --region us-east1
+
+# kubectl needs this to authenticate to GKE. Homebrew installs it but does
+# not put it on PATH, and the error it produces names the plugin without
+# saying it is already on disk.
+gcloud components install gke-gcloud-auth-plugin
 ```
+
+The registry is in **us-central1** and the cluster is in **us-east1**. They do
+not have to match, and here they do not: us-central1 refused the first cluster
+with "Google Compute Engine does not have enough resources available", a
+capacity shortage on Google's side, so the cluster moved and the images stayed
+where they had already been pushed. Cross-region pulls work fine.
+
+If a region refuses a cluster, try another one rather than waiting — and check
+the output rather than the exit code, because that failure still exits 0.
+
+`deploy-gke.sh` keeps the two regions in separate variables (`GCP_REGION` for
+the registry, `GKE_REGION` for the cluster) so `destroy` looks where the
+cluster actually is.
 
 ### Each deploy
 
