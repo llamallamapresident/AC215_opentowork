@@ -3,7 +3,8 @@
     CACHE_DIR/runs/<timestamp>/
         events.json      every accepted record, exactly as posted
         accepted.jsonl   one line per accepted record, with any warnings
-        rejected.jsonl   one line per rejected candidate, with the reason
+        rejected.jsonl   one line per rejected candidate, with the reason; also the
+                         repeats merged away by dedupe.py, with why
         failed.json      targets that failed, in targets.json format:
                          python main.py --targets <that file> re-runs just them
         summary.json     per-target outcome, counts, and LLM token use
@@ -29,6 +30,7 @@ class TargetResult:
     candidates: int = 0
     accepted: int = 0
     rejected: int = 0
+    merged: int = 0                # repeats folded into a recurring series or found in another source
     inserted: int = 0
     updated: int = 0
     prompt_tokens: int = 0
@@ -51,12 +53,15 @@ class RunReport:
         with (self.dir / name).open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
 
-    def record_verdicts(self, target: Target, verdicts: list[Verdict]) -> None:
+    def record(self, target: Target, verdicts: list[Verdict], kept: list[dict],
+               merged: list[tuple[dict, str]]) -> None:
+        """kept: the records that will be posted. merged: accepted records dropped as repeats."""
+        warnings = {id(v.record): v.warnings for v in verdicts if v.accepted}
+        for record in kept:
+            self._events.append(record)
+            self._append("accepted.jsonl", {"record": record, "warnings": warnings.get(id(record), [])})
         for v in verdicts:
-            if v.accepted:
-                self._events.append(v.record)
-                self._append("accepted.jsonl", {"record": v.record, "warnings": v.warnings})
-            else:
+            if not v.accepted:
                 c = v.candidate
                 self._append("rejected.jsonl", {
                     "source_id": target.source_id,
@@ -65,6 +70,10 @@ class RunReport:
                     "warnings": v.warnings,
                     "candidate": asdict(c) if c is not None else None,
                 })
+        for record, reason in merged:
+            self._append("rejected.jsonl", {
+                "source_id": target.source_id, "url": target.url, "reasons": [reason], "record": record,
+            })
 
     def fail(self, target: Target, result: TargetResult, detail: str) -> None:
         result.status, result.detail = "failed", detail
@@ -83,10 +92,10 @@ class RunReport:
         return self.dir
 
     def table(self) -> str:
-        rows = [("source", "method", "status", "found", "ok", "rejected", "new", "updated", "detail")]
+        rows = [("source", "method", "status", "found", "ok", "rejected", "merged", "new", "updated", "detail")]
         for r in self.results:
             rows.append((r.source_id, r.method or "-", r.status, str(r.candidates), str(r.accepted),
-                         str(r.rejected), str(r.inserted), str(r.updated), r.detail[:70]))
+                         str(r.rejected), str(r.merged), str(r.inserted), str(r.updated), r.detail[:70]))
         widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]) - 1)]
         return "\n".join(
             "  ".join(cell.ljust(w) for cell, w in zip(row[:-1], widths)) + "  " + row[-1]

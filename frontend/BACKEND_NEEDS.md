@@ -15,7 +15,8 @@ that branch's PR.
 | 4 | RSVPs | **Done** on `austin/frontend-mvp`, waiting for that PR. Migration 0003, the three endpoints, 12 tests. |
 | 5 | Per-user feed | **Done** on `austin/frontend-mvp`, except ranking: upcoming only, disliked events hidden, real `rsvp_status`, soonest first. |
 | 6 | Interactions | **Done**, in main. Recorded for the real user, 404 for unknown events. |
-| 7-14 | Display fields, later items | Not started. Nothing breaks without them. |
+| 7-9 | `location_address`, `source_url`, `tags` | **Done** 2026-10-15 on `franco/extractor`: returned on every `EventCard`, optional in `openapi.yaml`. Tags come from the extractor's controlled vocabulary. |
+| 10-14 | Display fields, later items | Not started. Nothing breaks without them. |
 
 ## Before any deployment
 
@@ -54,9 +55,12 @@ and the mock ever disagree, the mock is what the frontend was tested against.
 | Create account | `POST /auth/register` | New `users` row with a hashed password. Returns a token. |
 | Sign in | `POST /auth/login` | Nothing stored. Returns a token. |
 | Open Discover | `GET /feed` | Nothing. Read only. |
-| **Must go** | `POST /events/{id}/rsvp` `{status: "going"}` and `POST /events/{id}/interaction` `{action: "like"}` | `rsvps` row set to going, one `interactions` row |
-| **Might go** | `POST /events/{id}/rsvp` `{status: "interested"}` and the same like | `rsvps` row set to interested, one `interactions` row |
+| **I'm Going** | `POST /events/{id}/rsvp` `{status: "going"}` and `POST /events/{id}/interaction` `{action: "like"}` | `rsvps` row set to going, one `interactions` row |
+| **Maybe I'll Go** | `POST /events/{id}/rsvp` `{status: "interested"}` and the same like | `rsvps` row set to interested, one `interactions` row |
 | **Not for me** | `POST /events/{id}/interaction` `{action: "dislike"}`, plus `DELETE /events/{id}/rsvp` if it was saved | One `interactions` row. The event stops appearing in this user's feed. |
+| **Undo** Not for me | `POST /events/{id}/interaction` `{action: "like"}` (if it was hearted) or `"skip"`, plus `POST /events/{id}/rsvp` with its old status if it had one | One `interactions` row. The event is back in the feed: `/feed` hides an event only while the user's latest interaction with it is a dislike. |
+| **I'm interested** (heart) | `POST /events/{id}/interaction` `{action: "like"}`; again: `{action: "skip"}` | One `interactions` row. `liked` on the card follows the latest one. |
+| **I'm Going** pressed again (undo) | `DELETE /events/{id}/rsvp` | `rsvps` row deleted. No interaction is sent. |
 | Open My list | `GET /me/rsvps` | Nothing. Read only. |
 | **Remove** on My list | `DELETE /events/{id}/rsvp` | `rsvps` row deleted. No interaction is sent. |
 | Sign out | Nothing | Nothing. The browser forgets the token. |
@@ -98,7 +102,7 @@ Every request except register and login carries `Authorization: Bearer <token>`.
 - New table: one row per user and event, holding a status of `going` or `interested`.
 - `POST /events/{id}/rsvp` with body `{status: "going" | "interested"}`, default `going`.
   Creates the row or overwrites its status. `204`. `404` for an unknown event.
-  **The `status` body is a contract change.** If it is ignored, every Might go is
+  **The `status` body is a contract change.** If it is ignored, every Maybe I'll Go is
   recorded as going and My list loses the difference between Going and Maybe.
 - `DELETE /events/{id}/rsvp`. Deletes the row. `204` even if there was none.
 - `GET /me/rsvps`. This user's saved events as a list of `EventCard`, both statuses,
@@ -124,7 +128,9 @@ The skeleton returns every event, newest first, with `rsvp_status` always `none`
 
 - Record it for the signed-in user instead of user 1.
 - `404` for an unknown event. Today that is a 500 from the foreign key.
-- The frontend sends `like` and `dislike`. It never sends `skip`.
+- The frontend sends `like` and `dislike`, and `skip` only to take back I'm interested.
+- **Done 2026-10-15:** every `EventCard` carries `liked`, true while the user's latest
+  interaction with the event is `like`. Optional in `openapi.yaml`.
 - Mock reference: `recordInteraction()`.
 
 ## Display fields: the UI hides a section until its field exists

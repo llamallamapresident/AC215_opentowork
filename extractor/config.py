@@ -24,6 +24,9 @@ LLM_MODEL = os.environ.get("LLM_MODEL", "")
 LLM_TIMEOUT_S = float(os.environ.get("LLM_TIMEOUT_S", "180"))
 # Cleaned page text sent to the model is cut at this many characters.
 LLM_MAX_CHARS = int(os.environ.get("LLM_MAX_CHARS", "120000"))
+# Minimum seconds between model calls. 4 keeps under Gemini's free tier (about 15 requests
+# a minute per model); 0 with a paid key.
+LLM_MIN_INTERVAL_S = float(os.environ.get("LLM_MIN_INTERVAL_S", "4"))
 # In stub mode the gateway invents values, so LLM targets are skipped unless this is on.
 LLM_ALLOW_STUB = os.environ.get("LLM_ALLOW_STUB", "false").lower() in {"1", "true", "yes"}
 
@@ -45,5 +48,13 @@ PAST_DAYS = int(os.environ.get("PAST_DAYS", "1"))
 LOOKAHEAD_DAYS = int(os.environ.get("LOOKAHEAD_DAYS", "90"))
 # Localist pages of 100; a cap so a misconfigured target cannot page forever.
 MAX_API_PAGES = int(os.environ.get("MAX_API_PAGES", "10"))
+# Listing pages read for an LLM target (Career Services has about 17, HKS about 13).
+# Each new page is one model call; unchanged pages reuse the cached answer.
+MAX_LISTING_PAGES = int(os.environ.get("MAX_LISTING_PAGES", "25"))
+# Each event's own page, read for the description and place a listing or feed left out
+# (details.py). What a page gave is reused for this long without fetching it again, and
+# at most this many pages are read per target and run.
+DETAIL_MAX_AGE_HOURS = float(os.environ.get("DETAIL_MAX_AGE_HOURS", "72"))
+MAX_DETAIL_PAGES = int(os.environ.get("MAX_DETAIL_PAGES", "300"))
 
 DEFAULT_TIMEZONE = "America/New_York"

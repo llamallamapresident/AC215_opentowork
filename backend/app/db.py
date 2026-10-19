@@ -143,22 +143,38 @@ UPCOMING = "COALESCE(e.end_time, e.start_time) >= now()"
 # What the feed may show: not hidden by an admin, and not a copy of another event.
 VISIBLE = "NOT e.hidden AND e.duplicate_of IS NULL"
 
+# "I'm interested": the user's latest signal about the event is a like. Every Must go
+# and Might go also sends one; a skip after it withdraws the interest without hiding
+# the event the way a dislike does.
+LIKED = """
+COALESCE((
+    SELECT i.action = 'like' FROM interactions i
+    WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+    ORDER BY i.created_at DESC, i.id DESC
+    LIMIT 1
+), false) AS liked
+"""
+
 FEED_SQL = f"""
-SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status
+SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {LIKED}
 FROM events_effective e
 LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
 WHERE {UPCOMING} AND {VISIBLE}
-  AND NOT EXISTS (
-      SELECT 1 FROM interactions i
-      WHERE i.user_id = %(user_id)s AND i.event_id = e.id AND i.action = 'dislike'
-  )
+  -- Hidden while the user's latest signal about it is a dislike, so undoing Not for
+  -- me (a like or skip after it) brings it back.
+  AND COALESCE((
+      SELECT i.action FROM interactions i
+      WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+      ORDER BY i.created_at DESC, i.id DESC
+      LIMIT 1
+  ), '') <> 'dislike'
 ORDER BY e.start_time, e.id
 """
 
 # A saved event stays on the list even if an admin later marks it a duplicate
 # (the user chose that row); a hidden one does not.
 MY_RSVPS_SQL = f"""
-SELECT e.*, r.status AS rsvp_status
+SELECT e.*, r.status AS rsvp_status, {LIKED}
 FROM rsvps r
 JOIN events_effective e ON e.id = r.event_id
 WHERE r.user_id = %(user_id)s AND {UPCOMING} AND NOT e.hidden
@@ -167,8 +183,8 @@ ORDER BY e.start_time, e.id
 
 
 def feed_rows(conn, user_id: int) -> list[dict]:
-    """Upcoming, visible events this user has not disliked, soonest first, each
-    with the user's `rsvp_status`. No ranking yet; the recommender will reorder this."""
+    """Upcoming, visible events this user has not (last) disliked, soonest first, each
+    with the user's `rsvp_status` and `liked`. No ranking yet; the recommender will reorder this."""
     return conn.execute(FEED_SQL, {"user_id": user_id}).fetchall()
 
 

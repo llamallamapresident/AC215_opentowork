@@ -59,7 +59,8 @@ const byStartTime = (a, b) => new Date(a.start_time) - new Date(b.start_time)
 // What the real backend keeps in Postgres, kept here in localStorage instead:
 //   users: { email: password }                                   (the users table)
 //   lists: { email: { rsvps: { eventId: 'going' | 'interested' }, (the rsvps table)
-//                     hidden: [eventId] } }                      (dislikes, from interactions)
+//                     hidden: [eventId],                         (latest interaction is a dislike)
+//                     liked: { eventId: true } } }               (latest interaction is a like)
 const db = load()
 
 function load() {
@@ -85,6 +86,7 @@ function currentList() {
   const email = getToken() && getEmail()
   if (!email) throw new ApiError(401, 'Not signed in.')
   db.lists[email] ??= { rsvps: {}, hidden: [] }
+  db.lists[email].liked ??= {} // lists saved before "I'm interested" existed
   return db.lists[email]
 }
 
@@ -95,7 +97,7 @@ function find(id) {
 }
 
 function withStatus(event, list) {
-  return { ...event, rsvp_status: list.rsvps[event.id] ?? 'none' }
+  return { ...event, rsvp_status: list.rsvps[event.id] ?? 'none', liked: Boolean(list.liked[event.id]) }
 }
 
 function checkCredentials(email, password) {
@@ -169,9 +171,13 @@ export async function recordInteraction(id, action) {
   await sleep()
   const list = currentList()
   find(id)
-  // The real backend appends a row to `interactions` for the recommender. The mock has no
-  // recommender, so only a dislike has a visible effect: the event leaves the feed.
-  if (action === 'dislike' && !list.hidden.includes(Number(id))) list.hidden.push(Number(id))
+  // The real backend appends a row to `interactions` for the recommender. The mock keeps
+  // only what is visible, which follows the latest signal: `liked` while it is a like,
+  // hidden while it is a dislike (a later like or skip, Undo, brings the event back).
+  if (action === 'like') list.liked[id] = true
+  else delete list.liked[id]
+  list.hidden = list.hidden.filter((h) => h !== Number(id))
+  if (action === 'dislike') list.hidden.push(Number(id))
   persist()
   return null
 }

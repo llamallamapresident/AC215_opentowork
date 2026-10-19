@@ -27,7 +27,10 @@ RUN npm ci
 
 COPY contracts /app/contracts
 COPY frontend .
-RUN npm run build
+# a+rX: files copied from public/ keep their permissions from the build context, and a
+# checkout in OneDrive is owner-only (rwx------). nginx runs as its own user and would
+# answer 403 for them: the logo and the favicon did not render.
+RUN npm run build && chmod -R a+rX dist
 
 # ---- Stage 2: serve -------------------------------------------------------------
 FROM nginx:1.27-alpine

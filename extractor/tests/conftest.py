@@ -39,3 +39,9 @@ def check_all(candidates, event_schema, now: datetime, *, source_id="test_source
 
 def utc(*args) -> datetime:
     return datetime(*args, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def no_model_pacing(monkeypatch):
+    """Tests call a fake gateway; no need to wait between calls."""
+    monkeypatch.setattr(config, "LLM_MIN_INTERVAL_S", 0)

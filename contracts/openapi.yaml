@@ -148,8 +148,9 @@ paths:
       description: |
         Returns upcoming events ordered for this user, each with the user's
         `rsvp_status`. Upcoming means not over yet: an event in progress is
-        included. Events the user has disliked are left out, as are events an
-        admin has hidden or marked as duplicates; saved events stay, with
+        included. Events whose latest interaction from this user is a dislike
+        are left out (a later like or skip brings them back), as are events
+        an admin has hidden or marked as duplicates; saved events stay, with
         their status.
 
         The current version orders soonest first, ignores `limit` and `cursor`,
@@ -186,7 +187,11 @@ paths:
       summary: Record a like, dislike, or skip
       description: |
         Stores one signal from the user about this event. Signals feed the
-        recommender. Posting again for the same event appends another row;
+        recommender. The frontend sends `like` for "I'm interested" (and with
+        every Must go and Might go), `skip` to take that interest back, and
+        `dislike` for "Not for me". Undoing Not for me sends `like` (if the
+        event was hearted before) or `skip`. An `EventCard`'s `liked` is true while the
+        latest signal is `like`. Posting again for the same event appends another row;
         the recommender decides how to weigh repeats.
       parameters:
         - $ref: "#/components/parameters/EventId"
@@ -991,20 +996,44 @@ components:
           format: date-time
         location_name:
           type: [string, "null"]
+        location_address:
+          type: [string, "null"]
+          description: Optional. Street address, when the source gives one.
         image_url:
           type: [string, "null"]
           format: uri
         source_id:
           type: string
+        source_url:
+          type: string
+          format: uri
+          description: |
+            Optional. The page the event was extracted from: the event's own page
+            when the source has one, otherwise the listing it appeared on.
         rsvp_url:
           type: [string, "null"]
           format: uri
+        tags:
+          type: array
+          items:
+            type: string
+          description: |
+            Optional. Lowercase kebab-case tags from the extractor's controlled
+            vocabulary (format, topic, audience, logistics), for example
+            `workshop`, `ai`, `undergraduates`, `free-food`, `registration-required`.
         rsvp_status:
           type: string
           enum: [none, interested, going]
           description: |
             Whether the event is on the current user's list: `going` (Must go),
             `interested` (Might go), or `none`.
+        liked:
+          type: boolean
+          description: |
+            Optional. True when the current user's latest interaction with the
+            event is `like`: they said "I'm interested" (or Must go / Might go)
+            and have not taken it back with a `skip`. Not the same as
+            `rsvp_status: interested`, which is Might go.
 
     RsvpRequest:
       type: object
