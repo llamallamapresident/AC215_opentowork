@@ -1,0 +1,21 @@
+embedder-1  | [rag] embedding 36 texts (events 131 to 143) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+embedder-1  | [rag] embedding 23 texts (events 144 to 60) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+embedder-1  | [rag] embedding 31 texts (events 159 to 173) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+embedder-1  | [rag] embedding 25 texts (events 174 to 189) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+embedder-1  | [rag] embedding 29 texts (events 65 to 200) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+embedder-1  | [rag] embedding 23 texts (events 201 to 72) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+embedder-1  | {
+embedder-1  |   "mode": "proxy",
+embedder-1  |   "note": null,
+embedder-1  |   "pruned": 0,
+embedder-1  |   "considered": 219,
+embedder-1  |   "pending": 219,
+embedder-1  |   "embedded_events": 99,
+embedder-1  |   "chunks": 157,
+embedder-1  |   "calls": 12,
+embedder-1  |   "failed_batches": 6,
+embedder-1  |   "prompt_tokens": 0,
+embedder-1  |   "model": "gemini-embedding-2",
+embedder-1  |   "chunk_version": 1,
+embedder-1  |   "git_commit": "105a5d3"
+embedder-1  | }

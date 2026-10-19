@@ -140,7 +140,8 @@ services:
     # extractor has finished posting: rule tags for anything untagged, then one model call
     # per ten events whose text changed since their last classification. With llm-service
     # in stub mode it stops after the rules, so stub answers never reach the feed.
-    # Re-run by hand: `docker compose run --rm enricher` (ENRICH_ARGS=--force redoes everything).
+    # Re-run by hand: `docker compose run --rm --no-deps enricher` (ENRICH_ARGS=--force redoes everything;
+    # without --no-deps compose runs the extractor first).
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -169,14 +170,16 @@ services:
     # upcoming, visible event whose text changed, cut it into chunks, embed them through
     # llm-service, store them in event_chunks (pgvector). With llm-service in stub mode
     # it writes nothing, so POST /ask never searches placeholder vectors.
-    # Re-run by hand: `docker compose run --rm embedder` (EMBED_ARGS=--force redoes everything;
-    # EMBED_ARGS='--ask "any AI talks this week?"' prints one retrieval and answer).
+    # Re-run by hand: `docker compose run --rm --no-deps embedder` (EMBED_ARGS=--force redoes
+    # everything; EMBED_ARGS='--ask "any AI talks this week?"' prints one retrieval and answer).
+    # --no-deps matters: without it compose runs the extractor and the enricher first.
     build:
       context: .
       dockerfile: backend/Dockerfile
       args:
         GIT_COMMIT: ${GIT_COMMIT:-unknown}
-    command: ["sh", "-c", "python -m app.rag $${EMBED_ARGS}"]
+    # eval, so quotes inside EMBED_ARGS survive: EMBED_ARGS='--ask "any AI talks?"'
+    command: ["sh", "-c", "eval exec python -m app.rag $${EMBED_ARGS}"]
     environment:
       DATABASE_URL: postgresql://yardbird:yardbird@postgres:5432/yardbird
       LLM_BASE_URL: http://llm-service:8001/v1

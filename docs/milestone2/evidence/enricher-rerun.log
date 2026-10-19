@@ -1,0 +1,58 @@
+ Container opentowork-llm-service-1 Running 
+ Container opentowork-postgres-1 Running 
+ Container opentowork-backend-1 Running 
+ Container opentowork-extractor-1 Recreate 
+ Container opentowork-extractor-1 Recreated 
+ Container opentowork-postgres-1 Waiting 
+ Container opentowork-postgres-1 Healthy 
+ Container opentowork-llm-service-1 Waiting 
+ Container opentowork-backend-1 Waiting 
+ Container opentowork-backend-1 Healthy 
+ Container opentowork-llm-service-1 Healthy 
+ Container opentowork-extractor-1 Starting 
+ Container opentowork-extractor-1 Started 
+ Container opentowork-extractor-1 Waiting 
+ Container opentowork-llm-service-1 Waiting 
+ Container opentowork-llm-service-1 Healthy 
+ Container opentowork-extractor-1 Exited 
+ Container opentowork-enricher-run-b7e1d4d433f1 Creating 
+ Container opentowork-enricher-run-b7e1d4d433f1 Created 
+[enrich] batch of 10 (ids 96 to 107) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 45 to 114) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 115 to 119) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 120 to 124) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 125 to 130) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 131 to 7) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 57 to 143) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 144 to 11) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 58 to 60) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 159 to 165) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 166 to 173) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 174 to 181) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 182 to 189) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 65 to 195) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 196 to 200) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 201 to 209) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 22 to 72) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 214 to 27) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 73 to 75) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 10 (ids 225 to 32) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+[enrich] batch of 9 (ids 33 to 37) failed, moving on: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+{
+  "mode": "proxy",
+  "note": null,
+  "rules_backfilled": 0,
+  "considered": 219,
+  "pending": 209,
+  "classified": 0,
+  "calls": 0,
+  "failed_batches": 21,
+  "prompt_tokens": 0,
+  "completion_tokens": 0,
+  "gateway_retries": 0,
+  "model": null,
+  "prompt_version": 1,
+  "taxonomy_version": 1,
+  "git_commit": "105a5d3"
+}
+

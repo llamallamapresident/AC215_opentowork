@@ -62,7 +62,7 @@ cp .env.example .env               # then set UPSTREAM_BASE_URL / UPSTREAM_API_K
 EXTRACTOR_ARGS=--fixtures docker compose up --build   # offline: extractor posts the 25 fixture events instead
 curl -i http://localhost:8000/feed # 401: every route but /health, /auth/*, and ingest needs a token
 curl -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' -d '{"question":"any AI talks?"}' localhost:8000/ask   # RAG; 503 in stub mode
-EMBED_ARGS='--ask "any AI talks?"' docker compose run --rm embedder   # prints the retrieved chunks and the answer
+EMBED_ARGS='--ask "any AI talks?"' docker compose run --rm --no-deps embedder   # prints the retrieved chunks and the answer
 ADMIN_EMAILS=you@college.edu docker compose up -d backend   # or put it in .env: that account is an admin on its next login
 docker compose down -v             # stop and wipe the database
 ```

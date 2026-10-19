@@ -1,0 +1,13 @@
+    source_id    | events | classified | embedded 
+-----------------+--------+------------+----------
+ harvard_gazette |    141 |         10 |      136
+ harvard_hbs     |      4 |          0 |        4
+ harvard_library |     43 |          0 |       42
+ harvard_seas    |     37 |          0 |       37
+(4 rows)
+
+  embedding_model   | chunks | events |            newest             
+--------------------+--------+--------+-------------------------------
+ gemini-embedding-2 |    324 |    219 | 2026-10-19 19:44:30.151861+00
+(1 row)
+

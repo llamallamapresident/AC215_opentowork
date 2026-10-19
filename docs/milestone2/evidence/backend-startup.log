@@ -1,0 +1,10 @@
+backend-1  | INFO  [alembic.runtime.migration] Running upgrade  -> 0001, Baseline schema: events, users, interactions.
+backend-1  | INFO  [alembic.runtime.migration] Running upgrade 0001 -> 0002, Add users.password_hash.
+backend-1  | INFO  [alembic.runtime.migration] Running upgrade 0002 -> 0003, Add the rsvps table: each user's private list.
+backend-1  | INFO  [alembic.runtime.migration] Running upgrade 0003 -> 0004, Add users.role: 'user' or 'admin'.
+backend-1  | INFO  [alembic.runtime.migration] Running upgrade 0004 -> 0005, Admin moderation on events: hidden, duplicate_of, admin_overrides, and the
+backend-1  | INFO  [alembic.runtime.migration] Running upgrade 0005 -> 0006, Topic tags: the taxonomy table, per-event tags, admin overrides, and the
+backend-1  | INFO  [alembic.runtime.migration] Running upgrade 0006 -> 0007, The open keyword vocabulary the classifier grows, and its links to events.
+backend-1  | INFO  [alembic.runtime.migration] Running upgrade 0007 -> 0008, Bookkeeping for the classifier on events.
+backend-1  | INFO  [alembic.runtime.migration] Running upgrade 0008 -> 0009, Retrieval for POST /ask: event text in chunks, each with a pgvector embedding.
+backend-1  | INFO:     Application startup complete.

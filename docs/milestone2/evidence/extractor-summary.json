@@ -1,0 +1,73 @@
+{
+  "run_id": "20261019T191443Z",
+  "started_at": "2026-10-19T19:14:43+00:00",
+  "finished_at": "2026-10-19T19:17:07+00:00",
+  "provenance": {
+    "git_commit": "105a5d3",
+    "targets_file": "/app/contracts/fixtures/targets.json",
+    "targets_sha256": "21e8858118b677834f83741b86f14b1585343e690d195902e19d96eb064ca41b",
+    "event_schema_sha256": "f1d26e2119c1ff24eee59ac6034af07de4ab0e75a4479196f27bc88ce6a77031"
+  },
+  "targets": [
+    {
+      "source_id": "harvard_seas",
+      "url": "https://events.seas.harvard.edu/",
+      "method": "localist",
+      "status": "ok",
+      "detail": "details: 1 event pages read, 0 reused; 1 descriptions, 0 places added",
+      "candidates": 42,
+      "accepted": 37,
+      "rejected": 0,
+      "merged": 5,
+      "inserted": 37,
+      "updated": 0,
+      "prompt_tokens": 1486,
+      "completion_tokens": 37
+    },
+    {
+      "source_id": "harvard_hbs",
+      "url": "https://events.hbs.edu/",
+      "method": "localist",
+      "status": "ok",
+      "detail": "details: 1 event pages read, 0 reused; 0 descriptions, 0 places added",
+      "candidates": 14,
+      "accepted": 4,
+      "rejected": 0,
+      "merged": 10,
+      "inserted": 4,
+      "updated": 0,
+      "prompt_tokens": 1073,
+      "completion_tokens": 144
+    },
+    {
+      "source_id": "harvard_library",
+      "url": "https://libcal.library.harvard.edu/ical_subscribe.php?src=p&cid=15049",
+      "method": "ics",
+      "status": "ok",
+      "detail": "details: 11 event pages read, 0 reused; 1 descriptions, 8 places added; 3 failed",
+      "candidates": 127,
+      "accepted": 43,
+      "rejected": 42,
+      "merged": 42,
+      "inserted": 43,
+      "updated": 0,
+      "prompt_tokens": 13571,
+      "completion_tokens": 1845
+    },
+    {
+      "source_id": "harvard_gazette",
+      "url": "https://www.trumba.com/calendars/gazette.json",
+      "method": "trumba",
+      "status": "ok",
+      "detail": "details: 2 event pages read, 0 reused; 0 descriptions, 0 places added; 6 failed",
+      "candidates": 559,
+      "accepted": 141,
+      "rejected": 0,
+      "merged": 418,
+      "inserted": 141,
+      "updated": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    }
+  ]
+}
