@@ -26,8 +26,8 @@
 # path. The extractor is unaffected: a CronJob in this namespace never goes
 # through an Ingress to reach a Service in the same namespace.
 #
-# Only the seven prefixes the browser actually uses are routed:
-#     /auth  /feed  /events  /me  /admin  /health  /ask
+# Only the eight prefixes the browser actually uses are routed:
+#     /auth  /feed  /events  /me  /admin  /health  /tags  /ask
 # Everything else, including /api/v1/, falls through to the frontend, which
 # serves index.html and its router shows a not-found page.
 #
