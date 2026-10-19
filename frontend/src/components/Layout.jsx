@@ -2,22 +2,46 @@
 // (react-router renders the matched child route into <Outlet />).
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../AuthContext.jsx'
+import BackToTop from './BackToTop.jsx'
+
+// `end` stops "/" from counting as active on every other path.
+const NAV = [
+  { to: '/', label: 'Discover', end: true },
+  { to: '/multi-day', label: 'Multi-day', end: true },
+  { to: '/mine', label: 'My list', end: true },
+]
+// Admins only. No `end`: the link stays lit on /manage/users and the other admin pages.
+const ADMIN_LINK = { to: '/manage', label: 'Admin', end: false }
 
 export default function Layout() {
   const { session, signOut } = useAuth()
+  // Shown from the role /me reported. Hiding the link is a courtesy, not security: the
+  // backend refuses every /admin call from a non-admin.
+  const links = session.role === 'admin' ? [...NAV, ADMIN_LINK] : NAV
 
   return (
     <>
-      <header className="topbar">
+      {/* Named so view transitions leave it in place instead of fading it with the page. */}
+      <header className="topbar" style={{ viewTransitionName: 'topbar' }}>
         <div className="topbar-inner">
           <Link to="/" className="brand">
             <img src="/logo.svg" alt="" />
-            Yardbird
+            <span>Yardbird</span>
           </Link>
           <nav className="nav">
-            {/* `end` stops "/" from counting as active on every other path. */}
-            <NavLink to="/" end>Discover</NavLink>
-            <NavLink to="/mine">My list</NavLink>
+            {/* viewTransition: switching pages cross-fades, and tiles present on both glide. */}
+            {/* The active link's highlight is one named element (nav-pill), so moving
+                between pages slides it from link to link (styles.css). */}
+            {links.map(({ to, label, end }) => (
+              <NavLink key={to} to={to} end={end} viewTransition>
+                {({ isActive }) => (
+                  <>
+                    {isActive && <span className="nav-pill" style={{ viewTransitionName: 'nav-pill' }} />}
+                    {label}
+                  </>
+                )}
+              </NavLink>
+            ))}
           </nav>
           <div className="topbar-right">
             <span>{session.email}</span>
@@ -31,6 +55,7 @@ export default function Layout() {
       <main className="page">
         <Outlet />
       </main>
+      <BackToTop />
     </>
   )
 }

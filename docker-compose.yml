@@ -8,6 +8,9 @@
 #   extractor    one-shot job: scrapes the targets in contracts/fixtures/targets.json,
 #                posts the events to the backend, then exits. Needs internet access.
 #                EXTRACTOR_ARGS=--fixtures posts the 25 fixture events instead (offline).
+#   enricher     one-shot job after the extractor: topic tags and keywords for events
+#                whose text changed, through llm-service. Rules only while llm-service
+#                is in stub mode.
 #   frontend     static bundle served by nginx on :5173
 
 services:
@@ -114,6 +117,29 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      llm-service:
+        condition: service_healthy
+    restart: "no"
+
+  enricher:
+    # The classifier (backend/app/enrich.py), same image as the backend. Runs once the
+    # extractor has finished posting: rule tags for anything untagged, then one model call
+    # per ten events whose text changed since their last classification. With llm-service
+    # in stub mode it stops after the rules, so stub answers never reach the feed.
+    # Re-run by hand: `docker compose run --rm enricher` (ENRICH_ARGS=--force redoes everything).
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["sh", "-c", "python -m app.enrich $${ENRICH_ARGS}"]
+    environment:
+      DATABASE_URL: postgresql://yardbird:yardbird@postgres:5432/yardbird
+      LLM_BASE_URL: http://llm-service:8001/v1
+      LLM_API_KEY: ${GATEWAY_API_KEY:-}
+      # Extra CLI flags, e.g. "--force", "--all", "--limit 20", "--dry-run".
+      ENRICH_ARGS: ${ENRICH_ARGS:-}
+    depends_on:
+      extractor:
+        condition: service_completed_successfully
       llm-service:
         condition: service_healthy
     restart: "no"

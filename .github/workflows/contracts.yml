@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate fixtures/events.json against event.schema.json
+      - name: Validate the fixtures and taxonomy.json against their schemas
         run: |
           pip install "jsonschema[format-nongpl]"
           python contracts/validate_fixtures.py
