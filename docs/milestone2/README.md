@@ -242,7 +242,12 @@ classifier eval in `backend/eval/`) is in the decision record.
 
 ## 5. Application
 
-**Mock-up.** [`frontend/DESIGN.md`](../../frontend/DESIGN.md) holds the wireframes
+**Mock-up.** [`design/milestone1-mockup.png`](design/milestone1-mockup.png) is the
+Milestone 1 mock-up: two phone screens, onboarding by category and a feed.
+Building it moved the design a long way from there — to the web rather than a
+phone, with no onboarding step, and with like / dislike / RSVP in place of
+subscribing to organizations, because those are the signals a recommender can
+learn from. [`frontend/DESIGN.md`](../../frontend/DESIGN.md) holds the wireframes
 for every screen (sign in, Discover, the event panel, My list, the admin pages,
 Ask) and the field list mapping each thing on screen to where its data comes
 from. [`screenshots/feed.png`](screenshots/feed.png) is Discover with real scraped
