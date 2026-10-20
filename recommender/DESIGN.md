@@ -1,0 +1,352 @@
+# Yardbird recommender design
+
+Owner: Austin. Written 2026-10-18, restructured 2026-10-19. Status: design, open for
+comment. No code yet.
+
+This document has two parts. **Part 1** is the design in plain words, with one small
+example; it is all most readers need. **Part 2** is the exact mathematics, one section
+per idea in Part 1, for whoever implements or tunes it.
+
+---
+
+# Part 1: the design
+
+## What it does
+
+For each user, the recommender ranks upcoming events by how much the user's past
+reactions suggest they will like them. Every event carries a bag of tags. A user's
+**taste** is one number per tag: how much better or worse than usual they react to
+events carrying that tag. An event's **score** combines the tastes of its tags. The
+feed is sorted by score.
+
+## The signals
+
+Four outcomes, one per event a user was shown:
+
+| Outcome | What happened | Strength |
+|---|---|---|
+| going | pressed Must go | strong yes |
+| interested | pressed Might go | mild yes |
+| ignored | saw it, did nothing, and the event passed; a future Skip button counts here too | neutral |
+| disliked | pressed Not for me | strong no |
+
+If the user changes their mind, the most recent action counts. An event the user never
+saw produces no signal at all. That last rule is why the app has to record which cards
+were actually shown (see "What the app must add").
+
+## The ideas, one by one
+
+1. **Tags are one flat bag.** The recommender ignores the nesting of the user-facing
+   taxonomy. It reads the classifier's keywords, and any taxonomy slug can be dropped
+   into the same bag later. Near-duplicates are handled by similarity (idea 5), not by
+   hierarchy.
+
+2. **Normalize against the user's own history.** The same button means different
+   things to different people. A user who dismisses half the feed is not angry at half
+   the feed; that is just how they click. So each user's whole history is centred
+   together: we subtract their usual reaction and divide by their usual spread. After
+   that, a positive signal means "more than this user usually likes", for everyone, and
+   every user's signals average about zero. One consequence worth knowing: for a
+   habitual disliker, an ignored event reads slightly positive. Not dismissing it is,
+   for them, a mild compliment.
+
+3. **A cautious, curved score per tag.** A taste is an average of the user's signals
+   over events carrying the tag, with a few imaginary neutral events mixed in. One click
+   therefore never proves much: the first moves the taste a quarter of the way, the
+   third halfway, the ninth three quarters. Each new click counts less than the last,
+   the score can never exceed the signals that went into it, zero is neutral, and the
+   curve is the same on both sides.
+
+4. **Many lukewarm tags do not beat one strong one.** An event's score is not a sum of
+   its tastes, which would reward events for carrying many tags. It uses the diagonal
+   rule, the square root of the sum of squares: one long side dominates, many short
+   sides barely lengthen it. A neutral tag never lowers a score. Tastes near zero are
+   dropped entirely, since they are noise, and dislikes are weighed in a separate pile
+   so a strong no is never mistaken for a strong yes.
+
+5. **Similar tags do not pay twice.** An event tagged both `ai` and `machine-learning`
+   has one topic, not two. Tags are counted strongest first, and each later tag keeps
+   only the share by which it differs from what is already counted. The similarity
+   between two tags is a number from 0 to 1 that comes from idea 6.
+
+6. **Similarity is learned from use, anchored to meaning.** Each tag starts with a
+   position in a 768-dimensional space given by the language model, so synonyms begin
+   close together. Then tags that keep appearing on the same events are nudged toward
+   each other, while a spring holds each tag near where the language model put it, so
+   nothing collapses into one point. The dictionary says which tags sound alike; our
+   events say which tags act alike.
+
+7. **Very similar tags become one.** When the language model says two tags mean the
+   same thing, they are merged: automatically above a high threshold, after a human look
+   below it. Co-occurrence alone is not used for merging, because synonyms rarely appear
+   on the same event: the classifier is told to reuse an existing word. A merged tag's
+   taste is the evidence-weighted blend of the two, so a tag seen twenty times outweighs
+   one seen once.
+
+8. **A new tag starts from its neighbours.** The user has no history with a tag born
+   yesterday. Instead of starting at zero, it starts at the similarity-weighted average
+   of the tastes we already trust, so `llm-agents` inherits from `ai` and
+   `machine-learning` until it earns its own evidence. Past history reaches a new tag
+   without re-tagging a single old event.
+
+9. **Memory fades.** Every signal's weight halves every ninety days. Old reactions
+   count for less; they do not turn into neutral ones.
+
+10. **Running totals, not recomputation.** For each user and tag we keep a decayed
+    count and a decayed total, so a click is a small update and a feed request reads a
+    few rows. These totals are a cache: the history table can rebuild them at any time,
+    which is what makes merges and re-tagging safe.
+
+11. **Nothing known, nothing changes.** A new user has every taste at zero, so every
+    score is zero and the feed is soonest-first, exactly today's feed. Among equal
+    scores, the sooner event wins.
+
+## A small example
+
+A user was shown five events (decay ignored, so every weight is 1):
+
+| Event | Tags | What they did | Signal |
+|---|---|---|---|
+| Google info session | ai, info-session, free | Must go | +2 |
+| Yoga class | yoga, wellness, free | Not for me | −2 |
+| AI reading group | ai, reading-group | nothing, it passed | 0 |
+| Consulting fair | consulting, career-fair, free | Might go | +1 |
+| Hike | outdoors, wellness | nothing, it passed | 0 |
+
+Their usual reaction is close to zero and their spread close to one, so idea 2 barely
+changes these numbers and they are left as is. Tastes, with three imaginary neutral
+events mixed into each average (idea 3):
+
+| Tag | Events | Total | Plain average | Taste |
+|---|---|---|---|---|
+| ai | 2 | +2 | +1.0 | +0.40 |
+| info-session | 1 | +2 | +2.0 | +0.50 |
+| free | 3 | +1 | +0.33 | +0.17 |
+| wellness | 2 | −2 | −1.0 | −0.40 |
+| yoga | 1 | −2 | −2.0 | −0.50 |
+| consulting, career-fair | 1 | +1 | +1.0 | +0.25 |
+| reading-group, outdoors | 1 | 0 | 0 | 0 |
+
+Two upcoming events. A new tag `machine-learning` has no history and inherits +0.40
+from `ai` (idea 8), to which it is 90% similar.
+
+| Upcoming event | Tags and tastes | What happens | Score |
+|---|---|---|---|
+| ML talk | ai +0.40, machine-learning +0.40, free +0.17 | machine-learning keeps a tenth of its taste (idea 5): 0.04 | √(0.40² + 0.04² + 0.17²) = **0.44** |
+| Wellness fair | yoga −0.50, wellness −0.40, free +0.17, food 0 | food dropped (idea 4); wellness, 60% similar to yoga, keeps 40%: −0.16 | 0.17 − √(0.50² + 0.16²) = **−0.36** |
+
+The talk ranks first. A plain sum without the discount would have given it 0.97, a
+reward for carrying a synonym; the diagonal rule and the discount together give 0.44.
+
+## What the app must add
+
+- **Impressions.** The frontend reports which event cards were actually rendered, in
+  batches, to a new endpoint on the order of `POST /impressions {event_ids}`, and the
+  backend stores (user, event, first seen). Without it there is no "ignored" outcome,
+  and every taste is biased upward because only acted-on events are seen. This is a
+  contract change, so a team PR.
+- **Tags.** The classifier's keyword tables (on main), one embedding per tag, and a
+  neighbour table of similarities, refreshed by a nightly pass alongside the enricher.
+- Nothing changes for events, RSVPs, or the interaction endpoint.
+
+## Where it runs
+
+Decided 2026-10-18: a pure Python package in `recommender/`, no database and no HTTP,
+dicts in and numbers out, with its own tests. The backend's feed route reads the stored
+rows, calls the package, and sorts; the nightly pass calls the same package for the
+similarity update. The backend image already builds from the repo root, so including
+the package is one `COPY` line. It becomes its own container only if a batch step
+outgrows the nightly run.
+
+## How we will know it works
+
+- Unit tests on synthetic users: the habitual disliker, one strong tag beating many
+  lukewarm ones, duplicates discounted, a new tag inheriting from its neighbours, a new
+  user getting soonest-first, and totals rebuilt from history matching the incremental
+  ones.
+- With real history: hold out each user's latest outcomes and count how often a going
+  or interested event outranks a disliked one. A coin flip scores 50%.
+- Later: an exploration slot for unseen tags, a small time term, and event embeddings
+  once pgvector lands.
+
+---
+
+# Part 2: the mathematics
+
+Each section names the Part 1 idea it makes exact. Notation: user $u$, event $e$,
+tag $t$; $T_e$ is the set of tags on event $e$; $n$ is the time of the query.
+
+## 2.1 Signals and fading memory (the signals; idea 9)
+
+The history holds one row per (user, event) the user was shown: the outcome value
+$r_{ue} \in \{+2, +1, 0, -2\}$ for going, interested, ignored, disliked, and its time
+$\tau_{ue}$. The most recent action wins; in practice the current RSVP status if there
+is one, otherwise the latest interaction, otherwise ignored once the event has passed.
+
+Each outcome carries a weight that halves every $H$ days:
+
+$$w_{ue} = 2^{-(n - \tau_{ue}) / H}, \qquad H = 90.$$
+
+The weight scales how much an outcome counts in the averages below, never its value,
+which is what keeps an old "going" from reading as a recent "ignored".
+
+## 2.2 Running totals and the update rule (idea 10)
+
+Per user, three totals; per (user, tag), two:
+
+$$W_u = \sum_e w_{ue}, \qquad R_u = \sum_e w_{ue}\, r_{ue}, \qquad Q_u = \sum_e w_{ue}\, r_{ue}^2$$
+
+$$D_{ut} = \sum_{e \ni t} w_{ue}, \qquad R_{ut} = \sum_{e \ni t} w_{ue}\, r_{ue}$$
+
+Each row records when it was last touched; on every read or write it is first
+multiplied by $\delta = 2^{-\Delta / H}$ for the $\Delta$ days since then. This lazy
+decay is exact because $2^{-(a+b)/H} = 2^{-a/H}\, 2^{-b/H}$, which is why the decay is
+exponential and not, say, linear.
+
+On a new outcome $(r, n)$ for $(u, e)$, with a previous outcome $(r_o, \tau_o)$ on the
+same pair if one exists ($w_o = 2^{-(n - \tau_o)/H}$, else $w_o = 0$):
+
+$$W_u \leftarrow \delta W_u - w_o + 1, \qquad R_u \leftarrow \delta R_u - w_o r_o + r, \qquad Q_u \leftarrow \delta Q_u - w_o r_o^2 + r^2$$
+
+$$D_{ut} \leftarrow \delta D_{ut} - w_o + 1, \qquad R_{ut} \leftarrow \delta R_{ut} - w_o r_o + r \qquad \text{for each } t \in T_e.$$
+
+Subtracting the old contribution first is what makes "the most recent action wins"
+true in the totals. The totals are sums over the history table, so they can be rebuilt
+from it at any time; everything below reads only them.
+
+## 2.3 Centre per user (idea 2)
+
+The prior is $m$ imaginary outcomes with mean 0 and spread 1:
+
+$$\mu_u = \frac{R_u}{W_u + m}, \qquad \sigma_u = \sqrt{\frac{Q_u + m - \mu_u R_u}{W_u + m}}, \qquad s_{ue} = \frac{r_{ue} - \mu_u}{\sigma_u}.$$
+
+$\mu_u$ is the user's usual reaction, $\sigma_u$ their spread, $s$ the signal every
+later step sees. Two users, forty events each, no decay:
+
+| User | $\mu_u$ | $\sigma_u$ | a dislike becomes | a going becomes | an ignored becomes |
+|---|---|---|---|---|---|
+| 20 dislike, 18 ignored, 2 going | −0.72 | 1.20 | −1.1 | +2.3 | +0.6 |
+| 2 dislike, 36 ignored, 2 going | 0.00 | 0.72 | −2.8 | +2.8 | 0.0 |
+
+Because the totals store raw values, the centring always uses the user's *current*
+mean and spread, not the ones that held when each outcome happened.
+
+## 2.4 Taste per tag: the cautious curved average (idea 3) and inheritance (idea 8)
+
+With $k$ imaginary neutral outcomes mixed in,
+
+$$\bar a_{ut} = \frac{R_{ut} - \mu_u D_{ut}}{\sigma_u\, D_{ut}}, \qquad c_{ut} = \frac{D_{ut}}{D_{ut} + k}, \qquad a_{ut} = c_{ut}\, \bar a_{ut} + (1 - c_{ut})\, \pi_{ut}.$$
+
+$\bar a_{ut}$ is the plain weighted mean of $s$ over the user's events carrying $t$
+(the numerator is $\sum w\, s$ written with the stored totals). $c_{ut}$ is the
+**confidence**, the share of real outcomes among real plus imaginary, and $\pi_{ut}$ is
+the prior taste. The taste is confidence times what the data says plus the rest times
+the prior.
+
+*The curve.* With $n$ equal signals of size $s$ and no decay, $a = \frac{n}{n+k}\, s +
+\frac{k}{n+k}\, \pi$: at $k = 3$ the first outcome covers a quarter of the distance from
+prior to signal, the third half, the ninth three quarters. The taste is a convex
+combination of $\bar a$ and $\pi$, so it is bounded by them, symmetric about the prior,
+and zero is neutral when the prior is zero. Decay keeps $D_{ut}$ from growing without
+bound, so the step size never shrinks to nothing and a taste can still follow a user
+whose interests change. If a bounded display is ever wanted, show $10 \tanh(a/2)$;
+ranking uses $a$ itself.
+
+*Inheritance.* The prior is the similarity-weighted average of the tastes we are
+confident in, computed with a zero prior so priors do not feed on each other:
+
+$$a^{0}_{ut} = c_{ut}\, \bar a_{ut}, \qquad \pi_{ut} = \frac{\sum_{t' \ne t} M_{tt'}\, c_{ut'}\, a^{0}_{ut'}}{\sum_{t' \ne t} M_{tt'}\, c_{ut'}} \quad (0 \text{ if the denominator is } 0).$$
+
+A tag the user has never met has $c = 0$ and does not vote. As $D_{ut}$ grows the data
+takes over. Before embeddings exist, $M$ is the identity and $\pi = 0$.
+
+## 2.5 Score an event: noise cut, discount, diagonal rule (ideas 4 and 5)
+
+Keep $A_e = \{ t \in T_e : |a_{ut}| \ge \tau \}$, ordered by $|a_{ut}|$ descending as
+$t_{(1)}, t_{(2)}, \dots$. Each tag keeps the share by which it differs from the tags
+already counted:
+
+$$\rho_{t_{(1)}} = 1, \qquad \rho_{t_{(i)}} = 1 - \max_{j < i} M_{t_{(i)}\, t_{(j)}}.$$
+
+Positives and negatives combine separately with a $p$-norm:
+
+$$S^{+}_{ue} = \Big( \sum_{t \in A_e,\ a_{ut} > 0} (\rho_t\, a_{ut})^p \Big)^{1/p}, \qquad S^{-}_{ue} = \Big( \sum_{t \in A_e,\ a_{ut} < 0} (\rho_t\, |a_{ut}|)^p \Big)^{1/p},$$
+
+$$\text{score}_{ue} = S^{+}_{ue} - \lambda\, S^{-}_{ue}.$$
+
+At $p = 1$ this is a plain sum and tag count wins; as $p \to \infty$ it is the max and
+only the best tag matters; $p = 2$ is the diagonal rule of idea 4. Adding a tag never
+lowers $S^{+}$, and each extra mediocre tag adds less than the last. Negatives are kept
+apart because an even power would turn a dislike into a like.
+
+## 2.6 Rank (idea 11)
+
+$$\text{feed}_u = \operatorname{sort}_{(-\text{score}_{ue},\ \text{start}_e)} \{ e \text{ upcoming} : r_{ue} \ne -2 \}.$$
+
+With no history every $a_{ut} = 0$, every score is 0, and the sort falls through to
+start time.
+
+## 2.7 Merge two tags (idea 7)
+
+When $t_1$ and $t_2$ become $t$, each user's row for $t$ is the sum of the two rows
+minus the events that carried both ($t_1 \wedge t_2$):
+
+$$D_{ut} = D_{ut_1} + D_{ut_2} - D_{u,\, t_1 \wedge t_2}, \qquad R_{ut} = R_{ut_1} + R_{ut_2} - R_{u,\, t_1 \wedge t_2}.$$
+
+This is exactly the row $t$ would have had if it had always been one tag, so "merge
+then update" equals "update then merge". The merged data mean is the evidence-weighted
+blend $\bar a_{ut} = (D_{ut_1} \bar a_{ut_1} + D_{ut_2} \bar a_{ut_2}) / (D_{ut_1} +
+D_{ut_2})$ (overlap aside), on the same curve as 2.4; a plain mean of two tastes would
+let one outcome pull as hard as twenty. Merges are rare enough that the row can simply
+be recomputed from history.
+
+## 2.8 Similarity: meaning first, then use (ideas 6 and 7)
+
+Each tag $t$ gets an encoder vector from the gateway's embedding model,
+$v^{0}_t = E(\text{label}_t)$. Co-occurrence over events ($N_t$ events carry $t$,
+$N_{tt'}$ carry both, $N$ in all) gives a pull between tags, using positive pointwise
+mutual information so that common tags do not attract everything:
+
+$$\beta_{tt'} = \max\!\Big(0,\ \log \frac{N_{tt'}\, N}{N_t\, N_{t'}}\Big).$$
+
+The learned vectors minimise a spring to the encoder plus a pull between co-occurring
+tags,
+
+$$\min_{\{v_t\}} \; \sum_t \alpha\, \lVert v_t - v^{0}_t \rVert^2 + \sum_{t \ne t'} \beta_{tt'}\, \lVert v_t - v_{t'} \rVert^2,$$
+
+which is convex and solved by repeating
+
+$$v_t \leftarrow \frac{\alpha\, v^{0}_t + \sum_{t'} \beta_{tt'}\, v_{t'}}{\alpha + \sum_{t'} \beta_{tt'}}$$
+
+a handful of times and renormalising (retrofitting, Faruqui et al. 2015). The anchor
+term is what prevents collapse. Then
+
+$$M_{tt'} = \max\big(0,\ \cos(v_t, v_{t'})\big), \qquad M_{tt} = 1.$$
+
+A newly born tag gets $v^{0}_t$ the night it appears; its row of $M$ is one
+matrix-vector product, and it joins the next retrofit. **Merge candidates** use the
+encoder similarity only: $\cos(v^{0}_t, v^{0}_{t'}) \ge \theta_{\text{high}}$ merges
+automatically, the band below it goes to the admin merge endpoint.
+
+## 2.9 The knobs
+
+| Knob | Default | What it changes | Idea |
+|---|---|---|---|
+| ladder | +2, +1, 0, −2 | relative strength of the four outcomes | signals |
+| $H$ | 90 days | half-life of an outcome's weight | 9 |
+| $m$ | 10 | imaginary outcomes behind a user's mean and spread | 2 |
+| $k$ | 3 | imaginary outcomes behind a tag taste | 3 |
+| $\tau$ | 0.1 | tastes below this are ignored when scoring | 4 |
+| $p$ | 2 | 1 is a sum, large is a max | 4 |
+| $\lambda$ | 1 | cost of a disliked tag against a liked one | 4 |
+| $\alpha$ | 1 | how hard a tag's vector sticks to its encoder meaning | 6 |
+| $\theta_{\text{high}}$, band | set on a labelled sample | auto-merge above, review in the band | 7 |
+
+## 2.10 Properties worth testing
+
+- A taste lies between its data mean and its prior, and is symmetric about the prior.
+- Totals rebuilt from the history table equal the incrementally updated ones.
+- Lazy decay by timestamp equals decaying every row every night.
+- Merging two tags and then updating equals updating and then merging.
+- With $M = I$, $\tau = 0$ and $p = 1$ the score is a plain sum of tastes; with
+  $p \to \infty$ it is the single strongest taste. The defaults sit between.
