@@ -282,8 +282,16 @@ decisions, each for a reason we hit in practice.
 | Not in the proposal | `contracts/` as the team's coordination point: schema, taxonomy, OpenAPI, fixtures, validated in CI | It is what let the extractor, backend and frontend be replaced one at a time while the stack kept running |
 | Not in the proposal | The admin area: overrides that survive re-scrapes, hide, duplicates, manual events | Scraped data is wrong sometimes; someone has to be able to fix it without it being undone the next morning |
 
-Feedback we received on Milestone 1, and what we did about it: _to be filled in
-by the team before submission_.
+### Feedback from the Milestone 1 meeting, and what we did about it
+
+| Feedback | What we did |
+|---|---|
+| RAG may not need embeddings: keyword matching can work better when the event embeddings all sit close together | Built the vector path because the milestone asks for it and `POST /ask` was already in the contract, but kept retrieval behind one function so a lexical or hybrid retriever can replace or join it. A lexical and vector hybrid, judged on a labelled question set, is the named next step in the RAG row of `CLAUDE.md` |
+| Instagram cannot realistically be scraped; think about alternatives | Dropped it. The sources are the Harvard calendars that expose structured data (Localist, Trumba, ICS, JSON-LD) plus a few pages read through the model. `extractor/SOURCES.md` catalogues every site surveyed and why each is in or out. Images and emails as inputs stay on the roadmap |
+| The team is well ahead of the curve | Used the room to go past the skeleton: the admin area, the tag taxonomy and classifier, the Kubernetes manifests and the RAG index all landed in this milestone |
+| Use Kubernetes to deploy the service, not necessarily the LLM | That is the shape now. The cluster runs the app and a small gateway pod that calls Gemini; no model runs in the cluster. When the chat model is self-hosted it goes on a Compute Engine GPU VM, per decision 0001 |
+| Hash event URLs as keys for de-duplication and change detection, but overwrite events, since one URL can carry several events | Done as described. The upsert key is (source, external id); the external id is the source's own id when it has one, otherwise the canonical URL plus the local start date, so a weekly series under one link gets one row per occurrence and a re-scrape overwrites the same row (`extractor/normalize.py`, `make_external_id`). Admin edits live in their own columns and survive the overwrite |
+| Have Gemini write the scraping code, let the model diagnose failures such as new pop-ups, and bring a human in only when it cannot fix them | Not adopted yet. The parsers for structured sources are hand-written, the model reads only pages without structure, and failures land in each run's `failed.json` and the per-source table for a human to look at. That failure log is the hook for a model-driven repair loop later |
 
 ## Reproducing this page
 
