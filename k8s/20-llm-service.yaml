@@ -99,15 +99,32 @@ spec:
                 secretKeyRef:
                   name: yardbird-secrets
                   key: GATEWAY_API_KEY
-          # Readiness: is this pod fit to receive requests? Until /health
-          # answers, Kubernetes keeps traffic away from it.
+          # Both probes are deliberately slack, because this service can be
+          # unresponsive while it is working correctly.
+          #
+          # The endpoints are `async def`, but the upstream call underneath
+          # them is synchronous httpx. A model call therefore blocks the event
+          # loop for its whole duration -- which, with a 60s upstream timeout
+          # and one retry, can be a long time. /health cannot answer while that
+          # is happening, even though nothing is wrong.
+          #
+          # With the former 3s readiness timeout this pod dropped out of its
+          # Service mid-extraction, and callers got "Connection refused"; a 1s
+          # liveness timeout (the default, unset below) then killed the
+          # container outright, part-way through a run.
+          #
+          # The real fix is to run the blocking call in a threadpool so the
+          # loop stays free. Until then the probes have to tolerate it, so the
+          # numbers below are sized against the upstream timeout rather than
+          # against how fast a healthy process would normally reply.
           readinessProbe:
             httpGet:
               path: /health
               port: 8001
             initialDelaySeconds: 3
-            periodSeconds: 5
-            timeoutSeconds: 3
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 6
           # Liveness: should this pod be killed and replaced? Slower and more
           # forgiving than readiness, so a momentary stall does not cause a
           # restart loop.
@@ -116,8 +133,9 @@ spec:
               path: /health
               port: 8001
             initialDelaySeconds: 20
-            periodSeconds: 20
-            failureThreshold: 3
+            periodSeconds: 60
+            timeoutSeconds: 15
+            failureThreshold: 6
           resources:
             requests:
               memory: 128Mi
