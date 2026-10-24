@@ -1,0 +1,18 @@
+ Container opentowork-embedder-run-977e746e32f1 Creating 
+ Container opentowork-embedder-run-977e746e32f1 Created 
+{
+  "mode": "proxy",
+  "note": null,
+  "pruned": 0,
+  "considered": 219,
+  "pending": 219,
+  "embedded_events": 219,
+  "chunks": 324,
+  "calls": 25,
+  "failed_batches": 0,
+  "prompt_tokens": 0,
+  "model": "gemini-embedding-2",
+  "chunk_version": 1,
+  "git_commit": "105a5d3"
+}
+embedder exit 0

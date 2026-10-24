@@ -1,0 +1,71 @@
+[
+  {
+    "source_id": "harvard_seas",
+    "external_id": "localist-53878040427792",
+    "source_url": "https://events.seas.harvard.edu/event/weaving-wonder-human-flourishing-in-the-age-of-artificial-intelligence",
+    "title": "Weaving Wonder: Human Flourishing in the Age of Artificial Intelligence",
+    "description": "A presentation from 2026–2027 Sally Starling Seaver Fellow Orit Shaer\n\nOrit Shaer is a professor of computer science at Wellesley College and a leading scholar in human-computer interaction whose work advances human-centered approaches to artificial intelligence for creativity, learning, and collaboration. At Radcliffe, she will write “Weaving Wonder: Human Flourishing in the Age of Artificial Intelligence,” a book that guides readers in shaping AI technologies that expand rather than diminish human potential.",
+    "category": "academic",
+    "start_time": "2026-10-21T12:00:00-04:00",
+    "end_time": "2026-10-21T13:00:00-04:00",
+    "image_url": "https://localist-images.azureedge.net/photos/53878040453396/huge/183ca2b1802a7fb89dc5b3c2cf1fb6f14294e0c2.jpg",
+    "rsvp_url": "https://www.radcliffe.harvard.edu/event/2026-orit-shaer-fellow-presentation-virtual",
+    "tags": [
+      "lecture",
+      "seminar",
+      "ai",
+      "virtual",
+      "registration-required"
+    ],
+    "extracted_at": "2026-10-19T19:14:43+00:00",
+    "confidence": 0.98
+  },
+  {
+    "source_id": "harvard_seas",
+    "external_id": "localist-54196741071457",
+    "source_url": "https://events.seas.harvard.edu/event/pai-seminar-riding-the-ai-wave-to-catalyze-power-grid-transformation",
+    "title": "PAI seminar: Riding the AI Wave to Catalyze Power Grid Transformation",
+    "description": "PAI seminar on Oct 22 (Thu) 10 - 11 AM by Prof. Junjie Qin from Purdue University on \"Riding the AI Wave to Catalyze Power Grid Transformation\" at SEC 3.314.\n\nAbstract: Hyperscalers are racing to train ever larger models, and the electricity needed to power them is rising just as fast. The critical issue is timing: generation and transmission upgrades often take 5 to 10 years, while data centers can be built in a fraction of that time, making the grid an immediate bottleneck for scaling AI infrastructure. How can we unlock gigawatts of grid capacity on a much faster timeline while keeping electricity affordable for existing customers and long-term planning on track?\nThe first part of this talk focuses on accelerating large load interconnection via flexible connection programs that explicitly use load flexibility to advance energization. Focusing on partially measured distribution grids, where only some loads are metered and communicated in real time, I will discuss why such programs can unlock substantial grid hosting capacity while requiring only infrequent load interventions (e.g., ~1% annual curtailment). I will also show how a flexibility-aware notion of hosting capacity allows utilities to trade off load flexibility, sensing and communication, and asset upgrades. The second part surveys two related lines of work from my group: quantifying and limiting the impact of flexible connection on the wholesale prices paid by existing customers, and modeling the couplings between the grid and flexible load systems such as data centers and electric vehicles. Together, these tools and insights point to practical pathways for mobilizing near-term grid capacity while informing longer-horizon planning, market design, and policy.",
+    "category": "academic",
+    "start_time": "2026-10-22T10:00:00-04:00",
+    "end_time": "2026-10-22T11:00:00-04:00",
+    "location": {
+      "name": "Science and Engineering Complex (SEC), 3.314",
+      "address": "150 Western Avenue, Allston, MA 02134",
+      "lat": 42.363197,
+      "lng": -71.127278
+    },
+    "image_url": "https://localist-images.azureedge.net/photos/54196741140071/huge/5d443801f890febdc8d3864d49062df1e9737a29.jpg",
+    "tags": [
+      "lecture",
+      "seminar",
+      "ai",
+      "in-person"
+    ],
+    "extracted_at": "2026-10-19T19:14:43+00:00",
+    "confidence": 0.98
+  },
+  {
+    "source_id": "harvard_seas",
+    "external_id": "localist-54195747910924",
+    "source_url": "https://events.seas.harvard.edu/event/employer-tabling-the-sec-featuring-formlabs-capital-one-and-care-hero",
+    "title": "Employer Tabling @ the SEC featuring Formlabs, Capital One and Care Hero",
+    "description": "Come to the SEC Su Family Gallery on Thursday, October 22, 12-2:15 PM to connect with representatives from Formlabs, Capital One, and Care Hero. Stop by between classes or during lunch to learn more about internship and full-time opportunities.\n\nThe Su Family Gallery is located by the Northeast entrance of the SEC (Western Ave/Stadium Road entrance) on the main level.\n\nAdvance registration not required – register for email reminder and event updates.\n\nFormlabs Website\n\nCapital One Website\n\nCare Hero Website",
+    "category": "career",
+    "start_time": "2026-10-22T12:00:00-04:00",
+    "end_time": "2026-10-22T14:15:00-04:00",
+    "location": {
+      "name": "Science and Engineering Complex (SEC), Su Family Gallery",
+      "address": "150 Western Avenue, Allston, MA 02134",
+      "lat": 42.363197,
+      "lng": -71.127278
+    },
+    "image_url": "https://localist-images.azureedge.net/photos/41775337349670/huge/699518e17901feab8cf7e731cd03e6f28e7ae79c.jpg",
+    "tags": [
+      "exhibition",
+      "in-person"
+    ],
+    "extracted_at": "2026-10-19T19:14:43+00:00",
+    "confidence": 0.98
+  }
+]

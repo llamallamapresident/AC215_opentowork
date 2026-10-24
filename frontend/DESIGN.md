@@ -18,6 +18,7 @@ Five routes plus a query parameter for the detail panel. Everything except sign 
 | `/login`, `/register` | Sign in | Centered card: email, password, one button, link to the other form. |
 | `/` | Discover | Every upcoming event, in the order the backend returns it ("For you"), or with `?sort=date` grouped under a header per day, events still running from earlier days first under "Happening now". Two-column list of square thumbnails. |
 | `/multi-day` | Multi-day | Exhibitions, festivals and conferences that run for days, which Discover does not show as tiles: "Happening now" (ending soonest first), then "Coming up". Same tiles and panel, and the same search, Type and Tags filters as Discover, counting multi-day events only. |
+| `/chat` | Ask | A question in plain words. The answer, then the events it relied on as tiles (`POST /ask`, added 2026-10-19; section 9). |
 | `/mine` | My list | Events the user marked **I'm Going** or **Maybe I'll Go**, soonest first. The same "By date" switch as Discover. |
 | `/?event=<id>`, `/mine?event=<id>` | Event detail | Everything about one event plus the three decision buttons. On wide screens it slides in as a column to the right of the list, which stays visible and usable beside it; on phones (under 900px) it slides in over the list, full screen. The link is shareable and Back closes it. |
 
@@ -258,3 +259,33 @@ Each one is a thin screen over a `/admin/*` endpoint in `contracts/openapi.yaml`
 
 A non-admin who opens `/manage` sees "You need an admin account" and a link back, not a
 sign-in page: 401 means sign in again, 403 means not allowed.
+
+## 9. Ask (added 2026-10-19)
+
+```
+  Ask
+  A question in your own words, answered from the upcoming events.
+
+  +--------------------------------------------------------------+ [ Ask ]
+  | Any machine learning talks next week?                        |
+  +--------------------------------------------------------------+
+  ( Any machine learning talks next week? ) ( Something social on Friday ... )
+
+  +--------------------------------------------------------------+
+  | You asked: any machine learning talks next week?             |
+  | Two fit. The CS Colloquium on Tuesday in Maxwell Dworkin ...  |
+  | Based on these 2 events:                                     |
+  +--------------------------------------------------------------+
+  +--------+  Tue, Oct 27 - 4:00 PM        +--------+  Thu, Oct 29 - 12:00 PM
+  | thumb  |  CS Colloquium: ...           | thumb  |  Industry Talk: ...
+  +--------+  academic   [ I'll Go! ]      +--------+  career   [ I'll Go! ]
+```
+
+One text box, Enter sends (Shift+Enter for a new line), three example questions until
+the first answer. The answer card shows the question it answers, the model's text, and
+how many events it relied on; those events are ordinary tiles, with the panel, so every
+decision works from here. `POST /ask` returns `{answer, events}`; the backend retrieves
+the nearest event chunks (pgvector) and the model answers from those only, citing ids,
+so a card never appears under an answer that did not use it. Mock mode answers with a
+keyword match over the fixtures. The route is `/chat` because the Ingress routes `/ask`
+to the backend.

@@ -1,0 +1,8 @@
+NAME                       IMAGE                    COMMAND                  SERVICE       CREATED         STATUS                          PORTS
+opentowork-backend-1       opentowork-backend       "sh -c 'alembic upgr…"   backend       6 minutes ago   Up 6 minutes (healthy)          0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+opentowork-embedder-1      opentowork-embedder      "sh -c 'python -m ap…"   embedder      6 minutes ago   Exited (0) 16 seconds ago       
+opentowork-enricher-1      opentowork-enricher      "sh -c 'python -m ap…"   enricher      6 minutes ago   Exited (0) About a minute ago   
+opentowork-extractor-1     opentowork-extractor     "sh -c 'python main.…"   extractor     6 minutes ago   Exited (0) 4 minutes ago        
+opentowork-frontend-1      opentowork-frontend      "/docker-entrypoint.…"   frontend      6 minutes ago   Up 6 minutes                    0.0.0.0:5173->80/tcp, [::]:5173->80/tcp
+opentowork-llm-service-1   opentowork-llm-service   "uvicorn main:app --…"   llm-service   6 minutes ago   Up 6 minutes (healthy)          0.0.0.0:8001->8001/tcp, [::]:8001->8001/tcp
+opentowork-postgres-1      pgvector/pgvector:pg17   "docker-entrypoint.s…"   postgres      6 minutes ago   Up 6 minutes (healthy)          0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp

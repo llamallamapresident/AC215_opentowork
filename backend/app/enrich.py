@@ -309,7 +309,10 @@ ORDER BY e.start_time, e.id
 def new_summary() -> dict:
     return {"mode": None, "note": None, "rules_backfilled": 0, "considered": 0, "pending": 0,
             "classified": 0, "calls": 0, "failed_batches": 0, "prompt_tokens": 0,
-            "completion_tokens": 0, "gateway_retries": 0, "model": None}
+            "completion_tokens": 0, "gateway_retries": 0, "model": None,
+            # Which code and data this run used (docs/data-versioning.md).
+            "prompt_version": PROMPT_VERSION, "taxonomy_version": None,
+            "git_commit": os.environ.get("GIT_COMMIT") or None}
 
 
 def run(conn, client: httpx.Client, *, limit: int | None = None, force: bool = False,
@@ -333,6 +336,7 @@ def run(conn, client: httpx.Client, *, limit: int | None = None, force: bool = F
         return summary
 
     version = int(taxonomy.load()["version"])
+    summary["taxonomy_version"] = version
     rows = conn.execute(CANDIDATES_SQL, {"ids": event_ids or None, "include_past": include_past}).fetchall()
     pending = [r for r in rows if force or content_hash(r, version) != r["enriched_hash"]]
     if limit is not None:

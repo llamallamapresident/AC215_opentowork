@@ -11,17 +11,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
+          version: "0.12.9"
           python-version: "3.12"
+          enable-cache: true
 
       - name: Install dependencies
         working-directory: llm-service
-        run: pip install -r requirements-dev.txt
+        run: uv sync --frozen
 
       # No API key and no network: the gateway's stub mode is exercised
       # directly and proxy mode is exercised with the upstream monkeypatched.
       # CI must never need a secret.
       - name: Run tests
         working-directory: llm-service
-        run: python -m pytest tests/ -q
+        run: uv run pytest tests/ -q

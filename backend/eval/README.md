@@ -8,7 +8,7 @@ reachable.
 ```bash
 # llm-service in proxy mode with a real key (see .env.example at the repo root):
 docker compose up -d llm-service
-python eval/run_eval.py --gateway http://localhost:8001 --out eval/REPORT.md
+uv run python eval/run_eval.py --gateway http://localhost:8001 --out eval/REPORT.md
 ```
 
 Commit `REPORT.md` once it has been produced by the real model. Until then,

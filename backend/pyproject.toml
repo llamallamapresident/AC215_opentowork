@@ -1,0 +1,45 @@
+# The backend's dependencies, managed with uv (https://docs.astral.sh/uv/).
+#
+#   uv sync                 create .venv with everything, dev tools included
+#   uv sync --no-dev        what the Docker image installs
+#   uv run uvicorn app.main:app --reload
+#   uv run pytest           against a running Postgres (see ../CLAUDE.md)
+#   uv lock                 after editing the lists below; commit uv.lock
+#
+# uv.lock pins every transitive version, so the image, CI and a laptop all
+# install the same set. The Dockerfile uses `uv sync --frozen`, which fails
+# rather than silently re-resolving when the lock is out of date.
+[project]
+name = "yardbird-backend"
+version = "0.2.0"
+description = "Yardbird's FastAPI backend: ingest, feed, RSVPs, tags, the classifier and the RAG /ask route"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "psycopg[binary]>=3.2",
+    "jsonschema[format-nongpl]>=4.23",
+    "python-dotenv>=1.0",
+    # Schema migrations. Pulls in SQLAlchemy, which Alembic uses to connect and to
+    # track applied revisions; the app itself still talks to Postgres via psycopg.
+    "alembic>=1.13",
+    # Password hashing (Argon2id) and access tokens.
+    "pwdlib[argon2]>=0.2",
+    "PyJWT>=2.9",
+    # Backs pydantic's EmailStr, used to validate the email on register/login.
+    "email-validator>=2.2",
+    # Calls llm-service (app/llm.py): the classifier (app/enrich.py) and RAG (app/rag.py).
+    "httpx>=0.27",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.uv]
+# An application, not a library: nothing to build or install as a package.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

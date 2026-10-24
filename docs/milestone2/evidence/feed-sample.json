@@ -1,0 +1,136 @@
+{
+  "count": 219,
+  "first_three": [
+    {
+      "id": 85,
+      "title": "From Iran: A Visual Testimony",
+      "description": "Created over the course of fourteen years, Azadeh Akhlaghi’s project stages and photographs pivotal moments from Iran’s tumultuous twentieth-century history. Drawing on meticulous archival research and her background in cinema, she casts professional and nonprofessional actors and photographs each scene from multiple angles to reimagine historical events as complex tableaux, set in real locations in Iran.\n\nIn sixteen images—three presented as large-scale prints—Akhlaghi depicts eleven pivotal incidents highlighting the cycle of successful and failed efforts by Iranians to reclaim control of their country between 1908—when the Shah quashed the first National Assembly—and 1979, when the monarchy was overthrown and Islamic rule began.\n\nPhoto: Detail of The First Iranian Women’s Movement, Dr. Kahhal’s Office, Tehran | December 1, 1911 © Azadeh Akhlaghi",
+      "start_time": "2026-05-15T13:00:00+00:00",
+      "end_time": "2027-03-21T21:00:00+00:00",
+      "location_name": "Peabody Museum of Archaeology & Ethnology",
+      "location_address": "11 Divinity Ave, Cambridge",
+      "image_url": "https://www.trumba.com/i/DgArsdhPOqmoE3dqNhZmlvmH.jpg",
+      "source_id": "harvard_gazette",
+      "source_url": "https://peabody.harvard.edu/iran-visual-testimony",
+      "rsvp_url": null,
+      "tags": [
+        "exhibition",
+        "global",
+        "diversity",
+        "multi-day",
+        "in-person"
+      ],
+      "rsvp_status": "none",
+      "liked": false,
+      "category": "arts",
+      "categories": [
+        "arts",
+        "community"
+      ],
+      "subcategories": [
+        "exhibition"
+      ],
+      "general_tags": [
+        "in-person",
+        "multi-day"
+      ],
+      "keywords": [
+        "azadeh-akhlaghi",
+        "iranian-history",
+        "peabody-museum",
+        "photography",
+        "visual-art"
+      ]
+    },
+    {
+      "id": 86,
+      "title": "Register for the OFA Dance Program Community Courses!",
+      "description": "Join the OFA Dance Program's vibrant Community Courses this Fall! Whether you are trying something new or deepening your practice, enjoy classes that are inclusive, welcoming, and culturally-rooted. Sign up for a full 10-week course or individual drop-in! For all levels and all abilities. Classes run Sept. 2-Nov. 23. Learn more and register!",
+      "start_time": "2026-09-02T04:00:00+00:00",
+      "end_time": "2026-11-11T05:00:00+00:00",
+      "location_name": "Harvard Dance Center",
+      "location_address": "66 Garden St., Cambridge",
+      "image_url": "https://www.trumba.com/i/DgC0XihINfhO92RJJ2zR1i%2A9.jpg",
+      "source_id": "harvard_gazette",
+      "source_url": "https://ofa.fas.harvard.edu/dance-program-community-classes",
+      "rsvp_url": null,
+      "tags": [
+        "fitness",
+        "wellbeing",
+        "walk-in",
+        "multi-day",
+        "in-person",
+        "all-day"
+      ],
+      "rsvp_status": "none",
+      "liked": false,
+      "category": "wellness",
+      "categories": [
+        "wellness",
+        "arts"
+      ],
+      "subcategories": [
+        "arts-workshop",
+        "fitness-class"
+      ],
+      "general_tags": [
+        "in-person",
+        "registration-required",
+        "walk-in",
+        "all-day",
+        "multi-day"
+      ],
+      "keywords": [
+        "community-courses",
+        "dance",
+        "dance-classes",
+        "ofa-dance-program"
+      ]
+    },
+    {
+      "id": 87,
+      "title": "On Location: Drawing the Outdoors",
+      "description": "Meander through visions of the outdoors to discover how landscapes offered 19th-century European artists freedom, renewal, and rediscovery beyond the pressures of society. Placing the natural world at the center of artistic expression and featuring drawings by J. M. W. Turner, John Constable, Gustave Courbet, Edouard Manet, Berthe Morisot, Paul Cézanne, and Vincent van Gogh, among many others, On Location: Drawing the Outdoors includes approximately 140 sketches, watercolors, and pastels in a showcase of creativity devoted to and inspired by nature.\n\nOrganized into 10 thematic sections, the exhibition unfolds like a series of trails through the landscape, tracing changing perceptions, the rise of environmentalism, and shifting national and artistic identities. Along the way, it introduces the techniques, formats, and functions of outdoor drawings and watercolors, showing how artists employed them to interpret the countryside and portray sites of natural beauty. On Location: Drawing the Outdoors offers visitors a space to reflect on how the experiences and motivations of 19th-century artists still resonate today.",
+      "start_time": "2026-09-18T04:00:00+00:00",
+      "end_time": "2027-01-18T05:00:00+00:00",
+      "location_name": "Harvard Art Museums",
+      "location_address": "32 Quincy St., Cambridge",
+      "image_url": "https://www.trumba.com/i/DgDlFkdgNfRpF6Pc1pNDs1U2.jpg",
+      "source_id": "harvard_gazette",
+      "source_url": "https://harvardartmuseums.org/exhibitions/6562/on-location-drawing-the-outdoors?utm_source=gazette&utm_medium=listing&utm_campaign=On+Location&utm_id=On+Location%3A+Drawing+the+Outdoors",
+      "rsvp_url": null,
+      "tags": [
+        "exhibition",
+        "arts",
+        "design",
+        "multi-day",
+        "in-person",
+        "all-day",
+        "free"
+      ],
+      "rsvp_status": "none",
+      "liked": false,
+      "category": "arts",
+      "categories": [
+        "arts"
+      ],
+      "subcategories": [
+        "exhibition"
+      ],
+      "general_tags": [
+        "in-person",
+        "free",
+        "all-day",
+        "multi-day"
+      ],
+      "keywords": [
+        "19th-century-art",
+        "drawing",
+        "harvard-art-museums",
+        "landscapes",
+        "sketches",
+        "watercolors"
+      ]
+    }
+  ]
+}

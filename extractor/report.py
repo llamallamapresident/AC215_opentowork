@@ -7,11 +7,17 @@
                          repeats merged away by dedupe.py, with why
         failed.json      targets that failed, in targets.json format:
                          python main.py --targets <that file> re-runs just them
-        summary.json     per-target outcome, counts, and LLM token use
+        summary.json     per-target outcome, counts, LLM token use, and the run's
+                         provenance: run_id, the git commit, and hashes of the
+                         targets file and event schema it ran with
+                         (docs/data-versioning.md)
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import subprocess
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,9 +51,13 @@ class RunReport:
     failed_targets: list[Target] = field(default_factory=list)
 
     def __post_init__(self):
-        self.dir = Path(self.root) / "runs" / self.started_at.strftime("%Y%m%dT%H%M%SZ")
+        # The folder name is the run id. Every record posted in this run carries
+        # the run's start as `extracted_at`, so a stored event points back here.
+        self.run_id = self.started_at.strftime("%Y%m%dT%H%M%SZ")
+        self.dir = Path(self.root) / "runs" / self.run_id
         self.dir.mkdir(parents=True, exist_ok=True)
         self._events: list[dict] = []
+        self.provenance: dict = {}
 
     def _append(self, name: str, row: dict) -> None:
         with (self.dir / name).open("a", encoding="utf-8") as fh:
@@ -85,8 +95,10 @@ class RunReport:
         (self.dir / "failed.json").write_text(
             json.dumps([t.to_json() for t in self.failed_targets], indent=2) + "\n", encoding="utf-8")
         (self.dir / "summary.json").write_text(json.dumps({
+            "run_id": self.run_id,
             "started_at": self.started_at.isoformat(timespec="seconds"),
             "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "provenance": self.provenance,
             "targets": [asdict(r) for r in self.results],
         }, indent=2) + "\n", encoding="utf-8")
         return self.dir
@@ -101,3 +113,37 @@ class RunReport:
             "  ".join(cell.ljust(w) for cell, w in zip(row[:-1], widths)) + "  " + row[-1]
             for row in rows
         )
+
+
+# -- which code and data a run used -----------------------------------------------
+
+def sha256_of(path: Path | str | None) -> str | None:
+    """Hex digest of a file, or None when there is no file (targets from stdin)."""
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except (OSError, TypeError):
+        return None
+
+
+def git_commit() -> str | None:
+    """The commit this code is from: GIT_COMMIT when set (the Docker image bakes it
+    in at build time), else what git says about the checkout, else None."""
+    value = os.environ.get("GIT_COMMIT", "").strip()
+    if value and value != "unknown":
+        return value
+    try:
+        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                             timeout=5, cwd=Path(__file__).resolve().parent)
+        return out.stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def provenance(targets_path: str, event_schema_path: Path) -> dict:
+    """What goes into summary.json as `provenance` (docs/data-versioning.md)."""
+    return {
+        "git_commit": git_commit(),
+        "targets_file": None if targets_path == "-" else str(targets_path),
+        "targets_sha256": None if targets_path == "-" else sha256_of(targets_path),
+        "event_schema_sha256": sha256_of(event_schema_path),
+    }

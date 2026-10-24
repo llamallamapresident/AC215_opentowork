@@ -1,0 +1,23 @@
+extractor-1  | [extractor] 4 target(s) from /app/contracts/fixtures/targets.json -> http://backend:8000
+extractor-1  | [extractor] llm-service at http://llm-service:8001/v1 is in proxy mode
+extractor-1  | [extractor] harvard_seas: ok details: 1 event pages read, 0 reused; 1 descriptions, 0 places added
+extractor-1  | [extractor] harvard_hbs: ok details: 1 event pages read, 0 reused; 0 descriptions, 0 places added
+extractor-1  | [extractor] harvard_library: details model call failed for https://libcal.library.harvard.edu/event/17598392: gateway gave up after its own retry (502): {"detail":"upstream returned 503: {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}"}
+extractor-1  | [extractor] harvard_library: details model call failed for https://libcal.library.harvard.edu/event/17261796: gateway gave up after its own retry (502): {"detail":"upstream returned 503: {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}"}
+extractor-1  | [extractor] harvard_library: details model call failed for https://libcal.library.harvard.edu/event/17598688: gateway gave up after its own retry (502): {"detail":"upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. 
+extractor-1  | [extractor] harvard_library: ok details: 11 event pages read, 0 reused; 1 descriptions, 8 places added; 3 failed
+extractor-1  | [extractor] harvard_gazette: no details from https://us-japan.wcfia.harvard.edu/event/filtering-special-interests-how-institutions-shape-politics-trade-securitization: HTTP 403 fetching https://us-japan.wcfia.harvard.edu/event/filtering-special-interests-how-institutions-shape-politics-trade-securitization
+extractor-1  | [extractor] harvard_gazette: no details from https://mahindrahumanities.harvard.edu/event/greece-and-new-world-order?occ_id=0: HTTP 403 fetching https://mahindrahumanities.harvard.edu/event/greece-and-new-world-order?occ_id=0
+extractor-1  | [extractor] harvard_gazette: no details from https://cmes.fas.harvard.edu/event/nuclear-proliferation-middle-east-what-would-it-mean: HTTP 403 fetching https://cmes.fas.harvard.edu/event/nuclear-proliferation-middle-east-what-would-it-mean
+extractor-1  | [extractor] harvard_gazette: no details from https://harvardalumniforglobalwomensempowerment.cmail20.com/t/i-e-vtildtl-tdeldthhy-p/: robots.txt disallows https://harvardalumniforglobalwomensempowerment.cmail20.com/t/i-e-vtildtl-tdeldthhy-p/
+extractor-1  | [extractor] harvard_gazette: no details from https://us-japan.wcfia.harvard.edu/event/beyond-common-ground-how-everyday-places-solve-big-social-challenges: HTTP 403 fetching https://us-japan.wcfia.harvard.edu/event/beyond-common-ground-how-everyday-places-solve-big-social-challenges
+extractor-1  | [extractor] harvard_gazette: no details from https://us-japan.wcfia.harvard.edu/event/governing-technology-age-geopolitical-risk-economic-security-and-public-contestation-japan: HTTP 403 fetching https://us-japan.wcfia.harvard.edu/event/governing-technology-age-geopolitical-risk-economic-security-and-public-contestation-japan
+extractor-1  | [extractor] harvard_gazette: ok details: 2 event pages read, 0 reused; 0 descriptions, 0 places added; 6 failed
+extractor-1  | [extractor] report: /cache/runs/20261019T191443Z (LLM tokens this run: 18156)
+extractor-1  | 
+extractor-1  | source           method    status  found  ok   rejected  merged  new  updated  detail
+extractor-1  | harvard_seas     localist  ok      42     37   0         5       37   0        details: 1 event pages read, 0 reused; 1 descriptions, 0 places added
+extractor-1  | harvard_hbs      localist  ok      14     4    0         10      4    0        details: 1 event pages read, 0 reused; 0 descriptions, 0 places added
+extractor-1  | harvard_library  ics       ok      127    43   42        42      43   0        details: 11 event pages read, 0 reused; 1 descriptions, 8 places added
+extractor-1  | harvard_gazette  trumba    ok      559    141  0         418     141  0        details: 2 event pages read, 0 reused; 0 descriptions, 0 places added;
+extractor-1  | 

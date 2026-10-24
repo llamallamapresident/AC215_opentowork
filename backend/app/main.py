@@ -1,7 +1,6 @@
-"""STUB: Yardbird backend (FastAPI).
+"""Yardbird backend (FastAPI): the API in contracts/openapi.yaml.
 
-What it stubs: the backend API in contracts/openapi.yaml.
-What it does:
+Routes:
     GET  /health                    readiness: 200 with the database up, 503 without
     POST /auth/register             create an account, return a JWT
     POST /auth/login                exchange credentials for a JWT
@@ -13,6 +12,8 @@ What it does:
     DELETE /events/{id}/rsvp        remove from the caller's list
     GET  /me/rsvps                  the caller's list, upcoming only, soonest first
     GET  /tags                      the taxonomy (contracts/taxonomy.json) with per-tag counts
+    POST /ask                       a question about upcoming events: retrieval over pgvector
+                                    (app/rag.py), then the model answers from the retrieved chunks
     GET  /admin/events              every stored event, searchable, with moderation state and counts
     POST /admin/events              add an event by hand (source_id "manual")
     GET  /admin/events/{id}         one event as the admin sees it
@@ -31,10 +32,10 @@ What it does:
 Auth is real: every route above except /health and /auth/* acts as whoever the
 bearer token identifies. /admin/* additionally needs role "admin" and answers
 403 otherwise. Ingest is public because the spec marks it `security: []`.
-What the real version should do: cursor paging and per-user ranking on /feed
-(MVP: weight by the sources the user likes); a service credential on ingest;
-and POST /ask backed by pgvector plus the LLM at LLM_BASE_URL.
+Still to do: cursor paging and per-user ranking on /feed (MVP: weight by the
+sources the user likes), and a service credential on ingest.
 """
+import hashlib
 import json
 import logging
 import os
@@ -55,10 +56,13 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 load_dotenv()
 
-from . import db, enrich, keywords, security, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
+from . import db, enrich, keywords, llm, rag, security, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
 
 CONTRACTS_DIR = Path(os.environ.get("CONTRACTS_DIR", Path(__file__).resolve().parents[2] / "contracts"))
 EVENT_SCHEMA = json.loads((CONTRACTS_DIR / "event.schema.json").read_text(encoding="utf-8"))
+# Logged at startup with the migration revision and the taxonomy version, so a
+# log says which data versions this process ran with (docs/data-versioning.md).
+EVENT_SCHEMA_SHA256 = hashlib.sha256((CONTRACTS_DIR / "event.schema.json").read_bytes()).hexdigest()
 event_validator = Draft202012Validator(EVENT_SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER)
 # Version and group labels come from the file; the tags themselves are read
 # from the table, which startup keeps in step with the file.
@@ -87,12 +91,16 @@ async def lifespan(_: FastAPI):
     try:
         with db.connect() as conn:
             logger.info("taxonomy synced: %s", taxonomy.sync(conn, TAXONOMY))
+            revision = conn.execute("SELECT version_num FROM alembic_version").fetchone()
+        logger.info("data versions: git_commit=%s schema_revision=%s taxonomy_version=%s event_schema_sha256=%s",
+                    os.environ.get("GIT_COMMIT") or "unknown", revision["version_num"] if revision else None,
+                    TAXONOMY.get("version"), EVENT_SCHEMA_SHA256[:12])
     except Exception:
         logger.exception("could not sync the taxonomy at startup; the tags table keeps its last contents")
     yield
 
 
-app = FastAPI(title="Yardbird backend (stub)", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Yardbird backend", version="0.2.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_ORIGIN, "http://localhost:5173", "http://127.0.0.1:5173"],
@@ -168,6 +176,11 @@ class EventTagSet(BaseModel):
     categories: list[str] = Field(min_length=1, max_length=2)
     subcategories: list[str] = Field(default_factory=list, max_length=3)
     general_tags: list[str] = Field(default_factory=list)
+
+
+class AskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=1, max_length=2000)
 
 
 class ManualEvent(BaseModel):
@@ -513,6 +526,28 @@ def get_tags(_: dict = Depends(get_current_user)):
         "categories": list(categories.values()),
         "general": [{**tag(r), "group": r["tag_group"]} for r in rows if r["kind"] == "general"],
     }
+
+@app.post("/ask")
+def ask(body: AskRequest, user: dict = Depends(get_current_user)):
+    """One question about upcoming events, answered from retrieved chunks (app/rag.py).
+
+    Synchronous: an embeddings call, one index lookup, one chat completion, a few
+    seconds. 503 while llm-service cannot give real answers, 502 when the model
+    fails; both are final for this question (the gateway already retried).
+    """
+    with db.connect() as conn, llm_client() as client:
+        mode = llm.gateway_mode(client)
+        if mode is None:
+            raise HTTPException(status_code=503, detail="llm-service is unreachable")
+        if mode == "stub" and not rag.ALLOW_STUB:
+            raise HTTPException(status_code=503, detail="llm-service is in stub mode; set UPSTREAM_* on it for "
+                                                        "the real model (LLM_ALLOW_STUB=true on the backend accepts "
+                                                        "placeholder answers for development)")
+        try:
+            result = rag.answer(conn, client, user["id"], body.question)
+        except llm.LLMError as exc:
+            raise HTTPException(status_code=502, detail=f"the model could not answer: {exc}") from exc
+    return {"answer": result.answer, "events": [to_event_card(r) for r in result.events]}
 
 
 # -- admin --------------------------------------------------------------------

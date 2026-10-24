@@ -27,7 +27,7 @@ from cache import Cache
 from fetch import Fetcher
 from ingest import IngestError, post_events
 from pipeline import Context, run_target
-from report import RunReport
+from report import RunReport, provenance
 from targets import load_targets
 from validate import Checker
 
@@ -63,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     event_schema = json.loads(config.EVENT_SCHEMA_FILE.read_text(encoding="utf-8"))
     cache = Cache(config.CACHE_DIR, keep=config.SNAPSHOTS_KEPT)
     report = RunReport(config.CACHE_DIR)
+    report.provenance = provenance(args.targets, config.EVENT_SCHEMA_FILE)
     fetcher = Fetcher(cache, offline=args.offline)
     ctx = Context(
         fetcher=fetcher, http=http, cache=cache, checker=Checker(event_schema, now), report=report,

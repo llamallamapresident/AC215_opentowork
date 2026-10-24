@@ -11,15 +11,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      # The same uv version the Dockerfiles pin, installing from the same lockfile.
+      - uses: astral-sh/setup-uv@v6
         with:
+          version: "0.12.9"
           python-version: "3.12"
+          enable-cache: true
 
       - name: Install dependencies
         working-directory: extractor
-        run: pip install -r requirements-dev.txt
+        run: uv sync --frozen
 
       # Saved pages and API responses only: no network, no LLM key, no backend.
       - name: Run tests
         working-directory: extractor
-        run: python -m pytest -q
+        run: uv run pytest -q

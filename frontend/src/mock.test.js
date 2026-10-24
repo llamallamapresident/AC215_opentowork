@@ -329,3 +329,26 @@ describe('admin users', () => {
     await expect(mock.adminSetRole(1, 'owner')).rejects.toMatchObject({ status: 422 })
   })
 })
+
+describe('ask', () => {
+  beforeEach(() => signUp('a@college.edu'))
+
+  it('answers from the fixture events that share words with the question', async () => {
+    const { answer, events } = await mock.ask('career fair')
+    expect(typeof answer).toBe('string')
+    expect(events.length).toBeGreaterThan(0)
+    for (const field of EVENT_CARD_FIELDS) expect(events[0]).toHaveProperty(field)
+    expect(events[0].title.toLowerCase()).toContain('career')
+  })
+
+  it('returns no events when nothing matches', async () => {
+    const { events } = await mock.ask('zzzz qqqq')
+    expect(events).toEqual([])
+  })
+
+  it('refuses an empty question and a signed-out caller', async () => {
+    await expect(mock.ask('   ')).rejects.toMatchObject({ status: 422 })
+    clearSession()
+    await expect(mock.ask('anything')).rejects.toMatchObject({ status: 401 })
+  })
+})

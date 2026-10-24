@@ -10,8 +10,10 @@ Reads that reach a user go through the `events_effective` view (migration
 The extractor's upsert only ever touches the scraped columns, so an edit made
 in the admin UI survives the next scraping run.
 
-What the real version should do: pool connections, and add a pgvector
-`embedding` column on events as its own migration.
+The RAG index (event_chunks, pgvector) is written and read by app/rag.py;
+migration 0009 creates it.
+
+What the real version should do: pool connections.
 """
 import os
 

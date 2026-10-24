@@ -17,12 +17,12 @@ docker compose up --build                 # runs once after the backend is healt
 docker compose logs extractor             # ends with a per-source table: found / ok / rejected / new / updated
 EXTRACTOR_ARGS=--fixtures docker compose up extractor   # offline: post the 25 fixture events instead
 
-cd extractor && cp .env.example .env && pip install -r requirements.txt
-python main.py --dry-run                  # extract everything, post nothing, write the report
-python main.py --only harvard_seas,harvard_gazette
-python main.py --targets path/to/crawler-output.json
-python main.py --offline                  # replay the last saved snapshots, no fetching
-python main.py --force                    # call the LLM even for pages whose text has not changed
+cd extractor && cp .env.example .env && uv sync      # .venv from pyproject.toml + uv.lock
+uv run python main.py --dry-run           # extract everything, post nothing, write the report
+uv run python main.py --only harvard_seas,harvard_gazette
+uv run python main.py --targets path/to/crawler-output.json
+uv run python main.py --offline           # replay the last saved snapshots, no fetching
+uv run python main.py --force             # call the LLM even for pages whose text has not changed
 ```
 
 LLM targets need llm-service in proxy mode: put `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` in the repo-root `.env` (copy `.env.example`), which compose reads. A key in `llm-service/.env` is not seen by compose. Checked on 2026-10-15 with the real model: Career Services, HKS and the i-lab gave 44 events, none rejected, about 29k tokens (1–2 cents), in 40 s, with correct offsets after DST ends. With the gateway in stub mode they are **skipped**, because stub mode makes up values and those would reach the feed. The structured sources need no LLM and work from a fresh clone, given internet access.
@@ -32,7 +32,7 @@ To exercise the LLM path without a key, [`dev/fake_gemini.py`](dev/fake_gemini.p
 Tests use saved pages and API responses, so they need no network, key or backend:
 
 ```bash
-pip install -r requirements-dev.txt && python -m pytest -q
+uv sync && uv run pytest -q
 ```
 
 ## Input: targets (from Daniel's crawler, or `contracts/fixtures/targets.json`)
@@ -114,7 +114,7 @@ Each run writes `CACHE_DIR/runs/<timestamp>/`:
 | `accepted.jsonl` | Accepted records, with any warnings |
 | `rejected.jsonl` | Rejected candidates, with the reason |
 | `failed.json` | Failed targets, in targets format: `python main.py --targets …/failed.json` re-runs just those |
-| `summary.json` | Per-target counts and LLM token use |
+| `summary.json` | Per-target counts and LLM token use, plus `run_id` and `provenance`: the git commit the image was built from, and SHA-256 hashes of the targets file and the event schema it ran with. Every record posted in the run carries the run's start as `extracted_at`, which is the run id, so a stored event points back to its run folder (see [`docs/data-versioning.md`](../docs/data-versioning.md)) |
 
 In Docker, `CACHE_DIR` is the `extractor-cache` volume; read it with `docker compose run --rm --entrypoint sh extractor -c 'ls /cache/runs'`. `docker compose down -v` wipes it along with the database.
 

@@ -1,0 +1,54 @@
+name: backend
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Backend tests
+    runs-on: ubuntu-latest
+
+    # The tests talk to a real Postgres (see backend/tests/conftest.py). The
+    # same pgvector image as docker-compose.yml, so migration 0009's
+    # `CREATE EXTENSION vector` works here too.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: yardbird
+          POSTGRES_PASSWORD: yardbird
+          POSTGRES_DB: yardbird
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U yardbird -d yardbird"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      DATABASE_URL: postgresql://yardbird:yardbird@localhost:5432/yardbird
+      JWT_SECRET: ci-only-secret-that-is-at-least-32-bytes-long
+      # The classifier and /ask tests use a fake gateway; nothing here needs llm-service.
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.9"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        working-directory: backend
+        run: uv sync --frozen
+
+      - name: Apply migrations
+        working-directory: backend
+        run: uv run alembic upgrade head
+
+      - name: Run tests
+        working-directory: backend
+        run: uv run pytest -q

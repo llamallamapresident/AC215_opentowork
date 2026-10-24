@@ -1,0 +1,17 @@
+# Gemini free-tier quota exhaustion seen during the first run attempt, 2026-10-19 ~19:06 UTC
+# llm-service (the gateway) retried three times with backoff per call, then answered 502 to the extractor,
+# which logged the failure for that page and moved on. No caller retried on top of the gateway.
+
+llm-service-1  | 2026-10-19T19:05:59.915250295Z INFO:     172.19.0.6:38500 - "POST /v1/chat/completions HTTP/1.1" 200 OK
+llm-service-1  | 2026-10-19T19:06:31.708142923Z INFO llm-service: schema simplified for upstream, 1 constraint(s) dropped: $: additionalProperties=False
+llm-service-1  | 2026-10-19T19:06:51.949033776Z INFO httpx: HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 429 Too Many Requests"
+llm-service-1  | 2026-10-19T19:06:51.960143955Z WARNING llm-service.upstream: upstream attempt 1/3 failed, retrying in 1.2s: upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Qu
+llm-service-1  | 2026-10-19T19:06:53.388983722Z INFO httpx: HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 429 Too Many Requests"
+llm-service-1  | 2026-10-19T19:06:53.390204793Z WARNING llm-service.upstream: upstream attempt 2/3 failed, retrying in 2.4s: upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Qu
+llm-service-1  | 2026-10-19T19:06:55.973660829Z INFO httpx: HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 429 Too Many Requests"
+llm-service-1  | 2026-10-19T19:06:55.975574767Z ERROR llm-service.upstream: upstream failed after 3 attempts: upstream returned 429: {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded fo
+
+Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 500, model: gemini-3.5-flash-lite\nPlease retry in 11h53m7.509177889s.
+
+extractor-1  | harvard_gazette  trumba    ok      559    141  0         418     141  0        details: 2 event pages read, 0 reused; 0 descriptions, 0 places added;
+extractor-1  | 

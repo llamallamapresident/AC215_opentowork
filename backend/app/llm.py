@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 import httpx
 
@@ -22,6 +23,23 @@ LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 # Empty: let the gateway use its pinned model.
 LLM_MODEL = os.environ.get("LLM_MODEL", "")
 LLM_TIMEOUT_S = float(os.environ.get("LLM_TIMEOUT_S", "180"))
+# Minimum seconds between model calls from this process. The classifier and the
+# embedder fire one call after another, which trips a free-tier per-minute limit
+# (15 for Gemini's lite model); 4.5 keeps under it. 0 means no pacing, the
+# default, which is right for the API process answering /ask. This is pacing,
+# not retrying: the gateway still owns retries.
+LLM_MIN_INTERVAL_S = float(os.environ.get("LLM_MIN_INTERVAL_S", "0"))
+_last_call = 0.0
+
+
+def _pace() -> None:
+    global _last_call
+    if LLM_MIN_INTERVAL_S <= 0:
+        return
+    wait = _last_call + LLM_MIN_INTERVAL_S - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    _last_call = time.monotonic()
 
 
 class LLMError(Exception):
@@ -59,6 +77,7 @@ def chat_json(client: httpx.Client, messages: list[dict], *, schema_name: str, s
         body["model"] = LLM_MODEL
     headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
 
+    _pace()
     try:
         response = client.post(f"{LLM_BASE_URL}/chat/completions", json=body, headers=headers,
                                timeout=LLM_TIMEOUT_S)
@@ -86,3 +105,51 @@ def chat_json(client: httpx.Client, messages: list[dict], *, schema_name: str, s
         str(payload.get("model") or LLM_MODEL or "unknown"),
         int(response.headers.get("X-Yardbird-Retries", 0) or 0),
     )
+
+
+# Fixed by team decision (docs/decisions/0001-llm-serving.md); the gateway pins
+# it too. Checked on every response so a wrong upstream cannot fill the index
+# with vectors of another size.
+EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "768"))
+# Empty: the gateway's pinned embedding model.
+EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "")
+
+
+def embed(client: httpx.Client, texts: list[str]) -> tuple[list[list[float]], dict, str]:
+    """One embeddings call for `texts`, in order.
+
+    Returns (vectors, usage, model). Raises LLMError on any failure, including
+    a vector of the wrong dimension. No retries here either.
+    """
+    body: dict = {"input": texts}
+    if EMBEDDING_MODEL:
+        body["model"] = EMBEDDING_MODEL
+    headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
+
+    _pace()
+    try:
+        response = client.post(f"{LLM_BASE_URL}/embeddings", json=body, headers=headers, timeout=LLM_TIMEOUT_S)
+    except httpx.HTTPError as exc:
+        raise LLMError(f"could not reach the LLM at {LLM_BASE_URL}: {exc}") from exc
+
+    if response.status_code == 502:
+        raise LLMError(f"gateway gave up after its own retry (502): {response.text[:300]}")
+    if response.status_code == 429:
+        raise LLMError("gateway rate limit (429); run again later")
+    if response.status_code != 200:
+        raise LLMError(f"embeddings returned HTTP {response.status_code}: {response.text[:300]}")
+
+    try:
+        payload = response.json()
+        data = sorted(payload["data"], key=lambda d: int(d["index"]))
+        vectors = [[float(x) for x in d["embedding"]] for d in data]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise LLMError(f"embeddings response was not the expected JSON: {exc}") from exc
+
+    if len(vectors) != len(texts):
+        raise LLMError(f"asked for {len(texts)} embeddings, got {len(vectors)}")
+    bad = [len(v) for v in vectors if len(v) != EMBEDDING_DIM]
+    if bad:
+        raise LLMError(f"embedding dimension {bad[0]} is not the pinned {EMBEDDING_DIM}")
+
+    return vectors, payload.get("usage") or {}, str(payload.get("model") or EMBEDDING_MODEL or "unknown")
