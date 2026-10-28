@@ -13,6 +13,14 @@ import httpx
 import config
 
 
+# ----------------------------------------------------------------------------
+# In plain words: handing events to the backend
+#
+#     accepted records --> batches of 100 --> POST /api/v1/events/ingest
+#                      <-- {"inserted": 3, "updated": 97}
+#
+# 422 means the backend refused a batch; any error stops this target only.
+# ----------------------------------------------------------------------------
 class IngestError(Exception):
     pass
 

@@ -17,6 +17,16 @@ import config
 from cache import Cache
 
 
+# ----------------------------------------------------------------------------
+# In plain words: every download goes through here
+#
+#     url --> robots.txt allows it? --> wait if we hit this host < 1 s ago
+#         --> download (httpx, or a real browser via Playwright if asked)
+#         --> save a copy (snapshot) --> Document(url, body)
+#
+# With --offline, the download is skipped and the latest snapshot is replayed,
+# which is how tests and debugging work without the network.
+# ----------------------------------------------------------------------------
 class FetchError(Exception):
     pass
 
@@ -50,18 +60,21 @@ class Fetcher:
 
     def get(self, source_id: str, url: str, *, method: str = "httpx", expect: str = "html") -> Document:
         """Fetch url (or replay its latest snapshot when offline) and snapshot the body."""
+        # --offline: no network at all, replay the newest saved copy of this URL.
         if self.offline:
             snap = self.cache.latest_snapshot(source_id, url)
             if snap is None:
                 raise FetchError(f"offline and no snapshot of {url}")
             return Document(url, snap.read_text(encoding="utf-8"), expect, from_snapshot=True)
 
+        # Politeness first: obey robots.txt, then space out requests to one host.
         self._check_robots(url)
         self._wait_for_host(url)
         if method == "playwright":
             final_url, body = self._get_playwright(url)
         else:
             final_url, body = self._get_httpx(url)
+        # Keep a copy of what we downloaded (last 5 per URL), for --offline and new tests.
         self.cache.save_snapshot(source_id, url, body, expect if expect in ("json", "ics") else "html")
         return Document(final_url, body, expect)
 
@@ -122,6 +135,8 @@ class Fetcher:
         if robots is not None and not robots.can_fetch(config.USER_AGENT, url):
             raise FetchError(f"robots.txt disallows {url}")
 
+    # Toy example: two requests to events.seas.harvard.edu 0.3 s apart -> sleep 0.7 s
+    # before the second one. If robots.txt asks for a longer Crawl-Delay, that wins.
     def _wait_for_host(self, url: str) -> None:
         host = urlsplit(url).netloc
         robots = self._robots_for(url)

@@ -17,6 +17,24 @@ from zoneinfo import ZoneInfo
 
 from tags import tag_event
 
+# ----------------------------------------------------------------------------
+# In plain words: from rough draft to final record
+#
+# A Candidate is the rough draft: the event exactly as one parser read it, in
+# that source's own format. to_event() turns any Candidate, from any parser,
+# into the one shape the backend accepts (contracts/event.schema.json):
+#
+#     Candidate(title, start="2026-11-04T18:00", url=..., hints=[...])
+#         |  parse_time        attach the right time zone and DST offset
+#         |  make_external_id  give it a stable ID so re-runs update, not duplicate
+#         |  guess_category    career / academic / social / other
+#         |  tag_event         tags from a fixed vocabulary (tags.py)
+#         v
+#     {"source_id", "external_id", "title", "start_time": "2026-11-04T18:00:00-05:00", ...}
+#
+# Parsers only report what the source says; every rule that must be the same for
+# all sources lives here.
+# ----------------------------------------------------------------------------
 # How much each method is trusted before warnings are subtracted.
 BASE_CONFIDENCE = {"localist": 0.98, "trumba": 0.97, "tribe": 0.97, "ics": 0.95, "jsonld": 0.95, "llm": 0.75}
 WARNING_PENALTY = 0.1
@@ -83,6 +101,11 @@ def strip_html(value: str | None) -> str | None:
 _DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+# Toy example (a real mismatch from our eval): an HKS talk on Nov 4 at 6 pm.
+#   The model, asked for offsets, wrote 18:00-04:00. But daylight saving ended Nov 1,
+#   so Boston is -05:00 that day. Now the model only gives "2026-11-04T18:00" and
+#   this function attaches America/New_York, giving 2026-11-04T18:00:00-05:00.
+#   Feeds (Localist, Trumba...) are trusted: their offsets are kept.
 def parse_time(value: str, tz: ZoneInfo, *, trust_offset: bool) -> tuple[datetime, bool]:
     """Return (aware datetime in tz, is_date_only).
 
@@ -153,6 +176,12 @@ def http_url(url: str | None) -> str | None:
 
 # -- ids ------------------------------------------------------------------
 
+# Toy examples, one per rule below:
+#   1. Localist event instance 123                -> "localist-123"
+#   2. https://Careers.example.edu/events/resume/?utm_source=x on Oct 22
+#                                                 -> "https://careers.example.edu/events/resume@2026-10-22"
+#   3. no ID and no link                          -> "h-77c2a934..." (hash of time|place|title)
+# The same event always gets the same ID, so the next run's post updates its row.
 def make_external_id(c: Candidate, start_local: datetime, tz: ZoneInfo) -> str:
     """Stable id of the event within its source; (source_id, external_id) is the upsert key.
 
@@ -196,6 +225,9 @@ _KEYWORDS = {
 _KEYWORD_RE = {cat: re.compile(rf"\b({pattern})", re.I) for cat, pattern in _KEYWORDS.items()}
 
 
+# Weighted keyword vote. Source labels count 3x, the title 2x, the description 0.5x.
+# Toy example: title "Resume Workshop" gives career 2.0 ("resume") and academic 2.0
+# ("workshop"), a tie; "Bring your resume" in the description adds career 0.5 -> career.
 def guess_category(texts: list[tuple[float, str]], default: str | None) -> str:
     """Score keyword hits; source labels (hints) and the title count, the description less."""
     scores = {cat: 0.0 for cat in _KEYWORD_RE}
@@ -213,6 +245,7 @@ def guess_category(texts: list[tuple[float, str]], default: str | None) -> str:
 def to_event(c: Candidate, *, source_id: str, listing_url: str, tz: ZoneInfo,
              default_category: str | None, extracted_at: str) -> dict:
     """Build the event.schema.json record. Raises ValueError if a time is unreadable."""
+    # Feeds' own offsets are trusted; the model's are not (see parse_time).
     trust = c.method != "llm"
     start, start_is_date = parse_time(c.start, tz, trust_offset=trust)
     end = None
@@ -249,6 +282,8 @@ def to_event(c: Candidate, *, source_id: str, listing_url: str, tz: ZoneInfo,
             "lng": c.lng,
         }
 
+    # Confidence: how much we trust the method (Localist 0.98 ... LLM 0.75), minus 0.1
+    # for every warning raised while cleaning this record (e.g. a link was dropped).
     confidence = max(0.1, BASE_CONFIDENCE.get(c.method, 0.5) - WARNING_PENALTY * len(c.warnings))
     record = {
         "source_id": source_id,

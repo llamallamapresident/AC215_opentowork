@@ -31,6 +31,20 @@ from report import RunReport, provenance
 from targets import load_targets
 from validate import Checker
 
+# ----------------------------------------------------------------------------
+# In plain words: the extractor's start button
+#
+# main.py reads the command-line flags, builds the shared tools for one run
+# (the cache, the fetcher, the checker, the report), then hands every target to
+# pipeline.run_target() one at a time. At the end it writes the run report and
+# prints the per-source table.
+#
+#     targets.json --> [ pipeline.run_target(target) for each target ] --> report + table
+#
+# Reading order if you are new to this folder:
+#     main.py -> pipeline.py -> fetch.py -> parsers/ -> details.py
+#             -> normalize.py + tags.py -> validate.py -> dedupe.py -> ingest.py -> report.py
+# ----------------------------------------------------------------------------
 log = logging.getLogger("extractor")
 
 
@@ -47,6 +61,9 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="[extractor] %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
+    # One HTTP client for talking to OUR services (llm-service and the backend).
+    # Web pages are fetched by a separate client inside Fetcher (fetch.py), which adds the
+    # politeness rules (robots.txt, delays) that our own services do not need.
     http = httpx.Client(headers={"User-Agent": config.USER_AGENT})
     if args.fixtures:
         return post_fixtures(http)
@@ -59,6 +76,9 @@ def main(argv: list[str] | None = None) -> int:
         log.error("no targets to run")
         return 1
 
+    # One clock for the whole run. Every event posted in this run gets the same
+    # `extracted_at`, which is also the name of the run's report folder, so any event in
+    # the database can be traced back to the exact run (and page snapshot) it came from.
     now = datetime.now(timezone.utc)
     event_schema = json.loads(config.EVENT_SCHEMA_FILE.read_text(encoding="utf-8"))
     cache = Cache(config.CACHE_DIR, keep=config.SNAPSHOTS_KEPT)
@@ -73,6 +93,8 @@ def main(argv: list[str] | None = None) -> int:
     log.info("%d target(s) from %s -> %s%s", len(targets), args.targets, config.BACKEND_URL,
              " (dry run)" if args.dry_run else "")
     try:
+        # Targets run one after another. Each one fails on its own (pipeline.run_target
+        # catches the error), so a broken site never stops the rest of the run.
         for target in targets:
             run_target(target, ctx)
     finally:

@@ -38,11 +38,29 @@ class Verdict:
     candidate: Candidate | None = None
 
 
+# ----------------------------------------------------------------------------
+# In plain words: the security line every event walks through
+#
+# Gates, in order; the first one that fails rejects the event, with a reason
+# that goes into the run's rejected.jsonl:
+#
+#     cancelled? -> real title? -> has a start? -> [LLM only] title on the page?
+#     -> [LLM only] drop links not on the page -> normalize (unreadable time?)
+#     -> already over? -> > 400 days ahead (misread year)? -> matches the schema?
+#     -> already seen in this run? -> ACCEPTED
+#
+# The schema check uses the same validator as the backend. The backend rejects a
+# whole batch if one record is bad, so a bad record must be stopped here.
+# ----------------------------------------------------------------------------
 def _norm(text: str) -> str:
     text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode()
     return " " + re.sub(r"[^a-z0-9]+", " ", text.lower()).strip() + " "
 
 
+# The hallucination check. Toy examples:
+#   "Coffee Chat with Bain" vs page "Upcoming: Coffee Chat with Bain & Company" -> True
+#   "AI Gala 2026" (made up) vs the same page                               -> False, rejected
+# Exact match after normalizing case/punctuation, or >= 80% of the title's words on the page.
 def title_on_page(title: str, page_text: str) -> bool:
     norm_title, norm_page = _norm(title), _norm(page_text)
     if norm_title.strip() and norm_title in norm_page:
@@ -79,6 +97,7 @@ class Checker:
         if c.method == "llm" and page is not None:
             if not title_on_page(title, page.text):
                 return reject(f"title not found in the page text (possible hallucination): {title!r}")
+            # The model may only give links that really appear on the page it read.
             on_page = {canonical_url(u) for u in page.urls}
             for attr in ("url", "rsvp_url", "image_url"):
                 value = getattr(c, attr)

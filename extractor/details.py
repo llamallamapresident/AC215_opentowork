@@ -40,6 +40,19 @@ from validate import title_on_page
 
 log = logging.getLogger("extractor")
 
+# ----------------------------------------------------------------------------
+# In plain words: reading each event's own page
+#
+#     listing says:  "Resume Workshop - Oct 22, 4 PM"   (no description, no room)
+#     event page:    full description, "Smith Campus Center 350"
+#                  -> 1. schema.org markup on the page?  use it
+#                  -> 2. else one small model call (description, venue, address),
+#                        each value kept only if its words are on the page
+#                  -> 3. still no description? the page's <meta description>
+#
+# Answers are cached by URL for 72 hours, and a failed page only costs those extra
+# fields: the event is still posted with what the listing gave.
+# ----------------------------------------------------------------------------
 # Detail pages are one event; their text is short. Cut long ones well below a listing's limit.
 DETAIL_MAX_CHARS = 30000
 _ONLINE = re.compile(r"\b(online|virtual|zoom|webinar|livestream|live stream|teams)\b", re.I)
@@ -54,6 +67,8 @@ class DetailStats:
     places: int = 0        # events that got a place or an address
 
 
+# Every LLM-read event (a listing line is only a summary), plus any feed event
+# missing its description, or missing its place while not online.
 def wants_details(c: Candidate) -> bool:
     """Whether this event's own page could add something."""
     if c.method == "llm":

@@ -18,6 +18,17 @@ from jsonschema import Draft202012Validator
 import config
 
 
+# ----------------------------------------------------------------------------
+# In plain words: a Target is one line of the to-do list
+#
+# One entry of targets.json = "go read this page, this way". Toy example:
+#
+#     {"source_id": "harvard_seas", "url": "https://events.seas.harvard.edu/",
+#      "kind": "html", "geo_hint": null, "discovered_at": "...", "parse": "localist"}
+#
+# Only the first five fields are required (what the crawler will emit); the
+# rest have defaults, so `parse` falls back to "auto" (JSON-LD if present, else LLM).
+# ----------------------------------------------------------------------------
 @dataclass
 class Target:
     source_id: str
@@ -48,6 +59,9 @@ def load_targets(path: str | Path) -> list[Target]:
     if not isinstance(items, list):
         raise ValueError("targets file must be a JSON array")
 
+    # Check the whole file before doing any work, and report every problem at once
+    # (bad field, unknown time zone, the same page listed twice) instead of
+    # failing halfway through a run.
     schema = json.loads(config.TARGET_SCHEMA_FILE.read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
     errors = [

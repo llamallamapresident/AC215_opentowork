@@ -44,6 +44,14 @@ from validate import Checker
 log = logging.getLogger("extractor")
 
 
+# ----------------------------------------------------------------------------
+# In plain words: the run's toolbox
+#
+# Context bundles everything a step might need (the fetcher, the cache, the
+# checker, the report, the clock, the flags). It is passed to every step, so no
+# step reaches for global state. `llm_mode` asks llm-service once per run whether
+# it is talking to the real model ("proxy") or making things up ("stub").
+# ----------------------------------------------------------------------------
 @dataclass
 class Context:
     fetcher: Fetcher
@@ -69,6 +77,8 @@ class Context:
         return self._llm_mode
 
 
+# The safety net around one target: whatever goes wrong inside _run() is written
+# into the report (and the target into failed.json), and the run moves on.
 def run_target(t: Target, ctx: Context) -> TargetResult:
     result = TargetResult(t.source_id, t.url)
     ctx.report.results.append(result)
@@ -83,16 +93,33 @@ def run_target(t: Target, ctx: Context) -> TargetResult:
     return result
 
 
+# ----------------------------------------------------------------------------
+# In plain words: one target, start to finish
+#
+#     1. FETCH + PARSE   get raw events ("candidates") by the cheapest exact route:
+#                          a feed/API parser, JSON-LD markup in the page, or the LLM
+#     2. DETAILS         open each event's own page to fill a missing description/place
+#     3. CHECK           normalize each candidate into a schema record and accept/reject it
+#     4. DEDUPE          fold repeats (a weekly series, the same event from two sites)
+#     5. POST            send what is left to the backend's ingest endpoint
+#
+# Toy example, Career Services (an LLM source):
+#     every listing page (~17) -> 158 candidates -> details fill descriptions
+#     -> 0 rejected -> 23 merged as repeats -> 135 posted (Oct 19 run)
+# ----------------------------------------------------------------------------
 def _run(t: Target, ctx: Context, result: TargetResult) -> None:
     notes: list[str] = []
     # Each candidate with the page it came from: model output is checked against the
     # text of its own page (validate.py). None for structured methods.
     found: list[tuple[Candidate, llm.PreparedPage | None]]
 
+    # Step 1, route A: the target names a feed/API parser (localist, trumba, tribe, ics).
     if t.parse in FEEDS:
         result.method = t.parse
         found = [(c, None) for c in FEEDS[t.parse](t, ctx)]
     else:
+        # Route B/C: fetch the page, look for schema.org Event markup (JSON-LD) first,
+        # and only fall back to the LLM when the page has none.
         doc = ctx.fetcher.get(t.source_id, t.url, method=t.fetch)
         candidates = jsonld.parse(doc.body, doc.url) if t.parse in ("auto", "jsonld") else []
         if t.parse == "jsonld" or (t.parse == "auto" and candidates):
@@ -106,7 +133,8 @@ def _run(t: Target, ctx: Context, result: TargetResult) -> None:
             if found is None:
                 return
 
-    # Each event's own page, for the description and place the listing or feed left out.
+    # Step 2 (details.py): each event's own page, for the description and place the
+    # listing or feed left out. Changes the candidates in place.
     stats = details.enrich(found, t=t, ctx=ctx, result=result)
     if stats.read or stats.reused:
         notes.append(f"details: {stats.read} event pages read, {stats.reused} reused; "
@@ -115,6 +143,9 @@ def _run(t: Target, ctx: Context, result: TargetResult) -> None:
 
     candidates = [c for c, _ in found]
     result.candidates = len(candidates)
+    # Step 3: every candidate gets a Verdict (accepted + record, or rejected + reason).
+    # `page` is passed for LLM candidates so their title and links can be checked
+    # against the text the model actually read.
     verdicts = [
         ctx.checker.check(c, source_id=t.source_id, listing_url=t.url, tz=t.tz,
                           default_category=t.category, extracted_at=ctx.extracted_at, page=page)
@@ -122,6 +153,8 @@ def _run(t: Target, ctx: Context, result: TargetResult) -> None:
     ]
     accepted = [v.record for v in verdicts if v.accepted]
     result.rejected = len(verdicts) - len(accepted)
+    # Step 4: two dedupe passes. First within this source (recurring series),
+    # then against everything earlier sources in this run already posted.
     accepted, repeats = collapse_series(accepted)
     accepted, copies = ctx.cross_source.filter(accepted)
     ctx.report.record(t, verdicts, accepted, repeats + copies)
@@ -130,6 +163,8 @@ def _run(t: Target, ctx: Context, result: TargetResult) -> None:
     if not candidates:
         notes.append("no events found on the page")
 
+    # Step 5: post (unless --dry-run). The backend upserts on (source_id, external_id),
+    # so re-posting an event updates its row instead of adding a second one.
     if ctx.dry_run:
         result.status = "dry-run"
     else:
@@ -141,6 +176,8 @@ def _run(t: Target, ctx: Context, result: TargetResult) -> None:
     result.detail = "; ".join(notes)
 
 
+# Lookup table: parse method -> "fetch and parse this target". Each entry returns a
+# list of Candidates. Adding a new platform = one parser module + one line here.
 FEEDS = {
     "localist": lambda t, ctx: localist.parse(localist.fetch_pages(t.source_id, t.url, ctx.fetcher), ctx.now),
     "trumba": lambda t, ctx: trumba.parse(trumba.fetch(t.source_id, t.url, ctx.fetcher, ctx.now)),
@@ -158,6 +195,11 @@ def _llm_pages(t: Target, ctx: Context, doc, result: TargetResult,
     A failure on a later page keeps what the earlier pages found; one on the first
     page fails the target. None means the target was skipped (stub mode).
     """
+    # Toy example of the loop below (Career Services):
+    #   /events/ -> /events/page/2/ -> ... -> /events/page/17/ (no "next" link) -> stop
+    # Each page is cleaned, then either reused from the cache (same text as last run)
+    # or sent to the model once. Stop early if a page's events are all past the
+    # lookahead window (listings are soonest first), or after MAX_LISTING_PAGES.
     found: list[tuple[Candidate, llm.PreparedPage]] = []
     horizon = (ctx.now + timedelta(days=config.LOOKAHEAD_DAYS)).date().isoformat()
     seen_urls: set[str] = set()
@@ -170,6 +212,8 @@ def _llm_pages(t: Target, ctx: Context, doc, result: TargetResult,
             notes.append(f"page {number} text cut to {config.LLM_MAX_CHARS} characters")
         # A pager can link back to a page we have (?page=1 is often page one again):
         # skip its text but still follow its next link.
+        # Some pagers link back to page one under another URL (?page=1). Same text,
+        # same fingerprint: skip it so the model is not paid twice for one page.
         if page.fingerprint not in seen_text:
             seen_text.add(page.fingerprint)
             try:
@@ -215,11 +259,15 @@ def _llm_candidates(t: Target, ctx: Context, page: llm.PreparedPage,
                     result: TargetResult) -> tuple[list[Candidate], bool] | None:
     """One page's candidates and whether they came from the cache. The last extraction
     is reused if the page text is unchanged; otherwise the model is called once."""
+    # Cheapest first: if this page's cleaned text is byte-for-byte what we sent last
+    # time (same fingerprint), reuse that answer. No model call, events still posted.
     if not ctx.force:
         saved = ctx.cache.load_extraction(t.source_id, page.url, page.fingerprint)
         if saved is not None:
             return [Candidate(**c) for c in saved], True
 
+    # Without a Gemini key the gateway answers with placeholder values. Those would be
+    # invented events, so the whole target is skipped rather than polluting the feed.
     if ctx.llm_mode == "stub" and not config.LLM_ALLOW_STUB:
         result.status = "skipped"
         result.detail = ("llm-service is in stub mode and would invent events; set UPSTREAM_* on "

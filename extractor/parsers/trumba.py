@@ -33,6 +33,17 @@ log = logging.getLogger("extractor")
 
 _HREF = re.compile(r'href="([^"]+)"')
 
+# ----------------------------------------------------------------------------
+# In plain words: the Harvard Gazette calendar
+#
+# The Gazette's page draws its calendar in the browser, so the HTML has no events.
+# The JSON feed behind it does. It covers ~77 Harvard units, including sites that
+# block bots, which is why it is our widest source. It stops at 1000 records, so
+# we only ask for 30 days.
+# Toy example of the time fix below:
+#     "startDateTime": "2026-10-16T19:00:00" + "startTimeZoneOffset": "-0400"
+#     -> "2026-10-16T19:00:00-04:00"
+# ----------------------------------------------------------------------------
 FEED_DAYS = 30
 FEED_LIMIT = 1000
 

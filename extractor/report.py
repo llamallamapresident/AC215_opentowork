@@ -26,6 +26,15 @@ from targets import Target
 from validate import Verdict
 
 
+# ----------------------------------------------------------------------------
+# In plain words: the receipt for every run
+#
+# TargetResult = one row of the table printed at the end of a run
+#     (found / ok / rejected / merged / new / updated, plus tokens used).
+# RunReport = the folder written for the run: what was posted, what was rejected
+# and why, which targets failed (re-runnable as a targets file), and which code
+# and input files produced it (git commit + SHA-256 hashes).
+# ----------------------------------------------------------------------------
 @dataclass
 class TargetResult:
     source_id: str

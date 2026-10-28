@@ -6,6 +6,18 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# ----------------------------------------------------------------------------
+# In plain words: every setting in one place
+#
+# All knobs come from environment variables (with a sensible default), so
+# docker-compose and Kubernetes can change behaviour without touching code.
+# The ones worth knowing:
+#     BACKEND_URL / LLM_BASE_URL   where our two services live
+#     LOOKAHEAD_DAYS, PAST_DAYS    the time window of events we keep (90 days ahead, 1 back)
+#     LLM_MIN_INTERVAL_S           4 s between model calls, to stay inside Gemini's free tier
+#     MIN_HOST_DELAY_S             1 s between requests to the same website (politeness)
+#     CACHE_DIR                    where snapshots, cached answers and run reports go
+# ----------------------------------------------------------------------------
 HERE = Path(__file__).resolve().parent
 
 CONTRACTS_DIR = Path(os.environ.get("CONTRACTS_DIR", HERE.parent / "contracts"))

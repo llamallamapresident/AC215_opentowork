@@ -37,6 +37,17 @@ import config
 from cache import sha256
 from normalize import Candidate
 
+# ----------------------------------------------------------------------------
+# In plain words: reading pages that have no structured data
+#
+#     raw HTML --prepare()--> clean text + list of real links + fingerprint
+#              --extract()--> one chat call to llm-service with a JSON schema
+#              --> Candidates (method="llm"), later checked by validate.py
+#
+# The schema forces the model to answer in our exact JSON shape (the gateway
+# rejects anything else). The prompt forbids inventing, and validate.py checks
+# the answer against the page anyway.
+# ----------------------------------------------------------------------------
 SYSTEM_PROMPT = (
     "You extract event listings from web pages for a campus events app. "
     "You report only what the page states and never invent events, times, places, or links."
@@ -90,6 +101,14 @@ class PreparedPage:
     truncated: bool = False
 
 
+# Toy example (checked by running it):
+#   <nav><a href="/">Home</a></nav>
+#   <h2><a href="/events/resume-workshop/">Resume Workshop</a></h2><p>Oct 22, 4:00 PM</p>
+# becomes
+#   [Resume Workshop](https://careers.example.edu/events/resume-workshop/)
+#   Oct 22, 4:00 PM
+# Menus, scripts and styles go; links stay as [text](url) so the model can copy them
+# exactly. About a third of the raw HTML's size, so a third of the tokens.
 def prepare(html: str, base_url: str, max_chars: int = config.LLM_MAX_CHARS) -> PreparedPage:
     """Strip a page to readable text, keeping links and images as markdown."""
     soup = BeautifulSoup(html, "lxml")
@@ -130,6 +149,8 @@ def prepare(html: str, base_url: str, max_chars: int = config.LLM_MAX_CHARS) -> 
     return PreparedPage(url=base_url, text=text, fingerprint=sha256(text), urls=urls, truncated=truncated)
 
 
+# The answer's shape, built from the shared event schema, so the model's fields
+# follow the contract automatically (same categories, same location shape).
 def response_schema(event_schema: dict) -> dict:
     props = event_schema["properties"]
     nullable_string = {"type": ["string", "null"]}
@@ -160,6 +181,7 @@ def response_schema(event_schema: dict) -> dict:
     }
 
 
+# llm-service's /health says "proxy" (real Gemini) or "stub" (placeholders, no key).
 def gateway_mode(client: httpx.Client) -> str | None:
     """'stub' or 'proxy' for llm-service; None for any other OpenAI-compatible endpoint."""
     root = config.LLM_BASE_URL.removesuffix("/v1")
@@ -256,6 +278,8 @@ def _pace() -> None:
     _last_call = time.monotonic()
 
 
+# The one place a model call is made. temperature 0 = as repeatable as possible.
+# No retry loop here on purpose: the gateway already retried, so a 502 is final.
 def _chat(messages: list[dict], name: str, schema: dict, client: httpx.Client) -> tuple[object, dict, int]:
     """One chat completion constrained to `schema`: (parsed JSON, usage, gateway retries)."""
     _pace()
@@ -289,6 +313,8 @@ def _chat(messages: list[dict], name: str, schema: dict, client: httpx.Client) -
     return content, payload.get("usage") or {}, int(response.headers.get("X-Yardbird-Retries", 0) or 0)
 
 
+# The model's JSON event -> a Candidate. "registration" becomes a tag, because the
+# event schema has no field for walk-in vs RSVP.
 def _candidate(e: dict) -> Candidate:
     location = e.get("location") or {}
     tags = list(e.get("tags") or [])

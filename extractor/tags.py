@@ -138,6 +138,11 @@ def _matches(group: dict, text: str) -> list[str]:
     return [name for name in group if _COMPILED[name].search(text)]
 
 
+# Toy example (checked by running it):
+#   title "AI Founders Mixer", description "Meet other student founders. Pizza will be served."
+#   -> ["networking", "ai", "entrepreneurship", "free-food"]
+#      format: "mixer"   topic: "AI", "founder"   logistics: "pizza"
+# Every source ends up speaking the same tags, so one filter chip works everywhere.
 def tag_event(*, title: str, description: str | None, labels: list[str], existing: list[str]) -> list[str]:
     """The event's tags: vocabulary matches first, then structured tags, then a few free ones.
 

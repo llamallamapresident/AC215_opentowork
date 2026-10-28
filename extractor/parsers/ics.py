@@ -18,6 +18,13 @@ from fetch import Document, FetchError
 from normalize import Candidate, iso
 
 
+# ----------------------------------------------------------------------------
+# In plain words: calendar files (.ics), used for Harvard Library
+#
+# An .ics file is the format you import into Google/Apple Calendar. Each VEVENT
+# block (SUMMARY = title, DTSTART = start, LOCATION, UID...) becomes one Candidate.
+# Its UID becomes the stable ID: "ics-<UID>".
+# ----------------------------------------------------------------------------
 def parse(doc: Document) -> list[Candidate]:
     try:
         calendar = Calendar.from_ical(doc.body)

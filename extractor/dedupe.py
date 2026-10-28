@@ -27,6 +27,24 @@ from datetime import datetime, timedelta, timezone
 
 from tags import MAX_TAGS
 
+# ----------------------------------------------------------------------------
+# In plain words: one card per real event
+#
+# Pass 1, collapse_series (within one source). Toy example:
+#
+#     Morning Prayers @ Appleton Chapel  Tue Oct 20   \
+#     Morning Prayers @ Appleton Chapel  Wed Oct 21    |  same title + venue
+#     Morning Prayers @ Appleton Chapel  Thu Oct 22    |  = one series
+#     Morning Prayers @ Appleton Chapel  Fri Oct 23   /
+#         -> ONE card: Oct 20, tagged "recurring",
+#            description + "Also on Wed Oct 21, Thu Oct 22, Fri Oct 23."
+#            ID "series-<hash of title|venue>", so as days pass the same row moves forward.
+#     (If every day is all-day or an exhibition, it becomes one multi-day span instead.)
+#
+# Pass 2, CrossSourceIndex (across sources): same title + same start minute from
+# a later source is dropped. The Gazette runs last because it republishes events
+# SEAS, HBS and the Library already gave us.
+# ----------------------------------------------------------------------------
 MAX_DATES_LISTED = 6
 
 
@@ -90,6 +108,8 @@ def merge_span(first: dict, group: list[dict]) -> None:
         first["description"] = f"{first['description']}\n\n{note}" if first.get("description") else note
 
 
+# Group by series_key, e.g. "morning prayers|appleton chapel" (title + first two
+# words of the venue, so "Gordon Hall" and "Gordon Hall, 106 Waterhouse" match).
 def collapse_series(records: list[dict]) -> tuple[list[dict], list[tuple[dict, str]]]:
     """(records with each series collapsed to its next occurrence, [(dropped record, reason)])."""
     groups: dict[str, list[dict]] = {}

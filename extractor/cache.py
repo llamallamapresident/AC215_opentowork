@@ -22,6 +22,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+# ----------------------------------------------------------------------------
+# In plain words: the extractor's memory between runs
+#
+# A "fingerprint" is the SHA-256 hash of a page's cleaned text: change one
+# character and the fingerprint changes. That makes "has this page changed since
+# last run?" a cheap string comparison.
+#
+#     run 1:  Career Services page 3 -> fingerprint a1b2... -> ask the model -> save answer
+#     run 2:  same page, same text   -> fingerprint a1b2... -> reuse saved answer (no model call)
+#     run 3:  a new event was added  -> fingerprint 9f8e... -> ask the model again
+# ----------------------------------------------------------------------------
 def sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -107,6 +118,8 @@ class Cache:
         return snaps[-1] if snaps else None
 
 
+# Write to a temporary file, then rename it over the real one. A rename is atomic,
+# so if the process is killed mid-write the old file is still whole, never half-written.
 def _write_json(path: Path, data) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")

@@ -18,6 +18,14 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
+# ----------------------------------------------------------------------------
+# In plain words: finding the next page of a listing
+#
+#     1. a link marked rel="next"          (HKS: /events -> /events?page=1)
+#     2. else this URL with page number+1  (Career Services: /events/ -> /events/page/2/)
+#     3. else None: this is the last page
+# Why it matters: reading only page 1 lost about 94% of Career Services events.
+# ----------------------------------------------------------------------------
 _PATH_PAGE = re.compile(r"/page/(\d+)/?$")
 
 

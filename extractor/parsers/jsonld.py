@@ -15,6 +15,18 @@ from bs4 import BeautifulSoup
 
 from normalize import Candidate, strip_html
 
+# ----------------------------------------------------------------------------
+# In plain words: event data hidden inside a web page
+#
+# Many sites put a machine-readable copy of each event in the page, for Google:
+#
+#     <script type="application/ld+json">
+#       {"@type": "Event", "name": "CS Colloquium", "startDate": "2026-10-29T16:00-04:00", ...}
+#     </script>
+#
+# We read those blocks instead of the visible text: exact and free. This is the
+# first thing `parse: auto` tries on any new site.
+# ----------------------------------------------------------------------------
 _EVENT_TYPE = re.compile(r"(^|/|:)(\w*Event)$")
 
 # schema.org Event subtypes that settle the category.

@@ -19,6 +19,13 @@ import config
 from fetch import Document, Fetcher, FetchError
 from normalize import Candidate, iso, strip_html
 
+# ----------------------------------------------------------------------------
+# In plain words: WordPress 'The Events Calendar' sites
+#
+# Same idea as Localist: a public JSON API, paged with next_rest_url. Tested, but
+# no active source uses it yet: the sites that run it (HSPH, Kempner) block Python
+# clients, and we do not disguise ours.
+# ----------------------------------------------------------------------------
 API_PATH = "/wp-json/tribe/events/v1/events"
 
 

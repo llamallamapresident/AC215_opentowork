@@ -22,6 +22,14 @@ import config
 from fetch import Document, Fetcher, FetchError
 from normalize import Candidate, strip_html
 
+# ----------------------------------------------------------------------------
+# In plain words: SEAS and HBS calendars
+#
+# Localist has a public JSON API. We ask for 90 days, 100 events per page, and
+# keep asking until the API says there are no more pages. Each occurrence of an
+# event has its own ID ("localist-<id>"), which becomes our stable external_id.
+# Free, exact, no model needed.
+# ----------------------------------------------------------------------------
 API_PATH = "/api/2/events"
 
 # Localist experience values, as tags.
