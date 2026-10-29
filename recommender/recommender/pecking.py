@@ -1,0 +1,321 @@
+"""Pecking Order: Yardbird's tag-based ranking, as pure functions.
+
+Part 2 of DESIGN.md made runnable, sections 2.1 to 2.6. Dicts and dataclasses in,
+numbers out: no database, no HTTP, and no clock of its own, so every function that
+needs the time takes it. The backend (app/ranking.py) reads the stored totals, calls
+these, and sorts.
+
+Words used here:
+
+- An *outcome* is what a user did about one event, the latest action winning:
+  "going" (+2), "interested" (+1, also the "I'm interested" heart) or "disliked" (-2).
+  "ignored" (0) is in the ladder for when impressions exist (PLAN.md, v4); nothing
+  writes it yet. Each outcome carries a weight that halves every `half_life_days`,
+  so an old reaction counts for less but never changes value.
+- *Totals* are the decayed sums per user and per (user, tag) that everything else
+  is computed from (2.2). They are a cache of the history: `update` moves them one
+  outcome at a time, `rebuild` recreates them from scratch, and the two must agree.
+- A *taste* is how a user leans toward one tag, after centring on their own habits
+  (2.3) and shrinking toward a prior (2.4). `Tastes` computes them on demand, so a
+  tag the user has never met gets the prior its neighbours imply, or 0.
+- A *score* combines the tastes of an event's tags (2.5): noise cut, similar tags
+  discounted, positives and negatives combined separately with a p-norm.
+- *Similarity* is a sparse mapping `{tag: {other: M}}` with M in [0, 1], filled by
+  the nightly pass in v2. None means the identity: no discount, no inheritance.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+
+__all__ = [
+    "LADDER", "Knobs", "DEFAULT", "Totals", "TagTotals", "Tastes",
+    "resolve", "decay_factor", "decay", "update", "retract", "rebuild", "centre", "score", "rank",
+]
+
+# The ladder (2.1). Values, never changed by decay.
+LADDER: dict[str, float] = {"going": 2.0, "interested": 1.0, "ignored": 0.0, "disliked": -2.0}
+
+_EPS = 1e-12
+
+
+@dataclass(frozen=True)
+class Knobs:
+    """The knobs of 2.9 with their defaults."""
+    half_life_days: float = 90.0  # H: an outcome's weight halves every this many days
+    m: float = 10.0               # imaginary outcomes (mean 0, spread 1) behind a user's centre
+    k: float = 3.0                # imaginary neutral outcomes behind each tag taste
+    tau: float = 0.1              # tastes smaller than this are noise when scoring
+    p: float = 2.0                # 1 is a plain sum, large is the single best tag
+    lam: float = 1.0              # cost of a disliked tag against a liked one
+
+
+DEFAULT = Knobs()
+
+Similarity = Mapping[str, Mapping[str, float]]
+
+
+def similarity_of(sim: Similarity | None, t: str, u: str) -> float:
+    """M_tu: 1 on the diagonal, 0 for anything the mapping does not list, symmetric."""
+    if t == u:
+        return 1.0
+    if not sim:
+        return 0.0
+    return max(sim.get(t, {}).get(u, 0.0), sim.get(u, {}).get(t, 0.0))
+
+
+# -- 2.1 one outcome per (user, event) ----------------------------------------------------
+
+def resolve(rsvp_status: str | None, rsvp_at: datetime | None,
+            interaction: str | None, interaction_at: datetime | None) -> tuple[str, datetime] | None:
+    """The one outcome for a (user, event) pair, from what the two history tables hold.
+
+    The current RSVP wins if there is one; otherwise the latest interaction. `like` is
+    "interested", `dislike` is "disliked", and `skip` (the heart taken back) is no
+    signal at all, like no row. Returns (outcome, when) or None.
+    """
+    if rsvp_status in ("going", "interested"):
+        if rsvp_at is None:
+            raise ValueError("an RSVP outcome needs its time")
+        return rsvp_status, rsvp_at
+    if interaction in ("like", "dislike"):
+        if interaction_at is None:
+            raise ValueError("an interaction outcome needs its time")
+        return ("interested" if interaction == "like" else "disliked"), interaction_at
+    return None
+
+
+# -- 2.2 totals: decay, update, rebuild --------------------------------------------------
+
+@dataclass
+class TagTotals:
+    D: float = 0.0  # sum of weights over the user's outcomes carrying this tag
+    R: float = 0.0  # sum of weight times value
+
+
+@dataclass
+class Totals:
+    """One user's running totals, all decayed to `as_of`."""
+    as_of: datetime | None = None
+    W: float = 0.0  # sum of weights
+    R: float = 0.0  # sum of weight times value
+    Q: float = 0.0  # sum of weight times value squared
+    tags: dict[str, TagTotals] = field(default_factory=dict)
+
+
+def _days(a: datetime, b: datetime) -> float:
+    return (b - a).total_seconds() / 86400.0
+
+
+def decay_factor(days: float, knobs: Knobs = DEFAULT) -> float:
+    """2^(-days / H): what a weight is multiplied by after `days` more days."""
+    return 2.0 ** (-days / knobs.half_life_days)
+
+
+def decay(totals: Totals, to: datetime, knobs: Knobs = DEFAULT) -> Totals:
+    """Bring every total forward to `to`. Exact in any number of steps, because
+    2^-(a+b)/H = 2^-a/H * 2^-b/H; that is why the decay is exponential."""
+    if totals.as_of is None:
+        totals.as_of = to
+        return totals
+    if to < totals.as_of:
+        raise ValueError("totals cannot be decayed backwards in time")
+    d = decay_factor(_days(totals.as_of, to), knobs)
+    totals.W *= d
+    totals.R *= d
+    totals.Q *= d
+    for tt in totals.tags.values():
+        tt.D *= d
+        tt.R *= d
+    totals.as_of = to
+    return totals
+
+
+def update(totals: Totals, outcome: str, at: datetime, tags: Iterable[str],
+           previous: tuple[str, datetime] | None = None, knobs: Knobs = DEFAULT) -> Totals:
+    """One new outcome for a (user, event) pair, in place (2.2).
+
+    `previous` is the outcome this one replaces on the same pair, if any; its
+    contribution is subtracted first, which is what makes "the latest action wins"
+    true in the totals. The subtraction uses the event's tags as they are now, so a
+    re-tagged event drifts a little until the next `rebuild`.
+
+    An `at` earlier than the totals' `as_of` is fine: the outcome simply enters with
+    the weight it has already decayed to.
+    """
+    r = _value(outcome)
+    to = _forward(totals, at, knobs)
+    w = decay_factor(_days(at, to), knobs)
+    wo, ro = _old(previous, to, knobs)
+    return _apply(totals, w, r, wo, ro, tags)
+
+
+def retract(totals: Totals, previous: tuple[str, datetime], at: datetime, tags: Iterable[str],
+            knobs: Knobs = DEFAULT) -> Totals:
+    """The pair's outcome is withdrawn with nothing in its place: an RSVP deleted with no
+    like or dislike behind it, or the heart taken back. Its contribution leaves the
+    totals, as of `at`."""
+    to = _forward(totals, at, knobs)
+    wo, ro = _old(previous, to, knobs)
+    return _apply(totals, 0.0, 0.0, wo, ro, tags)
+
+
+def _forward(totals: Totals, at: datetime, knobs: Knobs) -> datetime:
+    """Decay the totals to `at` or to their own `as_of`, whichever is later; return it."""
+    to = at if totals.as_of is None or at > totals.as_of else totals.as_of
+    decay(totals, to, knobs)
+    return to
+
+
+def _old(previous: tuple[str, datetime] | None, to: datetime, knobs: Knobs) -> tuple[float, float]:
+    """(weight, value) of the outcome being replaced, as of `to`; (0, 0) when there is none."""
+    if previous is None:
+        return 0.0, 0.0
+    return decay_factor(_days(previous[1], to), knobs), _value(previous[0])
+
+
+def _apply(totals: Totals, w: float, r: float, wo: float, ro: float, tags: Iterable[str]) -> Totals:
+    totals.W += w - wo
+    totals.R += w * r - wo * ro
+    totals.Q += w * r * r - wo * ro * ro
+    for t in set(tags):
+        tt = totals.tags.setdefault(t, TagTotals())
+        tt.D += w - wo
+        tt.R += w * r - wo * ro
+    return totals
+
+
+def rebuild(outcomes: Iterable[tuple[str, datetime, Iterable[str]]], now: datetime,
+            knobs: Knobs = DEFAULT) -> Totals:
+    """Totals at `now` from the history: one (outcome, when, tags) per (user, event),
+    the latest action only. Computed directly from the sums, not by replaying
+    `update`, so the two implementations check each other."""
+    totals = Totals(as_of=now)
+    for outcome, at, tags in outcomes:
+        r = _value(outcome)
+        w = decay_factor(_days(at, now), knobs)
+        totals.W += w
+        totals.R += w * r
+        totals.Q += w * r * r
+        for t in set(tags):
+            tt = totals.tags.setdefault(t, TagTotals())
+            tt.D += w
+            tt.R += w * r
+    return totals
+
+
+def _value(outcome: str) -> float:
+    try:
+        return LADDER[outcome]
+    except KeyError:
+        raise ValueError(f"unknown outcome {outcome!r}; one of {sorted(LADDER)}") from None
+
+
+# -- 2.3 centre, 2.4 tastes -----------------------------------------------------------------
+
+def centre(totals: Totals, knobs: Knobs = DEFAULT) -> tuple[float, float]:
+    """(mu, sigma): the user's usual reaction and spread, with `m` imaginary outcomes of
+    mean 0 and spread 1 mixed in so a short history does not swing them (2.3)."""
+    n = totals.W + knobs.m
+    if n <= _EPS:
+        return 0.0, 1.0
+    mu = totals.R / n
+    var = (totals.Q + knobs.m - mu * totals.R) / n
+    return mu, math.sqrt(max(var, _EPS))
+
+
+class Tastes:
+    """One user's leaning toward each tag, computed on demand from their totals (2.4).
+
+    `tastes(tag)` is a_ut: confidence times what the data says plus the rest times the
+    prior. With `similarity`, a tag the user has never met inherits the similarity-
+    weighted average of the tastes they are confident in; without it, the prior is 0.
+    """
+
+    def __init__(self, totals: Totals, similarity: Similarity | None = None, knobs: Knobs = DEFAULT):
+        self.knobs = knobs
+        self.similarity = similarity
+        self.mu, self.sigma = centre(totals, knobs)
+        # tag -> (data mean of the centred signal, confidence)
+        self._evidence: dict[str, tuple[float, float]] = {}
+        for tag, tt in totals.tags.items():
+            if tt.D <= _EPS:
+                continue
+            bar = (tt.R - self.mu * tt.D) / (self.sigma * tt.D)
+            self._evidence[tag] = (bar, tt.D / (tt.D + knobs.k))
+        self._cache: dict[str, float] = {}
+
+    def evidence(self, tag: str) -> tuple[float, float]:
+        """(data mean, confidence) for a tag; (0, 0) when the user has never met it."""
+        return self._evidence.get(tag, (0.0, 0.0))
+
+    def prior(self, tag: str) -> float:
+        """pi_ut: what the user's confident tastes in similar tags suggest (zero-prior
+        tastes, so priors never feed on each other). 0 without similarity or neighbours."""
+        if not self.similarity:
+            return 0.0
+        num = den = 0.0
+        for other, (bar, c) in self._evidence.items():
+            if other == tag:
+                continue
+            m = similarity_of(self.similarity, tag, other)
+            if m <= 0.0:
+                continue
+            num += m * c * (c * bar)
+            den += m * c
+        return num / den if den > _EPS else 0.0
+
+    def __call__(self, tag: str) -> float:
+        a = self._cache.get(tag)
+        if a is None:
+            bar, c = self.evidence(tag)
+            a = c * bar + (1.0 - c) * self.prior(tag)
+            self._cache[tag] = a
+        return a
+
+    def known(self) -> dict[str, float]:
+        """Every tag the user has evidence for, with its taste."""
+        return {tag: self(tag) for tag in self._evidence}
+
+
+# -- 2.5 score, 2.6 rank ------------------------------------------------------------------
+
+Taste = Callable[[str], float]
+
+
+def score(tags: Iterable[str], tastes: Taste, similarity: Similarity | None = None,
+          knobs: Knobs = DEFAULT) -> float:
+    """An event's score from the tastes of its tags (2.5).
+
+    Tastes below `tau` are noise and dropped. The rest are taken strongest first, and
+    each keeps only the share by which it differs from the tags already counted, so a
+    synonym pair is not counted twice. Positives and negatives are combined apart
+    with a p-norm, then score = S+ - lam * S-.
+    """
+    kept = [(t, tastes(t)) for t in set(tags)]
+    kept = [(t, a) for t, a in kept if abs(a) >= knobs.tau]
+    kept.sort(key=lambda ta: (-abs(ta[1]), ta[0]))
+    pos = neg = 0.0
+    counted: list[str] = []
+    for t, a in kept:
+        rho = 1.0 - max((similarity_of(similarity, t, u) for u in counted), default=0.0)
+        counted.append(t)
+        term = (rho * abs(a)) ** knobs.p
+        if a > 0:
+            pos += term
+        else:
+            neg += term
+    return pos ** (1.0 / knobs.p) - knobs.lam * neg ** (1.0 / knobs.p)
+
+
+def rank(events: Iterable[Mapping], tastes: Taste, similarity: Similarity | None = None,
+         knobs: Knobs = DEFAULT) -> list[Mapping]:
+    """The events in feed order (2.6): score descending, then start time, then id.
+    Each event is a mapping with `id`, `start_time` and `tags`. With no history every
+    score is 0 and the order is soonest first. Excluding disliked events is the
+    caller's job; it is a filter on the history, not a score."""
+    scored = [(score(e["tags"], tastes, similarity, knobs), e) for e in events]
+    scored.sort(key=lambda se: (-se[0], se[1]["start_time"], se[1]["id"]))
+    return [e for _, e in scored]

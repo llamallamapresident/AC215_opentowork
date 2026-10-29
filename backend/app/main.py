@@ -56,7 +56,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 load_dotenv()
 
-from . import db, enrich, keywords, llm, rag, security, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
+from . import db, enrich, keywords, llm, rag, ranking, security, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
 
 CONTRACTS_DIR = Path(os.environ.get("CONTRACTS_DIR", Path(__file__).resolve().parents[2] / "contracts"))
 EVENT_SCHEMA = json.loads((CONTRACTS_DIR / "event.schema.json").read_text(encoding="utf-8"))
@@ -446,6 +446,7 @@ def ingest_events(events: list[dict]):
 
 @app.get("/feed")
 def get_feed(
+    sort: Literal["recommended", "soonest"] = "recommended",
     limit: int = 20,
     cursor: str | None = None,
     category: list[str] = Query(default=[]),
@@ -454,11 +455,27 @@ def get_feed(
     user: dict = Depends(get_current_user),
 ):
     # limit and cursor are accepted but ignored; every upcoming event comes back.
-    # Soonest first until ranking by source weights arrives. The tag filters
-    # are OR within a parameter and AND across them; unknown slugs match nothing.
+    # `recommended` is Pecking Order (app/ranking.py): the user's keyword tastes order
+    # the rows, soonest first among equals, so a new user sees soonest first.
+    # `soonest` is the plain chronological order, the baseline. The tag filters are
+    # OR within a parameter and AND across them; unknown slugs match nothing.
     with db.connect() as conn:
         rows = db.feed_rows(conn, user["id"], categories=category, subcategories=subcategory, general_tags=tag)
+        if sort == "recommended":
+            rows = ranking.ranked(conn, user["id"], rows)
     return {"events": [to_event_card(r) for r in rows], "next_cursor": None}
+
+
+def _totals_follow(conn, user_id: int, event_id: int, before) -> None:
+    """Pecking Order's totals follow the write just made (app/ranking.py). Inside a
+    savepoint, so a failure here is logged and never loses the user's action: the
+    totals are a cache, and `python -m app.ranking --rebuild` repairs them."""
+    try:
+        with conn.transaction():
+            ranking.record_change(conn, user_id, event_id, before)
+    except Exception:
+        logger.exception("ranking totals not updated for user %s, event %s; run python -m app.ranking --rebuild",
+                         user_id, event_id)
 
 
 @app.post("/events/{event_id}/interaction", status_code=204)
@@ -468,10 +485,12 @@ def record_interaction(event_id: int, body: Interaction, user: dict = Depends(ge
         # cannot vanish between the two statements.
         if not db.event_exists(conn, event_id):
             raise HTTPException(status_code=404, detail="No event with this id")
+        before = ranking.current_outcome(conn, user["id"], event_id)
         conn.execute(
             "INSERT INTO interactions (user_id, event_id, action) VALUES (%s, %s, %s)",
             (user["id"], event_id, body.action),
         )
+        _totals_follow(conn, user["id"], event_id, before)
     return Response(status_code=204)
 
 
@@ -481,7 +500,9 @@ def create_rsvp(event_id: int, body: RsvpRequest | None = None, user: dict = Dep
     with db.connect() as conn:
         if not db.event_exists(conn, event_id):
             raise HTTPException(status_code=404, detail="No event with this id")
+        before = ranking.current_outcome(conn, user["id"], event_id)
         db.set_rsvp(conn, user["id"], event_id, status)
+        _totals_follow(conn, user["id"], event_id, before)
     return Response(status_code=204)
 
 
@@ -490,7 +511,9 @@ def cancel_rsvp(event_id: int, user: dict = Depends(get_current_user)):
     with db.connect() as conn:
         if not db.event_exists(conn, event_id):
             raise HTTPException(status_code=404, detail="No event with this id")
+        before = ranking.current_outcome(conn, user["id"], event_id)
         db.delete_rsvp(conn, user["id"], event_id)
+        _totals_follow(conn, user["id"], event_id, before)
     return Response(status_code=204)
 
 

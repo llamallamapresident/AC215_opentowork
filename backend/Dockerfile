@@ -13,6 +13,9 @@ WORKDIR /app/backend
 # Dependencies first, so editing app code does not reinstall them.
 # --frozen: fail if uv.lock is out of date rather than silently re-resolving.
 COPY backend/pyproject.toml backend/uv.lock ./
+# The ranking package is a path dependency (../recommender in pyproject.toml),
+# so it has to be in place before the sync that installs it.
+COPY recommender /app/recommender
 RUN uv sync --frozen --no-dev
 
 COPY contracts /app/contracts
