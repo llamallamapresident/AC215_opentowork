@@ -11,7 +11,8 @@ info:
 
     **Implemented:** `GET /health`, `/auth/*`, `GET /me`, `GET /feed`,
     `POST /events/{id}/interaction`, `/events/{id}/rsvp`, `GET /me/rsvps`,
-    `GET /tags`, `POST /api/v1/events/ingest`, and every `/admin/*` route.
+    `GET /tags`, `POST /api/v1/events/ingest`, `POST /ask`, and every
+    `/admin/*` route.
 
     **Tags.** Every event carries topic tags from the fixed vocabulary in
     `contracts/taxonomy.json`: one primary category (`EventCard.category`),
@@ -20,7 +21,9 @@ info:
     later); admins adjust them with overrides. `GET /tags` serves the
     vocabulary and `GET /feed` filters on it. See `docs/decisions/0002-tagging.md`.
 
-    **Not implemented yet:** `/ask`.
+    **Not implemented yet:** the two recommenders planned in
+    `recommender/PLAN.md`. Scout: `GET`/`PUT /me/profile` and
+    `POST /me/picks`. Pecking Order: `sort` on `GET /feed`.
 
     **Roles.** Every account has a `role`, `user` or `admin`. The `/admin/*`
     routes need `admin` and answer 403 otherwise (never 401, which the
@@ -46,6 +49,8 @@ tags:
     description: Internal endpoint the extractor calls to load events.
   - name: ask
     description: Retrieval-augmented question answering over events (post-MVP).
+  - name: scout
+    description: Scout, the picks recommender. A profile the user writes, and a few picks from it with a reason each. See `recommender/PLAN.md`.
   - name: admin
     description: Moderation and bookkeeping. Every route needs the `admin` role.
   - name: ops
@@ -160,10 +165,24 @@ paths:
         an admin has hidden or marked as duplicates; saved events stay, with
         their status.
 
-        The current version orders soonest first, ignores `limit` and `cursor`,
-        and always returns `next_cursor: null`. The real version pages with an
-        opaque cursor and ranks events using the user's interactions.
+        `sort` chooses the order. The current version ignores `limit` and
+        `cursor` and always returns `next_cursor: null`; the real version
+        pages with an opaque cursor.
       parameters:
+        - name: sort
+          in: query
+          description: |
+            `recommended`, the default, is Pecking Order: the events this
+            user's going, interested and not-for-me history says they will
+            like come first, soonest first among equals, so a new user with
+            no history sees soonest first. `soonest` is plain chronological
+            order, the baseline the ranking is measured against. Until the
+            ranking lands both orders are soonest first. See
+            `recommender/PLAN.md`.
+          schema:
+            type: string
+            enum: [recommended, soonest]
+            default: recommended
         - name: limit
           in: query
           description: Maximum number of events to return.
@@ -310,6 +329,91 @@ paths:
                   $ref: "#/components/schemas/EventCard"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /me/profile:
+    get:
+      tags: [scout]
+      operationId: getMyProfile
+      summary: The profile Scout reads
+      description: |
+        What this user has told Scout about themselves, in the shape of
+        `contracts/profile.schema.json`. `{}` when nothing has been saved.
+      responses:
+        "200":
+          description: The saved profile, possibly empty.
+          content:
+            application/json:
+              schema:
+                $ref: "./profile.schema.json"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [scout]
+      operationId: putMyProfile
+      summary: Save the profile
+      description: |
+        Replaces the whole profile with the body, so send every field to
+        keep. Validated against `contracts/profile.schema.json` exactly like
+        ingest validates events, so the form and the backend can never
+        disagree about the shape; otherwise 422 and nothing is stored. `{}`
+        clears it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./profile.schema.json"
+      responses:
+        "200":
+          description: The profile as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "./profile.schema.json"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /me/picks:
+    post:
+      tags: [scout]
+      operationId: scoutPicks
+      summary: Ask Scout for a few picks
+      description: |
+        One model call. Scout reads the profile and the upcoming events of
+        the next few weeks, minus anything this user has declined or is
+        already going to, and returns up to `count` of them, best first, each
+        with a one-sentence reason written to the user. Only events Scout was
+        shown can come back, so every pick is a real upcoming event. Fewer
+        than `count` is a valid answer when fewer fit; `requested` and
+        `candidates` say what was asked for and how many events were read.
+
+        Synchronous and a few seconds long. 422 when the profile is empty,
+        because there is nothing to pick from. 503 while llm-service is in
+        stub mode or unreachable, 502 when the model fails; both are final
+        for this request, since the gateway already retried.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScoutRequest"
+      responses:
+        "200":
+          description: Scout's picks.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScoutPicks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "502":
+          $ref: "#/components/responses/ModelFailed"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 
   /tags:
     get:
@@ -934,6 +1038,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    ModelFailed:
+      description: The model call failed after llm-service's own retries. Final; do not retry.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
 
   schemas:
     Credentials:
@@ -1534,6 +1644,47 @@ components:
           description: The events the answer was grounded in.
           items:
             $ref: "#/components/schemas/EventCard"
+
+    ScoutRequest:
+      type: object
+      properties:
+        count:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
+          description: How many picks to ask for. The answer may hold fewer.
+
+    ScoutPick:
+      type: object
+      required: [event, reason]
+      properties:
+        event:
+          $ref: "#/components/schemas/EventCard"
+        reason:
+          type: string
+          maxLength: 200
+          description: One sentence to the user on why this event fits their profile.
+
+    ScoutPicks:
+      type: object
+      required: [picks, requested, candidates, generated_at]
+      properties:
+        picks:
+          type: array
+          description: Best first. Never longer than `requested`, shorter when fewer events fit.
+          items:
+            $ref: "#/components/schemas/ScoutPick"
+        requested:
+          type: integer
+          description: The `count` that was asked for.
+        candidates:
+          type: integer
+          description: How many upcoming events Scout read before choosing.
+        generated_at:
+          type: string
+          format: date-time
+          description: When the picks were made, with offset.
 
     Error:
       type: object

@@ -35,7 +35,7 @@ Post-MVP: the recommender over those signals and embeddings, Google Calendar int
 ## Folder layout
 
 ```
-contracts/      event.schema.json, target.schema.json, taxonomy.json (+ schema), openapi.yaml, fixtures/, validate_fixtures.py  (shared agreements)
+contracts/      event.schema.json, target.schema.json, profile.schema.json, taxonomy.json (+ schema), openapi.yaml, fixtures/, validate_fixtures.py  (shared agreements)
 backend/        FastAPI app: app/main.py (routes), app/db.py (SQL), app/security.py (passwords, JWTs), app/taxonomy.py + app/tagging.py (taxonomy sync, rule tags), app/enrich.py + app/keywords.py + app/llm.py (the classifier), app/chunking.py + app/rag.py (the RAG index and /ask), alembic/ (migrations), tests/, eval/ (classifier scoring); pyproject.toml + uv.lock
 extractor/      main.py CLI, pipeline.py, details.py (event pages), parsers/ (localist, trumba, tribe, ics, jsonld, llm), normalize.py, validate.py, tests/, dev/fake_gemini.py; SOURCES.md lists every site
 frontend/       Vite + React app (see frontend/README.md); BACKEND_NEEDS.md lists what it needs from the backend
