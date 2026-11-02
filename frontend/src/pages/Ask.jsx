@@ -1,7 +1,9 @@
 // Ask: a question in plain words, answered from the events in the feed. The backend's
-// POST /ask embeds the question, finds the nearest event chunks (pgvector) and has the
-// model answer from those alone; the events the answer relied on come back as EventCards
-// and show as the usual tiles, with the panel, so I'm Going and the heart work here too.
+// POST /ask finds the event chunks that fit (by embedding similarity, or Postgres
+// full-text search when the question cannot be embedded; RAG_RETRIEVAL picks, see
+// decision 0005) and has the model answer from those alone; the events the answer relied
+// on come back as EventCards and show as the usual tiles, with the panel, so I'm Going
+// and the heart work here too. The answer can hold line breaks (.ask-text is pre-line).
 //
 // The page is /chat, not /ask: behind the Kubernetes Ingress the /ask prefix goes to the
 // backend API (k8s/60-ingress.yaml), so a page at /ask would never reach the app on a reload.

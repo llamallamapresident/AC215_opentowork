@@ -1,4 +1,8 @@
-# Classifier evaluation
+# Evaluations
+
+Two: the classifier (`run_eval.py`, below) and `/ask`'s retrieval (`run_retrieval_eval.py`, further down).
+
+## Classifier evaluation
 
 `run_eval.py` runs the classifier's own prompt and interpretation
 (`app/enrich.py`) over the 25 fixture events and scores them against
@@ -44,3 +48,35 @@ The report then carries a banner saying the numbers are meaningless. What it
 does prove: the schema the gateway enforces is built correctly from the
 taxonomy, the answers parse, and the blocklist drops "Harvard" and the year
 the fake always adds.
+
+# Retrieval evaluation (POST /ask)
+
+`run_retrieval_eval.py` compares `/ask`'s three retrieval modes (`vector`, `fts`,
+`hybrid`) on the questions in `retrieval_questions.json`, through `app/rag.py`'s
+own functions, against the live database and index. `RETRIEVAL_REPORT.md` is the
+committed result; decision 0005 is what was decided from it.
+
+```bash
+# The index has to be complete: run the embedder first (EMBED_ARGS= docker compose run --rm --no-deps embedder).
+# In compose, with the code mounted (or with docker-compose.dev.yml, no -v needed):
+docker compose run --rm --no-deps -e LLM_MIN_INTERVAL_S=1.1 \
+  -v ./backend/app:/app/backend/app -v ./backend/eval:/app/backend/eval \
+  embedder python eval/run_retrieval_eval.py --answer --out eval/RETRIEVAL_REPORT.md
+```
+
+`LLM_MIN_INTERVAL_S=1.1` keeps under llm-service's 60 calls a minute per caller.
+Without `--answer` it makes one embedding call per question and no chat calls;
+with it, three chat calls per question (about ten cents on Vertex).
+
+| Number | Meaning |
+|---|---|
+| recall@6 | Targets found in the top six, over min(targets, 6), averaged over questions |
+| hit@6, MRR | A target anywhere in the top six; 1 / rank of the first one |
+| cited precision / recall | Of the events the model cited, the share that are targets; of the targets retrieved, the share it cited |
+| declined | On the questions with no right answer, the model cited nothing |
+
+Targets are matched by **title prefix** among upcoming events, so labels survive
+re-scrapes and the Gazette's daily copies of one exhibition count as one target.
+Passed events are skipped and listed in the report. Write new questions from the
+events, not from either method's output, and read the report's "Cited beyond the
+labels" before trusting precision: some of those are label gaps.
