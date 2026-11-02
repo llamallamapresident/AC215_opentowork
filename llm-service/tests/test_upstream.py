@@ -310,6 +310,107 @@ def test_a_short_batch_response_is_an_error(monkeypatch):
 
 
 # --------------------------------------------------------------------------
+# Vertex AI
+# --------------------------------------------------------------------------
+
+VERTEX = (
+    "https://aiplatform.googleapis.com/v1/projects/p/locations/global"
+    "/publishers/google"
+)
+
+
+def test_vertex_without_a_key_sends_a_google_token(monkeypatch):
+    """Vertex bills the project; it authenticates with ADC, not a key."""
+    monkeypatch.setattr(upstream, "_google_token", lambda: "tok")
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "hi"}],
+        base_url=VERTEX,
+        api_key=None,
+        model="gemini-3.5-flash-lite",
+    )
+
+    assert record[0]["url"] == f"{VERTEX}/models/gemini-3.5-flash-lite:generateContent"
+    assert record[0]["headers"]["Authorization"] == "Bearer tok"
+    assert "x-goog-api-key" not in record[0]["headers"]
+
+
+def test_vertex_with_a_key_uses_the_key(monkeypatch):
+    """Vertex express mode takes an API key; a set key always wins."""
+    def no_token():
+        raise AssertionError("must not fetch a token when a key is set")
+
+    monkeypatch.setattr(upstream, "_google_token", no_token)
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "hi"}], base_url=VERTEX, api_key="k", model="m"
+    )
+
+    assert record[0]["headers"]["x-goog-api-key"] == "k"
+    assert "Authorization" not in record[0]["headers"]
+
+
+def test_other_hosts_without_a_key_send_no_auth(monkeypatch):
+    """A self-hosted vLLM server needs nothing, and must not trigger ADC."""
+    monkeypatch.setattr(upstream, "_google_token", lambda: 1 / 0)
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "hi"}],
+        base_url="http://10.0.0.2:8000/v1",
+        api_key=None,
+        model="m",
+    )
+
+    assert "Authorization" not in record[0]["headers"]
+
+
+def test_vertex_embeds_each_input_separately(monkeypatch):
+    """Vertex has no batchEmbedContents, and pools parts into one vector."""
+    monkeypatch.setattr(upstream, "_google_token", lambda: "tok")
+    record = patch_httpx(
+        monkeypatch,
+        [
+            FakeResponse({"embedding": {"values": [0.1]}}),
+            FakeResponse({"embedding": {"values": [0.2]}}),
+        ],
+    )
+
+    vectors, _ = upstream.embed(
+        ["a", "b"], base_url=VERTEX, api_key=None, model="gemini-embedding-2",
+        dimensions=768,
+    )
+
+    assert [r["url"] for r in record] == [
+        f"{VERTEX}/models/gemini-embedding-2:embedContent"
+    ] * 2
+    assert [r["body"]["content"]["parts"][0]["text"] for r in record] == ["a", "b"]
+    assert all(r["body"]["outputDimensionality"] == 768 for r in record)
+    assert vectors == [[0.1], [0.2]]
+
+
+def test_missing_google_credentials_are_an_upstream_error(monkeypatch):
+    import google.auth
+    import google.auth.exceptions
+
+    def no_credentials(**kwargs):
+        raise google.auth.exceptions.DefaultCredentialsError("none found")
+
+    monkeypatch.setattr(upstream, "_credentials", None)
+    monkeypatch.setattr(google.auth, "default", no_credentials)
+    patch_httpx(monkeypatch, [])
+
+    with pytest.raises(upstream.UpstreamError, match="Google credentials"):
+        upstream.chat(
+            [{"role": "user", "content": "hi"}], base_url=VERTEX, api_key=None,
+            model="m",
+        )
+    assert "none found" in upstream.google_credentials_problem()
+
+
+# --------------------------------------------------------------------------
 # Retries and backoff
 # --------------------------------------------------------------------------
 

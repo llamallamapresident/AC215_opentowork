@@ -1,0 +1,23 @@
+# Runs llm-service against Gemini on Vertex AI, billed to the GCP project (and
+# so its course credits) instead of an AI Studio key. Layer it on the main file:
+#
+#   gcloud auth application-default login      # once, on your machine
+#   docker compose -f docker-compose.yml -f docker-compose.vertex.yml up --build
+#
+# Needs the Vertex AI User role (roles/aiplatform.user) on the project; ask
+# whoever owns it. Without this file nothing changes: stub mode, or your AI
+# Studio key from .env. See docs/decisions/0004-vertex-ai.md.
+services:
+  llm-service:
+    environment:
+      UPSTREAM_BASE_URL: https://aiplatform.googleapis.com/v1/projects/${GCP_PROJECT:-yardbird-ac215}/locations/global/publishers/google
+      # Blank on purpose: a key always wins over Google credentials, and an AI
+      # Studio key from .env would be sent to Vertex and rejected.
+      UPSTREAM_API_KEY: ""
+      GOOGLE_APPLICATION_CREDENTIALS: /gcloud/application_default_credentials.json
+      # Fail /health rather than fall back to stub mode if the login is missing.
+      REQUIRE_UPSTREAM: "true"
+    volumes:
+      # Where gcloud keeps your login. On Windows set GCLOUD_CONFIG_DIR to
+      # %APPDATA%\gcloud in the repo-root .env.
+      - ${GCLOUD_CONFIG_DIR:-~/.config/gcloud}:/gcloud:ro

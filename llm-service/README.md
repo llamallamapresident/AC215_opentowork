@@ -13,6 +13,8 @@ OpenAI; everything provider-specific happens inside.
 
 Why it exists, and why Gemini's native API rather than its OpenAI-compatible
 one: [`docs/decisions/0001-llm-serving.md`](../docs/decisions/0001-llm-serving.md).
+Why the deployed gateway uses Vertex AI:
+[`docs/decisions/0004-vertex-ai.md`](../docs/decisions/0004-vertex-ai.md).
 
 ## Two modes
 
@@ -21,16 +23,28 @@ fresh clone. It synthesises a valid instance of whatever JSON Schema you send,
 so you can build and test against it with **no API key and no GCP account**.
 CI runs this way too.
 
-**Proxy mode** — set `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` and the same
-routes call Gemini. The key stays server-side; callers never hold one.
+**Proxy mode** — set an upstream and the same routes call Gemini, through
+either of two doors. Credentials stay server-side; callers never hold any.
+
+| | `UPSTREAM_BASE_URL` | Credentials | Billed to |
+|---|---|---|---|
+| AI Studio | `https://generativelanguage.googleapis.com/v1beta` | `UPSTREAM_API_KEY` | the key (free tier) |
+| Vertex AI | `https://aiplatform.googleapis.com/v1/projects/yardbird-ac215/locations/global/publishers/google` | none: Google's Application Default Credentials | the GCP project, so the course credit |
+
+The request is the same either way; the URL picks the door. On Vertex, a key
+(if set) still wins, otherwise the gateway uses your `gcloud auth
+application-default login` locally, a mounted login in compose
+(`docker-compose.vertex.yml`) or Workload Identity on GKE. Using Vertex needs
+`roles/aiplatform.user` on the project.
 
 ```bash
-curl -s localhost:8001/health      # {"mode": "stub"|"proxy", "chat_key_set": ..., ...}
+curl -s localhost:8001/health      # {"mode": "stub"|"proxy", "chat_auth": ..., ...}
 ```
 
 `mode` says which upstream is *configured*, not whether it will accept us. A
 base URL with no API key reports `proxy` and then fails every call with a 403,
-so check `chat_key_set` too — that distinction cost an hour of debugging once.
+so check `chat_auth` too: `api_key`, `google_credentials` (Vertex) or `none`.
+That distinction cost an hour of debugging once.
 
 ## Getting JSON back — for the extractor
 
@@ -121,7 +135,8 @@ Everything is an environment variable; see `.env.example`.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `UPSTREAM_BASE_URL` / `UPSTREAM_API_KEY` | unset | Unset ⇒ stub mode |
+| `UPSTREAM_BASE_URL` / `UPSTREAM_API_KEY` | unset | Unset ⇒ stub mode. A Vertex URL needs no key |
+| `GOOGLE_APPLICATION_CREDENTIALS` | unset | Only to point Vertex at a credentials file, as compose's Vertex file does |
 | `CHAT_UPSTREAM_*` / `EMBEDDING_UPSTREAM_*` | fall back to the above | Per-route override |
 | `CHAT_MODEL` | `gemini-3.5-flash-lite` | Pinned, never a `-latest` alias |
 | `EMBEDDING_MODEL` | `gemini-embedding-2` | |
@@ -138,7 +153,10 @@ docker compose up llm-service            # stub mode, no credentials needed
 
 export UPSTREAM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
 export UPSTREAM_API_KEY=...              # never commit this
-docker compose up llm-service            # proxy mode
+docker compose up llm-service            # proxy mode, AI Studio
+
+gcloud auth application-default login    # once
+docker compose -f docker-compose.yml -f docker-compose.vertex.yml up llm-service   # proxy mode, Vertex
 
 cd llm-service
 uv sync                      # .venv from pyproject.toml + uv.lock

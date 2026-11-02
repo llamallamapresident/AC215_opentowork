@@ -20,6 +20,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 GEMINI = "https://generativelanguage.googleapis.com/v1beta"
 VLLM = "http://10.128.0.2:8000/v1"
+VERTEX = (
+    "https://aiplatform.googleapis.com/v1/projects/p/locations/global"
+    "/publishers/google"
+)
 
 ENV_KEYS = (
     "UPSTREAM_BASE_URL", "UPSTREAM_API_KEY",
@@ -145,3 +149,47 @@ def test_require_upstream_accepts_the_usual_spellings(monkeypatch, value, strict
     ).get("/health")
 
     assert (response.status_code == 503) is strict
+
+
+# --------------------------------------------------------------------------
+# Vertex: Google credentials instead of a key
+# --------------------------------------------------------------------------
+
+def test_vertex_with_google_credentials_is_healthy(monkeypatch):
+    import upstream
+    monkeypatch.setattr(upstream, "google_credentials_problem", lambda: None)
+
+    response = client(
+        monkeypatch, UPSTREAM_BASE_URL=VERTEX, REQUIRE_UPSTREAM="true"
+    ).get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["chat_auth"] == "google_credentials"
+    assert response.json()["chat_key_set"] is False
+
+
+def test_vertex_without_google_credentials_fails_when_required(monkeypatch):
+    import upstream
+    monkeypatch.setattr(
+        upstream, "google_credentials_problem", lambda: "no Google credentials"
+    )
+
+    response = client(
+        monkeypatch, UPSTREAM_BASE_URL=VERTEX, REQUIRE_UPSTREAM="true"
+    ).get("/health")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "no Google credentials"
+
+
+def test_a_key_on_vertex_skips_the_credentials_check(monkeypatch):
+    import upstream
+    monkeypatch.setattr(upstream, "google_credentials_problem", lambda: 1 / 0)
+
+    body = client(
+        monkeypatch, UPSTREAM_BASE_URL=VERTEX, UPSTREAM_API_KEY="k",
+        REQUIRE_UPSTREAM="true",
+    ).get("/health").json()
+
+    assert body["status"] == "ok"
+    assert body["chat_auth"] == "api_key"

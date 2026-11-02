@@ -11,6 +11,8 @@ without a secret.
 """
 import os
 
+import upstream
+
 GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 
@@ -21,12 +23,25 @@ def _get(name: str, fallback: str | None = None) -> str | None:
 
 # Hosts that reject unauthenticated calls. A self-hosted vLLM server behind a
 # firewall legitimately needs no key, so "no key" is only a misconfiguration
-# when the upstream is one of these.
+# when the upstream is one of these. Vertex is the exception among Google's:
+# with no key it authenticates with Google credentials instead.
 _KEYED_HOSTS = ("googleapis.com", "openai.com", "anthropic.com")
 
 
 def _needs_key(base_url: str | None) -> bool:
-    return bool(base_url) and any(h in base_url for h in _KEYED_HOSTS)
+    return (
+        bool(base_url)
+        and any(h in base_url for h in _KEYED_HOSTS)
+        and not upstream.is_vertex(base_url)
+    )
+
+
+def _auth_kind(base_url: str | None, api_key: str | None) -> str | None:
+    if not base_url:
+        return None
+    if api_key:
+        return "api_key"
+    return "google_credentials" if upstream.is_vertex(base_url) else "none"
 
 
 class Config:
@@ -81,6 +96,14 @@ class Config:
         return bool(self.embedding_api_key)
 
     @property
+    def chat_auth(self) -> str | None:
+        return _auth_kind(self.chat_base_url, self.chat_api_key)
+
+    @property
+    def embedding_auth(self) -> str | None:
+        return _auth_kind(self.embedding_base_url, self.embedding_api_key)
+
+    @property
     def misconfigured(self) -> str | None:
         """Why this instance cannot serve real traffic, or None if it can.
 
@@ -98,6 +121,8 @@ class Config:
         if self.embeddings_are_live and _needs_key(self.embedding_base_url) \
                 and not self.embedding_key_set:
             return "embedding upstream needs an API key and none is set"
+        if "google_credentials" in (self.chat_auth, self.embedding_auth):
+            return upstream.google_credentials_problem()
         return None
 
     @property
