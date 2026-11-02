@@ -284,9 +284,9 @@ def test_retrieval_finds_the_event_that_shares_the_words(ingest, clean_index):
     embed(gateway, [film, robots])
     client, calls = gateway
     with db.connect() as conn:
-        result = rag.answer(conn, client, None, "robotics workshop with free pizza")
+        result = rag.answer(conn, client, None, "robotics workshop with free pizza", mode="vector")
     assert [r["id"] for r in result.retrieved][:2] == [robots, film]
-    assert result.retrieved[0]["distance"] < result.retrieved[1]["distance"]
+    assert result.retrieved[0]["score"] > result.retrieved[1]["score"]
     assert "Robotics workshop" in result.retrieved[0]["matched_chunk"]
     assert result.cited_ids == [robots] and [r["id"] for r in result.events] == [robots]
     assert result.answer == f"Try event {robots}."
@@ -294,6 +294,129 @@ def test_retrieval_finds_the_event_that_shares_the_words(ingest, clean_index):
     assert f"### id {robots}" in prompt and f"### id {film}" in prompt and "robotics workshop with free pizza" in prompt
     assert calls["chat"][-1]["response_format"]["json_schema"]["schema"] == rag.ANSWER_SCHEMA
     assert result.models == {"embedding": "fake-embedding", "chat": "fake-chat"}
+    assert result.retrieval == "vector"
+
+
+# --- full-text search and hybrid -------------------------------------------------------------
+
+def test_search_vector_is_generated_from_the_chunk(ingest, clean_index):
+    (event_id,) = ingest(make_event(title="Quantum computing seminar", description="Qubits and error correction."))
+    embed(fake_gateway(), [event_id])
+    with db.connect() as conn:
+        row = conn.execute("SELECT search_vector::text AS v FROM event_chunks WHERE event_id = %s",
+                           (event_id,)).fetchone()
+    assert "'quantum'" in row["v"] and "'qubit'" in row["v"], "stemmed English lexemes"
+    assert "'quantum':2A" in row["v"] or ":2A" in row["v"], "the title line is weighted A"
+
+
+def test_fts_matches_any_telling_word_without_a_model_call(ingest, clean_index):
+    film, robots = ingest(
+        make_event(title="Documentary night", description="A screening followed by a reception."),
+        make_event(title="Robotics workshop", description="Build a robot arm; free pizza afterwards."),
+    )
+    embed(fake_gateway(), [film, robots])
+    client, calls = fake_gateway()
+    with db.connect() as conn:
+        # Most of these words appear nowhere; one that does is enough (OR, not AND).
+        result = rag.answer(conn, client, None, "any hands-on robotics thing next week?", mode="fts")
+    assert [r["id"] for r in result.retrieved] == [robots]
+    assert calls["embeddings"] == [], "full-text search embeds nothing"
+    assert result.cited_ids == [robots] and result.retrieval == "fts"
+    assert result.models["embedding"] is None
+
+
+def test_fts_query_drops_filler_and_stop_words():
+    with db.connect() as conn:
+        query = rag.fts_query(conn, "Are there any upcoming Harvard events about climate policy next week?")
+    assert "'climat'" in query and "'polici'" in query
+    for dropped in ("harvard", "event", "upcom", "next", "week", "there", "any"):
+        assert f"'{dropped}'" not in query
+
+
+def test_fts_drops_words_most_chunks_share(ingest, clean_index, monkeypatch):
+    ids = ingest(*[make_event(title=f"Lecture {i}", description=f"Lecture number {i} on volcanoes.")
+                   for i in range(3)], make_event(title="Ceramics", description="Pottery for beginners."))
+    embed(fake_gateway(), ids)
+    monkeypatch.setattr(rag, "FTS_MIN_CHUNKS_FOR_SHARE", 1)
+    with db.connect() as conn:
+        # "volcano" is in three of four chunks: over the share, so it no longer counts.
+        assert "'volcano'" not in (rag.fts_query(conn, "volcano pottery") or "")
+        assert [r["id"] for r in rag.retrieve_fts(conn, None, "volcano pottery")] == [ids[3]]
+
+
+def test_fts_ranks_a_title_match_above_a_passing_mention(ingest, clean_index):
+    mention, titled = ingest(
+        make_event(title="Department social", description="Snacks, games, and a short chat about origami."),
+        make_event(title="Origami workshop", description="Fold paper cranes with the art club."),
+    )
+    embed(fake_gateway(), [mention, titled])
+    with db.connect() as conn:
+        rows = rag.retrieve_fts(conn, None, "origami")
+    assert [r["id"] for r in rows] == [titled, mention]
+
+
+def test_fts_with_no_match_says_so_without_calling_chat(ingest, clean_index):
+    (event_id,) = ingest(make_event())
+    embed(fake_gateway(), [event_id])
+    client, calls = fake_gateway()
+    with db.connect() as conn:
+        result = rag.answer(conn, client, None, "underwater basket weaving", mode="fts")
+    assert result.answer == rag.NOTHING_MATCHED and result.events == [] and calls["chat"] == []
+
+
+def test_vector_falls_back_to_fts_when_the_question_cannot_be_embedded(ingest, clean_index):
+    film, robots = ingest(
+        make_event(title="Documentary night", description="A screening followed by a reception."),
+        make_event(title="Robotics workshop", description="Build a robot arm; free pizza afterwards."),
+    )
+    embed(fake_gateway(), [film, robots])
+    client, calls = fake_gateway(embed_status=429)
+    with db.connect() as conn:
+        result = rag.answer(conn, client, None, "robotics", mode="vector")
+    assert [r["id"] for r in result.retrieved] == [robots]
+    assert result.cited_ids == [robots], "still answered, from full-text search"
+
+
+def test_daily_copies_of_one_event_come_back_once_as_the_soonest(ingest, clean_index):
+    soon = datetime.now(timezone.utc) + timedelta(days=1)
+    copies = [make_event(title="Rubies", description="Gemstones from the mineral collection.",
+                         start_time=(soon + timedelta(days=d)).isoformat(timespec="seconds"),
+                         end_time=(soon + timedelta(days=d, hours=8)).isoformat(timespec="seconds"))
+              for d in (2, 0, 1)]
+    ids = ingest(*copies, make_event(title="Mineral walk", description="Gemstones and rocks outdoors."))
+    embed(fake_gateway(), ids)
+    client, _ = fake_gateway()
+    for mode in ("vector", "fts"):
+        with db.connect() as conn:
+            rows, _, _ = rag.retrieve_for(conn, client, None, "gemstones", mode=mode)
+        titles = [r["title"] for r in rows]
+        assert titles.count("Rubies") == 1 and "Mineral walk" in titles, mode
+        assert next(r["id"] for r in rows if r["title"] == "Rubies") == ids[1], "the soonest copy"
+
+
+def test_fuse_rewards_events_both_lists_like():
+    a, b, c = ({"id": i, "score": 0.0, "matched_chunk": f"chunk {i}"} for i in (1, 2, 3))
+    # b is second on both lists; a and c are each first on one list only.
+    fused = rag.fuse([a, b], [c, b], top_events=3)
+    assert [r["id"] for r in fused] == [2, 1, 3]
+    assert fused[0]["score"] == pytest.approx(2 / (rag.RRF_K + 2))
+    # A lighter second list: its first place no longer beats the first list's.
+    weighted = rag.fuse([a, b], [c, b], weights=[1.0, 0.5], top_events=3)
+    assert [r["id"] for r in weighted] == [2, 1, 3] and weighted[1]["score"] > weighted[2]["score"]
+
+
+def test_hybrid_finds_what_either_side_finds(ingest, clean_index):
+    film, robots = ingest(
+        make_event(title="Documentary night", description="A screening followed by a reception."),
+        make_event(title="Robotics workshop", description="Build a robot arm; free pizza afterwards."),
+    )
+    embed(fake_gateway(), [film, robots])
+    client, calls = fake_gateway()
+    with db.connect() as conn:
+        result = rag.answer(conn, client, None, "robotics workshop", mode="hybrid")
+    assert [r["id"] for r in result.retrieved][0] == robots
+    assert len(calls["embeddings"]) == 1, "hybrid embeds the question once"
+    assert result.retrieval == "hybrid"
 
 
 def test_empty_index_answers_without_calling_chat(clean_index):

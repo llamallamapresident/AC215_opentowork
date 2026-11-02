@@ -140,6 +140,16 @@ python contracts/validate_fixtures.py
 npx --yes @redocly/cli@latest lint contracts/openapi.yaml
 ```
 
+**Development mode: edit without rebuilding.** `docker-compose.dev.yml` mounts your source folders into the containers. The backend and llm-service reload on save, the frontend runs Vite's dev server (the page updates as you type), and the one-shot jobs run your current code when you rerun them:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# or put COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml in the root .env, then plain `docker compose up`
+docker compose run --rm --no-deps embedder        # reruns a one-shot with your edits, no --build
+```
+
+Only new dependencies (`pyproject.toml`, `uv.lock`, `package.json`) or a Dockerfile change need `up --build -V`. If saves are not noticed (Windows with the repo outside WSL), set `DEV_POLLING=true` in `.env`. Details are at the top of the file.
+
 **Running one service outside Docker** (keep the rest in compose). Install [uv](https://docs.astral.sh/uv/) once; `uv sync` creates the service's `.venv` from its lockfile.
 
 ```bash

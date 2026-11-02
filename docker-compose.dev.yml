@@ -1,0 +1,93 @@
+# Development mode: your source folders are mounted into the containers, so an edit
+# shows up without rebuilding anything.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#
+# or once, in the repo-root .env, so plain `docker compose ...` uses it:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml
+#
+# What reloads, and how:
+#   backend      uvicorn --reload: save a file under backend/app, the API restarts in a second
+#   llm-service  uvicorn --reload, the same for llm-service/*.py
+#   frontend     the Vite dev server instead of nginx: the page updates as you save
+#   enricher, embedder, extractor
+#                one-shots: rerun them (`docker compose run --rm --no-deps embedder`) and they
+#                run your current code, no --build
+#   contracts/   mounted read-only everywhere; restart the backend after editing taxonomy.json
+#
+# Still needs --build: a change to pyproject.toml / uv.lock / package.json (new dependency),
+# or a Dockerfile. After one, add -V (--renew-anon-volumes) so the containers drop the old
+# installed packages: `docker compose ... up --build -V`.
+#
+# How the mounts work: each image installs its packages inside the folder being mounted
+# (.venv, node_modules). Mounting your folder over it would hide them, so an anonymous
+# volume is listed for each one; it keeps the image's copy visible under your files. Your
+# own .venv or node_modules on the host are never used by the containers.
+#
+# Edits not being noticed (Windows with the repo outside WSL, some network drives)? Set
+# DEV_POLLING=true in .env: the watchers poll instead of waiting for file events.
+#
+# Production-like runs (the k8s images, a demo) use docker-compose.yml alone.
+
+x-polling: &polling
+  WATCHFILES_FORCE_POLLING: ${DEV_POLLING:-false}
+  CHOKIDAR_USEPOLLING: ${DEV_POLLING:-false}
+
+services:
+  backend:
+    volumes:
+      - ./backend:/app/backend
+      - /app/backend/.venv
+      - ./contracts:/app/contracts:ro
+    environment:
+      <<: *polling
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app"]
+
+  enricher:
+    volumes:
+      - ./backend:/app/backend
+      - /app/backend/.venv
+      - ./contracts:/app/contracts:ro
+
+  embedder:
+    volumes:
+      - ./backend:/app/backend
+      - /app/backend/.venv
+      - ./contracts:/app/contracts:ro
+
+  extractor:
+    volumes:
+      - ./extractor:/app/extractor
+      - /app/extractor/.venv
+      - ./contracts:/app/contracts:ro
+
+  llm-service:
+    volumes:
+      - ./llm-service:/app
+      - /app/.venv
+    environment:
+      <<: *polling
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001", "--reload"]
+
+  frontend:
+    # The Vite dev server in a plain Node image, instead of the nginx image's static build.
+    build: !reset null
+    image: node:22-alpine
+    working_dir: /app/frontend
+    volumes:
+      - ./frontend:/app/frontend
+      - /app/frontend/node_modules
+      # The mock imports the fixtures from here (vite.config.js allows '..').
+      - ./contracts:/app/contracts:ro
+    environment:
+      <<: *polling
+      # Read by the dev server at startup, so unlike the nginx build these are not baked in:
+      # change one and restart the frontend.
+      VITE_API_BASE_URL: http://localhost:8000
+      VITE_USE_MOCK: ${VITE_USE_MOCK:-false}
+    # npm install is quick when nothing changed; the first start downloads everything.
+    command: ["sh", "-c", "npm install --no-audit --no-fund && exec npm run dev"]
+    # Vite listens on 5173 inside (vite.config.js); nginx's 80 is gone.
+    ports: !override
+      - "5173:5173"
