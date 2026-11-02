@@ -9,7 +9,12 @@ With no upstream configured the gateway runs in stub mode, which is what keeps
 `docker compose up` working from a fresh clone with no API key and lets CI run
 without a secret.
 """
+import logging
 import os
+
+import upstream
+
+log = logging.getLogger("llm-service.config")
 
 GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
@@ -21,12 +26,25 @@ def _get(name: str, fallback: str | None = None) -> str | None:
 
 # Hosts that reject unauthenticated calls. A self-hosted vLLM server behind a
 # firewall legitimately needs no key, so "no key" is only a misconfiguration
-# when the upstream is one of these.
+# when the upstream is one of these. Vertex is the exception among Google's:
+# it authenticates with Google credentials, never a key.
 _KEYED_HOSTS = ("googleapis.com", "openai.com", "anthropic.com")
 
 
 def _needs_key(base_url: str | None) -> bool:
-    return bool(base_url) and any(h in base_url for h in _KEYED_HOSTS)
+    return (
+        bool(base_url)
+        and any(h in base_url for h in _KEYED_HOSTS)
+        and not upstream.is_vertex(base_url)
+    )
+
+
+def _auth_kind(base_url: str | None, api_key: str | None) -> str | None:
+    if not base_url:
+        return None
+    if upstream.is_vertex(base_url):
+        return "google_credentials"
+    return "api_key" if api_key else "none"
 
 
 class Config:
@@ -64,6 +82,28 @@ class Config:
         self.request_timeout = float(_get("UPSTREAM_TIMEOUT_SECONDS", "60"))
         self.max_backoff_attempts = int(_get("MAX_BACKOFF_ATTEMPTS", "3"))
 
+        # Compose points everyone at Vertex, but a fresh clone or a teammate
+        # without a gcloud login has no Google credentials. Locally that means
+        # stub mode, exactly as a missing key always has; where the upstream
+        # is required, it is kept so /health reports the problem instead.
+        # Checked once here: looking for credentials can probe the GCE
+        # metadata server, which is slow anywhere but on Google Cloud.
+        self.google_credentials_problem = None
+        if upstream.is_vertex(self.chat_base_url) or upstream.is_vertex(
+            self.embedding_base_url
+        ):
+            self.google_credentials_problem = upstream.google_credentials_problem()
+        if self.google_credentials_problem and not self.require_upstream:
+            log.warning(
+                "%s -- Vertex routes run in stub mode. "
+                "Run `gcloud auth application-default login` and restart.",
+                self.google_credentials_problem,
+            )
+            if upstream.is_vertex(self.chat_base_url):
+                self.chat_base_url = None
+            if upstream.is_vertex(self.embedding_base_url):
+                self.embedding_base_url = None
+
     @property
     def chat_is_live(self) -> bool:
         return bool(self.chat_base_url)
@@ -79,6 +119,14 @@ class Config:
     @property
     def embedding_key_set(self) -> bool:
         return bool(self.embedding_api_key)
+
+    @property
+    def chat_auth(self) -> str | None:
+        return _auth_kind(self.chat_base_url, self.chat_api_key)
+
+    @property
+    def embedding_auth(self) -> str | None:
+        return _auth_kind(self.embedding_base_url, self.embedding_api_key)
 
     @property
     def misconfigured(self) -> str | None:
@@ -98,6 +146,8 @@ class Config:
         if self.embeddings_are_live and _needs_key(self.embedding_base_url) \
                 and not self.embedding_key_set:
             return "embedding upstream needs an API key and none is set"
+        if self.google_credentials_problem:
+            return self.google_credentials_problem
         return None
 
     @property

@@ -8,11 +8,21 @@ We target Gemini's native API rather than its OpenAI-compatible layer because
 that layer silently ignores parameters it does not recognise. We would request
 768-dimension embeddings, have the parameter dropped without an error, and get
 3072 back. See docs/decisions/0001-llm-serving.md.
+
+The same adapter serves Gemini on Vertex AI, which bills the GCP project (and
+so its course credit) instead of an AI Studio key. Vertex is chosen by URL
+alone -- a base URL on aiplatform.googleapis.com ending in
+.../publishers/google -- so switching provider stays a configuration change.
+Its generateContent body is identical; the differences are auth (always an
+OAuth token from Application Default Credentials, never a key) and embeddings
+(no batchEmbedContents, so one embedContent call per input). See
+docs/decisions/0004-vertex-ai.md.
 """
 from __future__ import annotations
 
 import logging
 import random
+import threading
 import time
 
 import httpx
@@ -20,6 +30,13 @@ import httpx
 log = logging.getLogger("llm-service.upstream")
 
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+VERTEX_HOST = "aiplatform.googleapis.com"
+_CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+
+
+def is_vertex(base_url: str | None) -> bool:
+    return bool(base_url) and VERTEX_HOST in base_url
 
 
 class UpstreamError(RuntimeError):
@@ -87,18 +104,23 @@ def embed(
     """Return (one vector per input, OpenAI-shaped usage dict)."""
     root = base_url.rstrip("/")
 
-    if len(inputs) == 1:
+    def embed_one(text: str) -> list[float]:
         payload = _post(
             f"{root}/models/{model}:embedContent",
             {
-                "content": {"parts": [{"text": inputs[0]}]},
+                "content": {"parts": [{"text": text}]},
                 "outputDimensionality": dimensions,
             },
             api_key=api_key,
             timeout=timeout,
             max_attempts=max_attempts,
         )
-        vectors = [payload.get("embedding", {}).get("values") or []]
+        return payload.get("embedding", {}).get("values") or []
+
+    # Vertex has no batchEmbedContents, and several parts in one content are
+    # pooled into a single vector, so each input is its own call there.
+    if len(inputs) == 1 or is_vertex(base_url):
+        vectors = [embed_one(text) for text in inputs]
     else:
         payload = _post(
             f"{root}/models/{model}:batchEmbedContents",
@@ -220,12 +242,10 @@ def _post(url: str, body: dict, *, api_key, timeout: float, max_attempts: int) -
     owner across the whole system -- callers of the gateway must not add their
     own, because stacked retries multiply rather than add.
     """
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["x-goog-api-key"] = api_key
-
     last_error = None
     for attempt in range(max_attempts):
+        # Per attempt, so a token that expires during backoff is refreshed.
+        headers = {"Content-Type": "application/json", **_auth_headers(url, api_key)}
         try:
             with httpx.Client(timeout=timeout) as client:
                 response = client.post(url, json=body, headers=headers)
@@ -265,6 +285,65 @@ def _post(url: str, body: dict, *, api_key, timeout: float, max_attempts: int) -
 
     log.error("upstream failed after %d attempts: %s", max_attempts, last_error)
     raise last_error
+
+
+def _auth_headers(url: str, api_key: str | None) -> dict:
+    """A Google OAuth token for Vertex, the key for anything else that has
+    one (AI Studio), nothing for a self-hosted server.
+
+    Vertex ignores the key on purpose: compose defaults to Vertex, and an AI
+    Studio key left in someone's .env would otherwise be sent there and
+    rejected."""
+    if is_vertex(url):
+        return {"Authorization": f"Bearer {_google_token()}"}
+    if api_key:
+        return {"x-goog-api-key": api_key}
+    return {}
+
+
+# Application Default Credentials, loaded once and refreshed when they expire:
+# `gcloud auth application-default login` on a laptop, a mounted credentials
+# file in compose, Workload Identity on GKE. No key exists in any of them.
+_credentials = None
+_credentials_lock = threading.Lock()
+
+
+def _load_credentials():
+    import google.auth
+
+    global _credentials
+    if _credentials is None:
+        _credentials, _ = google.auth.default(scopes=[_CLOUD_PLATFORM_SCOPE])
+    return _credentials
+
+
+def _google_token() -> str:
+    import google.auth.exceptions
+    import google.auth.transport.requests
+
+    with _credentials_lock:
+        try:
+            credentials = _load_credentials()
+            if not credentials.valid:
+                credentials.refresh(google.auth.transport.requests.Request())
+        except google.auth.exceptions.GoogleAuthError as exc:
+            log.error("could not get Google credentials for Vertex: %s", exc)
+            raise UpstreamError(
+                f"could not get Google credentials for Vertex: {exc}", status=502
+            ) from exc
+        return credentials.token
+
+
+def google_credentials_problem() -> str | None:
+    """Why Vertex calls cannot authenticate, or None if they can."""
+    import google.auth.exceptions
+
+    with _credentials_lock:
+        try:
+            _load_credentials()
+        except google.auth.exceptions.GoogleAuthError as exc:
+            return f"Vertex upstream has no Google credentials: {exc}"
+    return None
 
 
 def _error_detail(response: httpx.Response):

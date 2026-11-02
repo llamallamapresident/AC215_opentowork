@@ -1,6 +1,6 @@
 # Secrets
 
-Four values the cluster needs. **There is deliberately no manifest for these.**
+Four values the cluster needs (three, without geocoding). **There is deliberately no manifest for these.**
 
 An earlier version of this folder had `01-secrets.example.yaml` — a real
 `kind: Secret` with `REPLACE_ME` in every field, and a comment at the top
@@ -19,7 +19,6 @@ kubectl -n yardbird create secret generic yardbird-secrets \
   --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)" \
   --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
   --from-literal=GATEWAY_API_KEY="$(openssl rand -hex 32)" \
-  --from-literal=UPSTREAM_API_KEY="$(grep '^UPSTREAM_API_KEY=' .env | cut -d= -f2-)" \
   --from-literal=GEOCODING_API_KEY="$(grep '^GEOCODING_API_KEY=' .env | cut -d= -f2-)"
 ```
 
@@ -28,8 +27,14 @@ Drop the last line if geocoding is not in use. The backend reads that one as
 geocoding.
 
 Three are generated on the spot, so nobody — including you — ever sees them.
-The Gemini key is read straight out of `.env` rather than retyped, so it stays
-out of shell history.
+The geocoding key is read straight out of `.env` rather than retyped, so it
+stays out of shell history.
+
+There is no Gemini key. llm-service calls Gemini on Vertex AI as its own
+Kubernetes service account, through Workload Identity, granted once per project
+with `./k8s/deploy-gke.sh vertex-iam` (see `docs/decisions/0004-vertex-ai.md`).
+An `UPSTREAM_API_KEY` left in an older Secret is harmless: the manifest no
+longer reads it.
 
 ## What each one is for
 
@@ -37,7 +42,6 @@ out of shell history.
 |---|---|---|
 | `POSTGRES_PASSWORD` | postgres, backend | The backend's `DATABASE_URL` is assembled from this, so there is one copy rather than two that can drift |
 | `JWT_SECRET` | backend | Signs login tokens. Changing it invalidates every existing login, which is correct |
-| `UPSTREAM_API_KEY` | llm-service **only** | The Gemini key. Nothing else in the cluster needs it — that is the point of the gateway |
 | `GATEWAY_API_KEY` | llm-service, and its callers | What callers present *to* the gateway. Unset in docker-compose because nothing else can reach it there |
 | `GEOCODING_API_KEY` | backend | **Optional.** Turns an address into coordinates at ingest. A *server* key restricted to the Geocoding API — not the browser key the frontend uses to draw the map, which is public by design and lives in the frontend build. Absent means no geocoding, not a failure |
 
@@ -47,7 +51,7 @@ out of shell history.
 kubectl -n yardbird describe secret yardbird-secrets
 ```
 
-Four keys with byte counts, no values. A `UPSTREAM_API_KEY` of 10 bytes means
+Keys with byte counts, no values. A `GEOCODING_API_KEY` of 10 bytes means
 something overwrote it with `REPLACE_ME`; a real Google key is around 40–55.
 
 ## Replacing one

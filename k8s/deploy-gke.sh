@@ -3,6 +3,7 @@
 # Build the four images, push them to Artifact Registry, and point the
 # manifests at them. Run from the repo root:
 #
+#     ./k8s/deploy-gke.sh vertex-iam     # once: let llm-service call Vertex AI
 #     ./k8s/deploy-gke.sh build          # build and push
 #     ./k8s/deploy-gke.sh apply          # apply manifests with registry paths
 #     ./k8s/deploy-gke.sh url            # the public address, once assigned
@@ -37,6 +38,22 @@ CLUSTER_REGION="${GKE_REGION:-us-east1}"
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
 case "${1:-}" in
+vertex-iam)
+  # llm-service calls Gemini on Vertex AI as its Kubernetes service account,
+  # through Workload Identity (on by default on Autopilot), so no Google key
+  # exists in the cluster. This grants that service account -- and nothing
+  # else -- permission to call models. One-time per project; it is an IAM
+  # change, so it is its own command rather than a side effect of apply.
+  [ -n "$PROJECT" ] || { echo "No GCP project set."; exit 1; }
+  number=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+  member="principal://iam.googleapis.com/projects/${number}/locations/global/workloadIdentityPools/${PROJECT}.svc.id.goog/subject/ns/yardbird/sa/llm-service"
+  say "Enabling Vertex AI and granting roles/aiplatform.user to yardbird/llm-service"
+  gcloud services enable aiplatform.googleapis.com --project "$PROJECT"
+  gcloud projects add-iam-policy-binding "$PROJECT" \
+    --role roles/aiplatform.user --member "$member" --condition None >/dev/null
+  say "Granted. IAM can take a few minutes to apply; until then Vertex answers 403."
+  ;;
+
 build)
   [ -n "$PROJECT" ] || { echo "No GCP project set. gcloud config set project <id>"; exit 1; }
   say "Building and pushing to ${REGISTRY} at tag ${TAG}"
@@ -80,6 +97,7 @@ apply)
     sed -e "s|image: yardbird/|image: ${REGISTRY}/|g" \
         -e "s|\(image: ${REGISTRY//|/\\|}/[a-z-]*\):dev|\1:${TAG}|g" \
         -e "s|imagePullPolicy: IfNotPresent|imagePullPolicy: Always|g" \
+        -e "s|/projects/yardbird-ac215/|/projects/${PROJECT}/|g" \
         "$f" > "$tmp/$(basename "$f")"
   done
 
@@ -131,7 +149,7 @@ destroy)
   ;;
 
 *)
-  sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'
   exit 1
   ;;
 esac
