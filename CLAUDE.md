@@ -41,6 +41,7 @@ backend/        FastAPI app: app/main.py (routes), app/db.py (SQL), app/security
 extractor/      main.py CLI, pipeline.py, details.py (event pages), parsers/ (localist, trumba, tribe, ics, jsonld, llm), normalize.py, validate.py, tests/, dev/fake_gemini.py; SOURCES.md lists every site
 frontend/       Vite + React app (see frontend/README.md); BACKEND_NEEDS.md lists what it needs from the backend
 llm-service/    main.py: OpenAI-compatible gateway on :8001 (Gemini upstream via Vertex AI or AI Studio; stub mode without credentials), eval/
+recommender/    DESIGN.md: the ranking design (Part 1 in plain words, Part 2 the math); no code yet
 crawler/        README only (discovers event URLs, emits targets.json format)
 k8s/            one manifest per service, CronJobs (extractor 07:00, enricher 07:30, embedder 07:45 UTC), the Ingress, deploy-gke.sh
 assets/logo/    brand assets, use in README and frontend
