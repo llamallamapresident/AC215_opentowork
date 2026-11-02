@@ -336,20 +336,18 @@ def test_vertex_without_a_key_sends_a_google_token(monkeypatch):
     assert "x-goog-api-key" not in record[0]["headers"]
 
 
-def test_vertex_with_a_key_uses_the_key(monkeypatch):
-    """Vertex express mode takes an API key; a set key always wins."""
-    def no_token():
-        raise AssertionError("must not fetch a token when a key is set")
-
-    monkeypatch.setattr(upstream, "_google_token", no_token)
+def test_vertex_ignores_a_key(monkeypatch):
+    """Compose defaults to Vertex; an AI Studio key left in .env must not be
+    sent there, where it would be rejected."""
+    monkeypatch.setattr(upstream, "_google_token", lambda: "tok")
     record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
 
     upstream.chat(
         [{"role": "user", "content": "hi"}], base_url=VERTEX, api_key="k", model="m"
     )
 
-    assert record[0]["headers"]["x-goog-api-key"] == "k"
-    assert "Authorization" not in record[0]["headers"]
+    assert record[0]["headers"]["Authorization"] == "Bearer tok"
+    assert "x-goog-api-key" not in record[0]["headers"]
 
 
 def test_other_hosts_without_a_key_send_no_auth(monkeypatch):

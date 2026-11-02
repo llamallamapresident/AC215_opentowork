@@ -106,8 +106,8 @@ spec:
             # nothing else can reach the gateway there -- set here because a
             # mistake in cluster networking should not leave it open.
             #
-            # No UPSTREAM_API_KEY: a key would win over Workload Identity and
-            # send AI Studio's key to Vertex, which rejects it.
+            # No UPSTREAM_API_KEY: on Vertex the gateway ignores keys and
+            # authenticates through Workload Identity.
             - name: GATEWAY_API_KEY
               valueFrom:
                 secretKeyRef:

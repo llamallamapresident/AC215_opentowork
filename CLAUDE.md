@@ -20,7 +20,7 @@ Post-MVP: the recommender over those signals and embeddings, Google Calendar int
 - Every LLM call goes through an OpenAI-compatible API (`POST /v1/chat/completions`, `POST /v1/embeddings`) at `LLM_BASE_URL`. The variable includes the `/v1` suffix, like the OpenAI SDK's `base_url`. The switch between providers must be a URL change, never a code change.
 - Cloud is **GCP** (Compute Engine, GKE), on AC215 course credits. Not AWS, not Bedrock.
 - `llm-service` is a **gateway**: OpenAI-compatible downstream, Gemini's native API upstream. Chat is `gemini-3.5-flash-lite`; embeddings are `gemini-embedding-2` at **768 dimensions, fixed**. Google credentials live in the gateway only; nothing else in the repo holds them. See `docs/decisions/0001-llm-serving.md`.
-- The gateway reaches Gemini through AI Studio (`UPSTREAM_API_KEY`, free tier) or **Vertex AI** (billed to `yardbird-ac215`, so the course credit), picked by `UPSTREAM_BASE_URL` alone. Vertex needs no key: Application Default Credentials locally (`docker-compose.vertex.yml` mounts the gcloud login), Workload Identity on GKE (`deploy-gke.sh vertex-iam` grants `roles/aiplatform.user` to the `llm-service` service account). A set key always wins. Vertex has no batch embedding call, so the gateway embeds one input per call there. Vectors from the two match exactly. See `docs/decisions/0004-vertex-ai.md`.
+- The gateway reaches Gemini through AI Studio (`UPSTREAM_API_KEY`, free tier) or **Vertex AI** (billed to `yardbird-ac215`, so the course credit), picked by `UPSTREAM_BASE_URL` alone. **Vertex is the default** in compose and on GKE, so model calls use the credit. It never uses a key: Application Default Credentials locally (compose mounts the gcloud login; `gcloud auth application-default login` once per machine), Workload Identity on GKE (`deploy-gke.sh vertex-iam` grants `roles/aiplatform.user` to the `llm-service` service account). Without Google credentials a Vertex URL falls back to stub mode (checked once at startup) unless `REQUIRE_UPSTREAM` is on. Both `UPSTREAM_*` lines in the root `.env` opt back into AI Studio. Vertex has no batch embedding call, so the gateway embeds one input per call there. Vectors from the two match exactly. See `docs/decisions/0004-vertex-ai.md`.
 - Embedding vectors are 768-dimensional and the model does not change. pgvector cannot index above ~2000 dimensions, and changing embedding models invalidates every stored vector even if the dimension matches.
 - Retries belong to the gateway, not its callers. A 502 from `llm-service` means the call was already retried; treat it as permanent and move on.
 - Pacing is the caller's: the extractor keeps `LLM_MIN_INTERVAL_S` (4 s) between model calls, and the backend's client has the same knob (`LLM_MIN_INTERVAL_S`, default 0; compose passes it to the enricher and embedder). Gemini's free tier (measured 2026-10-19): gemini-3.5-flash-lite 15 requests a minute and 500 a day; gemini-3.6-flash only 5 a minute (so `LLM_MIN_INTERVAL_S=13`); gemini-embedding-2 100 contents a minute. A day of extractor runs can use the lite model's 500 up, and `CHAT_MODEL=gemini-3.6-flash` on llm-service is the config-only way around it.
@@ -40,7 +40,7 @@ contracts/      event.schema.json, target.schema.json, taxonomy.json (+ schema),
 backend/        FastAPI app: app/main.py (routes), app/db.py (SQL), app/security.py (passwords, JWTs), app/taxonomy.py + app/tagging.py (taxonomy sync, rule tags), app/enrich.py + app/keywords.py + app/llm.py (the classifier), app/chunking.py + app/rag.py (the RAG index and /ask), alembic/ (migrations), tests/, eval/ (classifier scoring); pyproject.toml + uv.lock
 extractor/      main.py CLI, pipeline.py, details.py (event pages), parsers/ (localist, trumba, tribe, ics, jsonld, llm), normalize.py, validate.py, tests/, dev/fake_gemini.py; SOURCES.md lists every site
 frontend/       Vite + React app (see frontend/README.md); BACKEND_NEEDS.md lists what it needs from the backend
-llm-service/    main.py: OpenAI-compatible gateway on :8001 (Gemini upstream; stub mode without a key), eval/
+llm-service/    main.py: OpenAI-compatible gateway on :8001 (Gemini upstream via Vertex AI or AI Studio; stub mode without credentials), eval/
 crawler/        README only (discovers event URLs, emits targets.json format)
 k8s/            one manifest per service, CronJobs (extractor 07:00, enricher 07:30, embedder 07:45 UTC), the Ingress, deploy-gke.sh
 assets/logo/    brand assets, use in README and frontend
@@ -48,7 +48,6 @@ docs/decisions/ numbered decision records for choices the whole team depends on 
 docs/data-versioning.md  which data version each container uses; docs/milestone2/  the Milestone 2 write-up, evidence logs, retrieval example
 .github/workflows/  contracts.yml (fixtures + openapi lint), backend.yml (tests against a pgvector Postgres service), llm-service.yml, extractor.yml (tests)
 docker-compose.yml  postgres (pgvector) + backend + llm-service + extractor (one-shot) + enricher (one-shot, after the extractor) + embedder (one-shot, after the enricher) + frontend
-docker-compose.vertex.yml  optional overlay: llm-service on Vertex AI with the mounted gcloud login
 ```
 
 ## How to run
@@ -60,8 +59,8 @@ docker compose logs enricher       # the classifier's summary JSON; "mode": "stu
 docker compose logs embedder       # the RAG index summary; nothing is written in stub mode
 docker compose logs backend | grep "data versions"   # commit, schema revision, taxonomy version
 GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up --build   # bakes the commit into the images and run reports
-cp .env.example .env               # then set UPSTREAM_BASE_URL / UPSTREAM_API_KEY there for the real model (compose reads the ROOT .env; llm-service/.env is ignored by compose)
-docker compose -f docker-compose.yml -f docker-compose.vertex.yml up --build   # real model on Vertex AI (course credit), no key: needs gcloud auth application-default login and roles/aiplatform.user
+cp .env.example .env               # set UPSTREAM_BASE_URL / UPSTREAM_API_KEY there only to use an AI Studio key instead of Vertex (compose reads the ROOT .env; llm-service/.env is ignored by compose)
+gcloud auth application-default login   # once per machine: compose's llm-service then calls Vertex AI on the course credit (needs roles/aiplatform.user); without it, stub mode
 EXTRACTOR_ARGS=--fixtures docker compose up --build   # offline: extractor posts the 25 fixture events instead
 curl -i http://localhost:8000/feed # 401: every route but /health, /auth/*, and ingest needs a token
 curl -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' -d '{"question":"any AI talks?"}' localhost:8000/ask   # RAG; 503 in stub mode

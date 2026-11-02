@@ -182,14 +182,48 @@ def test_vertex_without_google_credentials_fails_when_required(monkeypatch):
     assert response.json()["detail"] == "no Google credentials"
 
 
-def test_a_key_on_vertex_skips_the_credentials_check(monkeypatch):
+def test_vertex_without_google_credentials_falls_back_to_stub(monkeypatch):
+    """Compose defaults to Vertex; a fresh clone with no gcloud login must
+    still come up, in stub mode, as it does with no key."""
     import upstream
-    monkeypatch.setattr(upstream, "google_credentials_problem", lambda: 1 / 0)
+    monkeypatch.setattr(
+        upstream, "google_credentials_problem", lambda: "no Google credentials"
+    )
+
+    response = client(monkeypatch, UPSTREAM_BASE_URL=VERTEX).get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["mode"] == "stub"
+    assert response.json()["chat_auth"] is None
+
+
+def test_credentials_are_looked_up_once_not_per_request(monkeypatch):
+    """Looking for them can probe the GCE metadata server, which is slow."""
+    import upstream
+    calls = []
+    monkeypatch.setattr(
+        upstream, "google_credentials_problem", lambda: calls.append(1)
+    )
+
+    c = client(monkeypatch, UPSTREAM_BASE_URL=VERTEX, REQUIRE_UPSTREAM="true")
+    for _ in range(3):
+        c.get("/health")
+
+    assert len(calls) == 1
+
+
+def test_a_vertex_chat_route_keeps_a_keyed_embedding_route(monkeypatch):
+    """Only the Vertex route drops to stub when credentials are missing."""
+    import upstream
+    monkeypatch.setattr(
+        upstream, "google_credentials_problem", lambda: "no Google credentials"
+    )
 
     body = client(
-        monkeypatch, UPSTREAM_BASE_URL=VERTEX, UPSTREAM_API_KEY="k",
-        REQUIRE_UPSTREAM="true",
+        monkeypatch, CHAT_UPSTREAM_BASE_URL=VERTEX,
+        EMBEDDING_UPSTREAM_BASE_URL=GEMINI, EMBEDDING_UPSTREAM_API_KEY="k",
     ).get("/health").json()
 
-    assert body["status"] == "ok"
-    assert body["chat_auth"] == "api_key"
+    assert body["mode"] == "mixed"
+    assert body["chat_auth"] is None
+    assert body["embedding_auth"] == "api_key"

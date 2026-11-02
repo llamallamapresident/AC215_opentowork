@@ -31,11 +31,13 @@ either of two doors. Credentials stay server-side; callers never hold any.
 | AI Studio | `https://generativelanguage.googleapis.com/v1beta` | `UPSTREAM_API_KEY` | the key (free tier) |
 | Vertex AI | `https://aiplatform.googleapis.com/v1/projects/yardbird-ac215/locations/global/publishers/google` | none: Google's Application Default Credentials | the GCP project, so the course credit |
 
-The request is the same either way; the URL picks the door. On Vertex, a key
-(if set) still wins, otherwise the gateway uses your `gcloud auth
-application-default login` locally, a mounted login in compose
-(`docker-compose.vertex.yml`) or Workload Identity on GKE. Using Vertex needs
-`roles/aiplatform.user` on the project.
+The request is the same either way; the URL picks the door. **Compose uses
+Vertex by default.** On Vertex the gateway ignores any key and uses your
+`gcloud auth application-default login` (outside Docker), the same login
+mounted into the container (compose), or Workload Identity (GKE). Using Vertex
+needs `roles/aiplatform.user` on the project. With no Google credentials a
+Vertex URL falls back to stub mode, logging why, unless `REQUIRE_UPSTREAM` is
+on.
 
 ```bash
 curl -s localhost:8001/health      # {"mode": "stub"|"proxy", "chat_auth": ..., ...}
@@ -135,8 +137,8 @@ Everything is an environment variable; see `.env.example`.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `UPSTREAM_BASE_URL` / `UPSTREAM_API_KEY` | unset | Unset ⇒ stub mode. A Vertex URL needs no key |
-| `GOOGLE_APPLICATION_CREDENTIALS` | unset | Only to point Vertex at a credentials file, as compose's Vertex file does |
+| `UPSTREAM_BASE_URL` / `UPSTREAM_API_KEY` | unset (compose: Vertex) | Unset ⇒ stub mode. A Vertex URL ignores the key |
+| `GOOGLE_APPLICATION_CREDENTIALS` | unset | Points Vertex at a credentials file; compose sets it to the mounted gcloud login |
 | `CHAT_UPSTREAM_*` / `EMBEDDING_UPSTREAM_*` | fall back to the above | Per-route override |
 | `CHAT_MODEL` | `gemini-3.5-flash-lite` | Pinned, never a `-latest` alias |
 | `EMBEDDING_MODEL` | `gemini-embedding-2` | |
@@ -149,14 +151,12 @@ Everything is an environment variable; see `.env.example`.
 ## Running and testing
 
 ```bash
-docker compose up llm-service            # stub mode, no credentials needed
+gcloud auth application-default login    # once per machine
+docker compose up llm-service            # proxy mode, Vertex (stub mode without the login)
 
 export UPSTREAM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
 export UPSTREAM_API_KEY=...              # never commit this
 docker compose up llm-service            # proxy mode, AI Studio
-
-gcloud auth application-default login    # once
-docker compose -f docker-compose.yml -f docker-compose.vertex.yml up llm-service   # proxy mode, Vertex
 
 cd llm-service
 uv sync                      # .venv from pyproject.toml + uv.lock

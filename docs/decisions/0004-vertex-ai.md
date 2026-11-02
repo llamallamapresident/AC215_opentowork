@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-01
 - **Owner:** Daniel (infra, LLM, crawler)
-- **Affects:** `llm-service/`, `k8s/`, `docker-compose.vertex.yml`. Callers are unchanged
+- **Affects:** `llm-service/`, `k8s/`, `docker-compose.yml`. Callers are unchanged
 - **Amends:** 0001's "Provider (now)": still Gemini, still its native API, now
   reached through Vertex AI wherever the project pays
 
@@ -26,9 +26,10 @@ endpoint costs $0.30 per million input tokens and $2.50 per million output.
   `aiplatform.googleapis.com`. Choosing it is a URL change, as 0001 requires:
   `https://aiplatform.googleapis.com/v1/projects/yardbird-ac215/locations/global/publishers/google`.
   Everything below the URL is the same `generateContent` request.
-- **Auth.** A key, when set, always wins (AI Studio, or Vertex express mode).
-  With no key, a Vertex URL authenticates with Google's Application Default
-  Credentials, so a Vertex deployment holds no Google key at all.
+- **Auth.** A Vertex URL always authenticates with Google's Application
+  Default Credentials and ignores any key, so a Vertex deployment holds no
+  Google key at all, and an AI Studio key left in someone's `.env` is never
+  sent to Vertex (which would reject it). Other URLs use the key as before.
 - **Embeddings.** Vertex has no `batchEmbedContents`, and several parts in one
   `embedContent` are pooled into a single vector, so the gateway makes one call
   per input there. 768 dimensions are requested and enforced as before.
@@ -36,9 +37,16 @@ endpoint costs $0.30 per million input tokens and $2.50 per million output.
   service account holds `roles/aiplatform.user` (`./k8s/deploy-gke.sh
   vertex-iam`, once per project). `UPSTREAM_API_KEY` leaves the cluster's
   Secret.
-- **Local development is unchanged.** Stub mode and AI Studio keys keep
-  working. `docker-compose.vertex.yml` layers Vertex on for anyone with the
-  role and a `gcloud auth application-default login`.
+- **Compose defaults to Vertex too**, so everyone's model calls use the
+  credit: `docker-compose.yml` points llm-service at Vertex and mounts the
+  gcloud login (`gcloud auth application-default login`, once per machine).
+  The whole team holds `roles/aiplatform.user` (granted 2026-11-01).
+- **No login means stub mode, not a crash.** A Vertex URL without Google
+  credentials falls back to stub mode with a warning, checked once at
+  startup, so a fresh clone still comes up. With `REQUIRE_UPSTREAM` (the
+  cluster) it fails `/health` instead.
+- **AI Studio stays as an opt-out:** both `UPSTREAM_*` lines in the root
+  `.env`, pointing at `generativelanguage.googleapis.com`, take precedence.
 
 ## Checked before deciding (2026-11-01)
 
@@ -46,7 +54,8 @@ endpoint costs $0.30 per million input tokens and $2.50 per million output.
 - **Stored vectors stay valid.** The same three texts embedded through Vertex
   and AI Studio gave cosine similarity 1.000000 for each, so no re-embed.
 - The gateway in compose, with the mounted login, passes `/health` with
-  `"chat_auth": "google_credentials"` and serves chat and embeddings.
+  `"chat_auth": "google_credentials"` and serves chat and embeddings. With an
+  empty gcloud folder it comes up in stub mode and logs why.
 
 ## Consequences
 
@@ -57,8 +66,10 @@ endpoint costs $0.30 per million input tokens and $2.50 per million output.
 - Embedding a batch on Vertex is N sequential calls, so the embedder's
   16-text batches take longer per request. The gateway's probes already
   tolerate a blocked event loop (see `k8s/20-llm-service.yaml`).
-- Teammates need nothing new. Using Vertex themselves takes the role on the
-  project, not a key.
+- Teammates need one `gcloud auth application-default login`, and to remove
+  any AI Studio `UPSTREAM_*` lines from their root `.env`, which would
+  otherwise keep them on the free tier. No key.
+- Everyone's local runs spend the shared credit, with no per-person cap.
 
 ## Not yet proven
 

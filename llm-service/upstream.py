@@ -8,6 +8,15 @@ We target Gemini's native API rather than its OpenAI-compatible layer because
 that layer silently ignores parameters it does not recognise. We would request
 768-dimension embeddings, have the parameter dropped without an error, and get
 3072 back. See docs/decisions/0001-llm-serving.md.
+
+The same adapter serves Gemini on Vertex AI, which bills the GCP project (and
+so its course credit) instead of an AI Studio key. Vertex is chosen by URL
+alone -- a base URL on aiplatform.googleapis.com ending in
+.../publishers/google -- so switching provider stays a configuration change.
+Its generateContent body is identical; the differences are auth (always an
+OAuth token from Application Default Credentials, never a key) and embeddings
+(no batchEmbedContents, so one embedContent call per input). See
+docs/decisions/0004-vertex-ai.md.
 """
 from __future__ import annotations
 
@@ -279,12 +288,16 @@ def _post(url: str, body: dict, *, api_key, timeout: float, max_attempts: int) -
 
 
 def _auth_headers(url: str, api_key: str | None) -> dict:
-    """A key when one is set (AI Studio, or Vertex express mode), else a
-    Google OAuth token for Vertex, else nothing (a self-hosted server)."""
-    if api_key:
-        return {"x-goog-api-key": api_key}
+    """A Google OAuth token for Vertex, the key for anything else that has
+    one (AI Studio), nothing for a self-hosted server.
+
+    Vertex ignores the key on purpose: compose defaults to Vertex, and an AI
+    Studio key left in someone's .env would otherwise be sent there and
+    rejected."""
     if is_vertex(url):
         return {"Authorization": f"Bearer {_google_token()}"}
+    if api_key:
+        return {"x-goog-api-key": api_key}
     return {}
 
 
@@ -329,7 +342,7 @@ def google_credentials_problem() -> str | None:
         try:
             _load_credentials()
         except google.auth.exceptions.GoogleAuthError as exc:
-            return f"Vertex upstream has no API key and no Google credentials: {exc}"
+            return f"Vertex upstream has no Google credentials: {exc}"
     return None
 
 
