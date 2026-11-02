@@ -22,7 +22,7 @@ against `contracts/event.schema.json`.
 |---|---|
 | Cloud | **GCP.** Compute Engine for VMs, GKE for Kubernetes |
 | Credits | **$50** AC215 course credit, expires 2027-09-02, no service restrictions |
-| Provider (now) | **Gemini, via the native API** (`generativelanguage.googleapis.com`) |
+| Provider (now) | **Gemini, via the native API** (`generativelanguage.googleapis.com`). Since 2026-11-01 through Vertex AI where the project pays, so the credits apply: see [0004](0004-vertex-ai.md) |
 | Chat model | `gemini-3.5-flash-lite` |
 | Embedding model | `gemini-embedding-2` at **768 dimensions** |
 | Thinking | `thinking_level: minimal` |

@@ -135,6 +135,9 @@ def health():
         "auth_required": bool(config.gateway_api_key),
         "chat_key_set": config.chat_key_set,
         "embedding_key_set": config.embedding_key_set,
+        # api_key, google_credentials (Vertex with no key) or none.
+        "chat_auth": config.chat_auth,
+        "embedding_auth": config.embedding_auth,
     }
 
     problem = config.misconfigured

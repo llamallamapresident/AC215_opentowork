@@ -4,7 +4,7 @@
 #
 #   postgres     database, credentials match the backend's DATABASE_URL default
 #   backend      FastAPI on :8000 (applies migrations, then serves)
-#   llm-service  OpenAI-compatible gateway on :8001 (stub mode unless UPSTREAM_* is set)
+#   llm-service  OpenAI-compatible gateway on :8001 (Vertex AI with your gcloud login, else stub mode)
 #   extractor    one-shot job: scrapes the targets in contracts/fixtures/targets.json,
 #                posts the events to the backend, then exits. Needs internet access.
 #                EXTRACTOR_ARGS=--fixtures posts the 25 fixture events instead (offline).
@@ -79,15 +79,22 @@ services:
   llm-service:
     build: ./llm-service
     environment:
-      # Unset on your machine means STUB MODE: the gateway synthesises
-      # schema-valid responses and needs no credentials, so a fresh clone
-      # still comes up. To call the real model, put these two lines in a
-      # repo-root .env (see .env.example; compose reads it automatically) or
-      # export them in your shell. llm-service/.env is NOT read here.
+      # Gemini on Vertex AI by default, billed to the GCP project's course
+      # credit. No key: the gateway uses your gcloud login, mounted below.
+      # Once per machine:
+      #   gcloud auth application-default login
+      # and you need roles/aiplatform.user on the project. Without a login
+      # the gateway runs in STUB MODE (schema-valid placeholders, no
+      # credentials), so a fresh clone still comes up.
+      #
+      # To use your own AI Studio key instead (free tier), put both lines in
+      # the repo-root .env (llm-service/.env is NOT read here):
       #   UPSTREAM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
       #   UPSTREAM_API_KEY=...
-      UPSTREAM_BASE_URL: ${UPSTREAM_BASE_URL:-}
+      # See docs/decisions/0004-vertex-ai.md.
+      UPSTREAM_BASE_URL: ${UPSTREAM_BASE_URL:-https://aiplatform.googleapis.com/v1/projects/${GCP_PROJECT:-yardbird-ac215}/locations/global/publishers/google}
       UPSTREAM_API_KEY: ${UPSTREAM_API_KEY:-}
+      GOOGLE_APPLICATION_CREDENTIALS: /gcloud/application_default_credentials.json
       # Per-route overrides. Phase 2 points chat at self-hosted vLLM while
       # embeddings stay on Gemini.
       CHAT_UPSTREAM_BASE_URL: ${CHAT_UPSTREAM_BASE_URL:-}
@@ -102,6 +109,11 @@ services:
       THINKING_LEVEL: ${THINKING_LEVEL:-minimal}
       # No incoming auth locally. Must be set before any public deployment.
       GATEWAY_API_KEY: ${GATEWAY_API_KEY:-}
+    volumes:
+      # Where gcloud keeps your login. On Windows set GCLOUD_CONFIG_DIR to
+      # %APPDATA%\gcloud in the repo-root .env. With no login there the
+      # gateway falls back to stub mode.
+      - ${GCLOUD_CONFIG_DIR:-~/.config/gcloud}:/gcloud:ro
     ports:
       - "8001:8001"
     healthcheck:

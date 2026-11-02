@@ -7,8 +7,20 @@
 #
 # Deliberately NOT exposed outside the cluster. Only the backend and the
 # extractor call it, both from inside, so there is no Ingress here. The
-# gateway holds the Gemini key -- the fewer things that can reach it, the
-# better.
+# gateway is the one thing that can spend the project's credits -- the fewer
+# things that can reach it, the better.
+#
+# Upstream is Gemini on Vertex AI, billed to the project. It authenticates as
+# the llm-service Kubernetes service account through Workload Identity, so no
+# Google key exists in the cluster. The grant is one-time, per project:
+#   ./k8s/deploy-gke.sh vertex-iam
+# See docs/decisions/0004-vertex-ai.md.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: llm-service
+  namespace: yardbird
 ---
 apiVersion: v1
 kind: Service
@@ -43,6 +55,9 @@ spec:
       labels:
         app: llm-service
     spec:
+      # The identity Vertex sees. deploy-gke.sh vertex-iam grants it
+      # roles/aiplatform.user; nothing else in the cluster runs as it.
+      serviceAccountName: llm-service
       containers:
         - name: llm-service
           # Built locally for now:
@@ -59,8 +74,10 @@ spec:
             # Which model and which upstream. Not secret, so they stay
             # readable -- these are the settings most likely to be changed,
             # and hiding them in a Secret would make that harder for no gain.
+            # Vertex, not AI Studio: the project pays, so the credits apply.
+            # deploy-gke.sh apply swaps in the current gcloud project.
             - name: UPSTREAM_BASE_URL
-              value: https://generativelanguage.googleapis.com/v1beta
+              value: https://aiplatform.googleapis.com/v1/projects/yardbird-ac215/locations/global/publishers/google
             - name: CHAT_MODEL
               value: gemini-3.5-flash-lite
             - name: EMBEDDING_MODEL
@@ -77,23 +94,20 @@ spec:
               value: "60"
             # Stub mode is a convenience locally and a mistake here: nobody
             # deploys the gateway intending it to invent answers. With this
-            # on, a missing or misnamed Secret makes /health return 503, so
-            # the pod never becomes ready and never receives traffic.
+            # on, missing Google credentials make /health return 503, so the
+            # pod never becomes ready and never receives traffic.
             #
             # Without it the pod would start, report healthy, and fail every
             # request with a 403 -- which is precisely what happened in
             # docker-compose before this existed.
             - name: REQUIRE_UPSTREAM
               value: "true"
-            # The two secrets. UPSTREAM_API_KEY is Google's; GATEWAY_API_KEY
-            # is what callers must present to us. Unset in docker-compose
-            # because nothing else can reach the gateway there -- set here
-            # because a mistake in cluster networking should not leave it open.
-            - name: UPSTREAM_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: yardbird-secrets
-                  key: UPSTREAM_API_KEY
+            # What callers must present to us. Unset in docker-compose because
+            # nothing else can reach the gateway there -- set here because a
+            # mistake in cluster networking should not leave it open.
+            #
+            # No UPSTREAM_API_KEY: on Vertex the gateway ignores keys and
+            # authenticates through Workload Identity.
             - name: GATEWAY_API_KEY
               valueFrom:
                 secretKeyRef:

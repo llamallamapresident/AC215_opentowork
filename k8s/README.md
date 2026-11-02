@@ -38,18 +38,21 @@ kubectl apply -f k8s/00-namespace.yaml
 kubectl -n yardbird create secret generic yardbird-secrets \
   --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)" \
   --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
-  --from-literal=GATEWAY_API_KEY="$(openssl rand -hex 32)" \
-  --from-literal=UPSTREAM_API_KEY="$(grep '^UPSTREAM_API_KEY=' .env | cut -d= -f2-)"
+  --from-literal=GATEWAY_API_KEY="$(openssl rand -hex 32)"
 ```
 
-Three are generated on the spot, so nobody — including you — ever sees them.
-The Gemini key is read out of `.env` rather than retyped, so it stays out of
-your shell history.
+All three are generated on the spot, so nobody — including you — ever sees them.
+
+There is no Gemini key: on GKE llm-service calls Vertex AI through Workload
+Identity, after a one-time `./k8s/deploy-gke.sh vertex-iam`. A local cluster
+has no Workload Identity, so its llm-service fails `/health` until you give it
+an upstream it can use, e.g. an AI Studio key:
+`kubectl -n yardbird set env deploy/llm-service UPSTREAM_BASE_URL=https://generativelanguage.googleapis.com/v1beta UPSTREAM_API_KEY=...`.
 
 Check without revealing anything:
 
 ```bash
-kubectl -n yardbird describe secret yardbird-secrets    # four keys, byte counts, no values
+kubectl -n yardbird describe secret yardbird-secrets    # three keys, byte counts, no values
 ```
 
 ### 2. Build the images
@@ -201,6 +204,11 @@ gcloud container clusters get-credentials yardbird --region us-east1
 # not put it on PATH, and the error it produces names the plugin without
 # saying it is already on disk.
 gcloud components install gke-gcloud-auth-plugin
+
+# Let llm-service call Gemini on Vertex AI, billed to the project's credit:
+# enables the API and grants roles/aiplatform.user to the llm-service
+# Kubernetes service account (Workload Identity, no key). An IAM change.
+./k8s/deploy-gke.sh vertex-iam
 ```
 
 The registry is in **us-central1** and the cluster is in **us-east1**. They do
