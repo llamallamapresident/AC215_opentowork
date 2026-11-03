@@ -1,0 +1,157 @@
+"""The synthetic population: who they are, how they differ, how they change.
+
+Inter-user heterogeneity (1.205's term): each user is an archetype's taste
+vector plus personal noise, and a bundle of BEHAVIOURAL traits that confound
+the signals on purpose:
+
+- read_speed: a slow reader dwells long on everything, so raw dwell means
+  nothing until it is read relative to the person (the per-user centring's job);
+- explicitness: lurkers feel as strongly but rarely press anything, so their
+  taste must come from implicit signals alone;
+- dislike_propensity: many users never press Not for me, the positive-only
+  bias the engagement signals exist to fix;
+- flit_pref: swipers vs scanners, because the two surfaces produce different
+  signal mixes and different position bias;
+- leave_open_prob: some sessions end with a card abandoned on screen for up to
+  two hours, the dwell outlier the caps must absorb.
+
+Intra-user heterogeneity: tastes DRIFT a little every day (interests wander),
+and a fixed fraction of users undergoes an interest SHIFT mid-simulation (new
+semester, new hobby): their old favourite topic fades and a new one takes over.
+The 90-day decay and the bounded shrinkage are what let the recommender follow;
+the simulation measures how fast. Trajectories are precomputed per user from a
+dedicated RNG so every ranking policy sees the identical population.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .events import TOPICS
+from .seeds import rng as seeded
+
+# Archetype taste vectors over the flat tag vocabulary. Positive and negative
+# entries both matter: a dislike signal is only informative if someone has them.
+ARCHETYPES: dict[str, dict[str, float]] = {
+    "career-grinder": {
+        "career": 1.5, "career-fair": 1.2, "networking": 1.0, "consulting": 0.9,
+        "recruiting": 0.9, "resume": 0.6, "startup": 0.5, "free-food": 0.3,
+        "arts": -0.6, "poetry": -0.5, "yoga": -0.6, "meditation": -0.5,
+    },
+    "arts-goer": {
+        "arts": 1.5, "jazz": 1.3, "concert": 1.1, "theater": 0.9, "poetry": 0.8,
+        "gallery": 0.7, "film": 0.7, "evening": 0.4,
+        "career": -0.8, "career-fair": -0.9, "recruiting": -0.6, "consulting": -0.5,
+    },
+    "free-food-social": {
+        "social": 1.3, "free-food": 1.5, "mixer": 1.0, "board-games": 0.8,
+        "trivia": 0.8, "party": 0.9, "cultural": 0.6, "evening": 0.3,
+        "registration-required": -0.5, "lecture": -0.4, "colloquium": -0.4,
+    },
+    "academic": {
+        "academic": 1.4, "research": 1.2, "seminar": 1.0, "lecture": 0.9,
+        "colloquium": 0.9, "policy": 0.6, "ai": 0.5, "virtual": 0.2,
+        "party": -0.6, "mixer": -0.4, "trivia": -0.3,
+    },
+    "wellness-outdoors": {
+        "wellness": 1.4, "hiking": 1.3, "outdoors": 1.3, "yoga": 1.0,
+        "climbing": 0.9, "running": 0.8, "meditation": 0.7, "weekend": 0.5,
+        "tech": -0.5, "data-science": -0.4, "virtual": -0.6,
+    },
+    "tech-head": {
+        "tech": 1.4, "ai": 1.3, "machine-learning": 1.2, "tech-talk": 1.0,
+        "robotics": 0.9, "data-science": 0.9, "startup": 0.7, "research": 0.4,
+        "arts": -0.4, "theater": -0.3, "poetry": -0.4,
+    },
+    # The generalist keeps every policy honest: mild broad tastes, nothing to
+    # latch onto, personalization should not hallucinate a persona for them.
+    "generalist": {
+        "social": 0.4, "arts": 0.35, "tech": 0.35, "academic": 0.3,
+        "wellness": 0.3, "free-food": 0.4, "evening": 0.2,
+    },
+}
+
+SHIFT_FRACTION = 0.3   # of users undergo a mid-sim interest shift
+DAILY_DRIFT = 0.015    # sd of the per-tag random walk, per day
+
+
+@dataclass
+class SynthUser:
+    id: int
+    archetype: str
+    traits: dict
+    taste_by_day: list[dict[str, float]]
+    shift_day: int | None
+    new_topic: str | None
+    old_topic: str
+
+    def taste(self, day: int) -> dict[str, float]:
+        return self.taste_by_day[min(day, len(self.taste_by_day) - 1)]
+
+
+def population(n: int, days: int, seed: int) -> list[SynthUser]:
+    users = []
+    names = list(ARCHETYPES)
+    shift_day = days // 2  # one fixed shift day makes time-to-adapt measurable
+    for uid in range(1, n + 1):
+        rng = seeded(seed, "user", uid)  # population RNG: shared by every policy
+        archetype = names[(uid - 1) % len(names)]  # balanced mix
+        taste = dict(ARCHETYPES[archetype])
+        for tag in list(taste):
+            taste[tag] += rng.gauss(0, 0.25)
+        old_topic = max(TOPICS, key=lambda t: taste.get(TOPICS[t][0], 0.0))
+        shifts = rng.random() < SHIFT_FRACTION
+        new_topic = None
+        if shifts:
+            new_topic = rng.choice([t for t in TOPICS if taste.get(TOPICS[t][0], 0.0) <= 0.3])
+        traits = {
+            # swiper or scanner: P(a session happens on the flit deck)
+            "flit_pref": rng.betavariate(2, 2),
+            # slow readers dwell long on everything (lognormal, median 1)
+            "read_speed": rng.lognormvariate(0, 0.4),
+            "sessions_per_week": max(1, min(7, round(rng.gauss(4, 1.5)))),
+            "cards_per_session": max(5, round(rng.gauss(14, 4))),
+            # lurkers act implicitly only; 0.4 mean explicit-action appetite
+            "explicitness": rng.betavariate(2, 3),
+            # a quarter of users basically never press Not for me
+            "dislike_propensity": 0.0 if rng.random() < 0.25 else rng.betavariate(1.5, 4),
+            "leave_open_prob": rng.betavariate(1, 12),
+        }
+        # Precompute the whole taste trajectory: identical across policies.
+        by_day: list[dict[str, float]] = []
+        current = dict(taste)
+        for day in range(days + 1):
+            if shifts and day == shift_day:
+                cat, cluster = TOPICS[new_topic]
+                for tag in [cat] + cluster:
+                    current[tag] = current.get(tag, 0.0) + 1.3
+                # The old scene does not fade to neutral, it starts to grate
+                # (new semester, over it): mildly negative, so the ranker gets
+                # passes and dislikes on what it keeps showing and has a reason
+                # to move. A merely-neutral old taste would still be clicked on.
+                old_cat, old_cluster = TOPICS[old_topic]
+                for tag in [old_cat] + old_cluster:
+                    if tag in current and current[tag] > 0:
+                        current[tag] = -0.4
+            for tag in list(current):
+                current[tag] += rng.gauss(0, DAILY_DRIFT)
+            by_day.append(dict(current))
+        users.append(SynthUser(
+            id=uid, archetype=archetype, traits=traits, taste_by_day=by_day,
+            shift_day=shift_day if shifts else None,
+            new_topic=new_topic, old_topic=old_topic,
+        ))
+    return users
+
+
+def affinity(user: SynthUser, event, day: int, seed: int, *, systematic_only: bool = False) -> float:
+    """The user's true leaning toward this event today: taste dot bag, plus the
+    event's quality, plus a per-(user, event) idiosyncratic term that is FIXED
+    across days and policies (the same card feels the same whichever ranking
+    showed it). The oracle policy ranks by the systematic part only: the ceiling
+    is knowing someone's expected utility, not their dice."""
+    taste = user.taste(day)
+    a = sum(taste.get(tag, 0.0) for tag in event.bag) + event.quality
+    if systematic_only:
+        return a
+    eps = seeded(seed, "eps", user.id, event.id).gauss(0, 0.35)
+    return a + eps
