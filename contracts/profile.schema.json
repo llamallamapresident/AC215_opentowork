@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/llamallamapresident/opentowork/contracts/profile.schema.json",
+  "title": "Profile",
+  "description": "What a user tells Scout about themselves, so it can pick events for them. Five optional fields, all short, because the whole object is rendered into one prompt and sits next to a few hundred events. GET and PUT /me/profile carry exactly this object; {} is a valid profile that says nothing, and the backend treats a profile with no content as absent. The frontend renders the fields as a form, the backend renders them as text for the model. Nothing parses the values: they are words for the model to read. See recommender/PLAN.md.",
+  "type": "object",
+  "properties": {
+    "about": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "Who they are, in a sentence or two: year, program, what brought them here. Example: \"Second-year CS master's student, new to Boston.\""
+    },
+    "interests": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 60 },
+      "description": "Short phrases, one topic each, not sentences: \"jazz\", \"ML research talks\", \"startup pitch nights\". A list rather than prose so the frontend can show chips and a later version can match them against event tags."
+    },
+    "looking_for": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "What they want to get out of events, which is different from what they are interested in: \"Meet people outside SEAS. Free dinners are a plus.\""
+    },
+    "avoid": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 60 },
+      "description": "Short phrases for what Scout should pass over: \"early mornings\", \"events that need registration weeks ahead\"."
+    },
+    "availability": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "When they can go, in words: \"Weekday evenings after 6, most weekends.\" Scout reads it against each event's time; nothing turns it into a schedule."
+    }
+  },
+  "additionalProperties": false
+}

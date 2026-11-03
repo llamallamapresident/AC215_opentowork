@@ -2,6 +2,7 @@
 
     fixtures/events.json   against event.schema.json
     fixtures/targets.json  against target.schema.json
+    fixtures/profiles.json against profile.schema.json
     taxonomy.json          against taxonomy.schema.json, plus the cross-checks
                            JSON Schema cannot express (unique slugs, known
                            groups, exactly one fallback category)
@@ -51,6 +52,15 @@ for i, target in enumerate(targets):
         errors += 1
     seen_targets.add(key)
 
+profile_schema = json.loads((HERE / "profile.schema.json").read_text(encoding="utf-8"))
+profiles = json.loads((HERE / "fixtures" / "profiles.json").read_text(encoding="utf-8"))
+profile_validator = Draft202012Validator(profile_schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+for i, profile in enumerate(profiles):
+    for err in profile_validator.iter_errors(profile):
+        path = "/".join(str(p) for p in err.absolute_path) or "(root)"
+        print(f"profile[{i}]: {path}: {err.message}")
+        errors += 1
+
 taxonomy_schema = json.loads((HERE / "taxonomy.schema.json").read_text(encoding="utf-8"))
 taxonomy = json.loads((HERE / "taxonomy.json").read_text(encoding="utf-8"))
 taxonomy_validator = Draft202012Validator(taxonomy_schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
@@ -89,9 +99,11 @@ if not taxonomy_errors:
 errors += taxonomy_errors
 
 if errors:
-    print(f"FAILED: {errors} problem(s) in {len(events)} events, {len(targets)} targets, and the taxonomy")
+    print(f"FAILED: {errors} problem(s) in {len(events)} events, {len(targets)} targets, "
+          f"{len(profiles)} profiles, and the taxonomy")
     sys.exit(1)
 print(f"OK: {len(events)} events valid against event.schema.json")
 print(f"OK: {len(targets)} targets valid against target.schema.json")
+print(f"OK: {len(profiles)} profiles valid against profile.schema.json")
 print(f"OK: taxonomy v{taxonomy['version']} valid, {tag_count} tags in "
       f"{len(taxonomy['categories'])} categories and {len(taxonomy['groups'])} general groups")

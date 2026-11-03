@@ -1,0 +1,27 @@
+name: recommender
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Recommender tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.9"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        working-directory: recommender
+        run: uv sync --frozen
+
+      # Pure functions on synthetic users: no database, no gateway, no network.
+      - name: Run tests
+        working-directory: recommender
+        run: uv run pytest -q
