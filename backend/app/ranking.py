@@ -212,15 +212,35 @@ def tastes_for(conn, user_id: int, now: datetime | None = None) -> pecking.Taste
     return pecking.Tastes(totals, population=population(conn))
 
 
+def _category_of_row(row: dict) -> str | None:
+    """The row's primary category slug, the facet the exploration pass spreads."""
+    for tag in row.get("tags_json") or []:
+        if tag.get("kind") == "category":
+            return tag["slug"]
+    return None
+
+
 def ranked(conn, user_id: int, rows: list[dict], now: datetime | None = None) -> list[dict]:
-    """The feed rows in Pecking Order. A user with no tastes and no population to
-    borrow from gets the rows unchanged, which is soonest first (db.feed_rows
-    orders by start time)."""
-    tastes = tastes_for(conn, user_id, now)
-    if not tastes.known() and not tastes.population:
-        return rows
-    events = [{"id": r["id"], "start_time": r["start_time"], "tags": bag_of_row(r), "row": r} for r in rows]
-    return [e["row"] for e in pecking.rank(events, tastes)]
+    """The feed rows in Pecking Order, with the exploration pass on top: while a
+    user has little evidence, categories are spread through the top of the list
+    (pecking.diversify) so their first sessions show the breadth of what exists
+    and their clicks teach the ranker faster; it fades out by ~10 outcomes. A
+    user with no tastes and no population to borrow from gets the soonest-first
+    rows, still spread."""
+    totals = load_totals(conn, user_id)
+    now = _now(now)
+    if totals.as_of is not None and now > totals.as_of:
+        pecking.decay(totals, now)
+    tastes = pecking.Tastes(totals, population=population(conn))
+    if tastes.known() or tastes.population:
+        events = [{"id": r["id"], "start_time": r["start_time"], "tags": bag_of_row(r), "row": r} for r in rows]
+        ordered = [e["row"] for e in pecking.rank(events, tastes)]
+    else:
+        ordered = rows
+    strength = pecking.explore_strength(totals)
+    if strength > 0:
+        ordered = pecking.diversify(ordered, _category_of_row, strength)
+    return ordered
 
 
 # -- rebuild and check -----------------------------------------------------------------------

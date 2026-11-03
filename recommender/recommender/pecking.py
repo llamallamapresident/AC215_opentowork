@@ -33,7 +33,7 @@ from datetime import datetime
 __all__ = [
     "LADDER", "Knobs", "DEFAULT", "Totals", "TagTotals", "Tastes",
     "resolve", "decay_factor", "decay", "update", "retract", "rebuild", "centre", "score", "rank",
-    "update_value", "retract_value", "rebuild_values",
+    "update_value", "retract_value", "rebuild_values", "explore_strength", "diversify",
 ]
 
 # The ladder (2.1). Values, never changed by decay.
@@ -390,3 +390,50 @@ def rank(events: Iterable[Mapping], tastes: Taste, similarity: Similarity | None
     scored = [(score(e["tags"], tastes, similarity, knobs), e) for e in events]
     scored.sort(key=lambda se: (-se[0], se[1]["start_time"], se[1]["id"]))
     return [e for _, e in scored]
+
+
+def explore_strength(totals: Totals, evidence: float = 10.0) -> float:
+    """How much a user's feed should still explore, 1 (no history) down to 0.
+
+    A new user's taste is mostly prior, so the top of their feed would be one
+    note: whatever the crowd likes, or soonest-first. Variety there is not a
+    nicety — it is how the system earns evidence across topics (the preference-
+    elicitation half of the exploration idea in DESIGN.md). The need fades as
+    real outcomes accumulate: linearly in the decayed outcome count W, gone by
+    `evidence` outcomes' worth.
+    """
+    return max(0.0, 1.0 - totals.W / evidence)
+
+
+def diversify(events: list[Mapping], facet: Callable[[Mapping], str | None],
+              strength: float, window: int = 3, lookahead: int = 12) -> list[Mapping]:
+    """Spread facets (categories) through the top of a ranked list, greedily.
+
+    Walk the ranked order; at each position prefer the highest-ranked remaining
+    event whose facet has not appeared among the last `window` picks, looking at
+    most `strength * lookahead` places down before giving up and taking the top
+    one anyway. An event with facet None is never penalised (and never counts as
+    a repeat), so a list with no facets comes back untouched. At strength 0 this
+    is the identity; it never drops an event, only delays some.
+    """
+    depth = int(round(strength * lookahead))
+    if depth <= 0 or len(events) <= 1:
+        return list(events)
+    remaining = list(events)
+    picks: list[Mapping] = []
+    recent: list[str] = []
+    while remaining:
+        chosen = 0
+        for i, candidate in enumerate(remaining[: depth + 1]):
+            f = facet(candidate)
+            if f is None or f not in recent:
+                chosen = i
+                break
+        picked = remaining.pop(chosen)
+        picks.append(picked)
+        f = facet(picked)
+        if f is not None:
+            recent.append(f)
+            if len(recent) > window:
+                recent.pop(0)
+    return picks

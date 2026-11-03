@@ -13,9 +13,11 @@ const remembered = new Map()
 const slot = (key) => `${getToken()} ${key}`
 
 /**
- * { events, error, replaceEvent } for `load()`, a promise of an array.
+ * { events, error, replaceEvent, setList } for `load()`, a promise of an array.
  * `events` is null only on the first visit, until the response arrives.
  * replaceEvent(id, next) swaps in an updated event, or removes it when next is null.
+ * setList(next) replaces the whole list (an array or an updater): the deck uses it
+ * to let the server's fresh ranking rearrange the cards the user has not reached.
  */
 export function useEventList(key, load) {
   const [events, setEventsState] = useState(() => remembered.get(slot(key)) ?? null)
@@ -58,5 +60,5 @@ export function useEventList(key, load) {
     else withViewTransition(() => setEvents((list) => list.filter((e) => e.id !== id)))
   }
 
-  return { events, error, replaceEvent }
+  return { events, error, replaceEvent, setList: setEvents }
 }

@@ -797,11 +797,47 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
 .deck-card-photo .deck-scrim {
   background: linear-gradient(to top, rgba(8, 9, 13, 0.82) 0%, rgba(8, 9, 13, 0.22) 55%, rgba(8, 9, 13, 0.4) 100%);
 }
-/* The monogram: typeset, not wallpaper. Sits in the card's upper air. */
+/* The event's marks: the source badge above the typeset monogram, in the card's
+   upper air. The badge is the "every card has a logo" guarantee (SourceBadge.jsx). */
+.deck-mark {
+  position: absolute; inset: 0 0 22% 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 18px; pointer-events: none;
+}
 .deck-monogram {
-  position: absolute; inset: 0 0 22% 0; display: flex; align-items: center; justify-content: center;
   font-size: clamp(64px, 17vw, 120px); font-weight: 650; letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.12); pointer-events: none;
+  line-height: 1; color: rgba(255, 255, 255, 0.12);
+}
+.source-badge {
+  position: relative; display: inline-flex; flex: none; border-radius: 50%; overflow: hidden;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35), 0 4px 14px rgba(8, 9, 13, 0.3);
+}
+.source-badge img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 18%; box-sizing: border-box; }
+.source-badge-brand { opacity: 0.9; }
+.source-badge-icon { opacity: 0; transition: opacity 0.25s ease; }
+.source-badge-icon.on { opacity: 1; }
+/* The "order ahead just changed" cue: brief, factual, never interactive. */
+.deck-tuned {
+  /* Below the card's chip row (which starts ~70px under the nav), so the pill
+     never sits on the date chip. */
+  position: fixed; top: 118px; left: 50%; transform: translateX(-50%); z-index: 5;
+  padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  color: var(--text); background: rgba(20, 22, 27, 0.85); border: 1px solid var(--border);
+  backdrop-filter: blur(6px); pointer-events: none;
+  animation: deck-tuned 2.2s ease both;
+}
+@keyframes deck-tuned {
+  0% { opacity: 0; transform: translateX(-50%) translateY(-6px); }
+  12%, 80% { opacity: 1; transform: translateX(-50%); }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-tuned { animation: none; }
+}
+/* On a tile the badge is a small corner mark, only while the square is initials-only. */
+.thumb .source-badge {
+  position: absolute; right: 6px; bottom: 6px;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.4), 0 2px 6px rgba(8, 9, 13, 0.35);
 }
 .deck-top {
   position: absolute; top: 14px; left: 14px; right: 14px; z-index: 2;

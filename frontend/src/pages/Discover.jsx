@@ -19,11 +19,18 @@ import { useEventList } from '../useEventList.js'
 import { mustGo, notForMe, toggleInterest, undoNotForMe } from '../decisions.js'
 import { celebrate } from '../celebrate.js'
 import { aurora } from '../art.js'
+import { createLatest, retuneTail } from '../retune.js'
 import { eventPlace, formatWhen, initials, isMultiDay, prettySourceId, prettyTag } from '../format.js'
 import {
   BirdIcon, CheckIcon, ChevronIcon, CloseIcon, ExternalLinkIcon, HeartIcon, StarIcon, UndoIcon,
 } from '../components/icons.jsx'
 import { recordSignal, useCardSignals } from '../signals.js'
+import SourceBadge from '../components/SourceBadge.jsx'
+
+// How long after a decision the deck asks the server for its new opinion, and how
+// long the "tuned" cue stays. The delay batches a quick run of swipes into one call.
+const RETUNE_DELAY_MS = 2000
+const TUNED_CUE_MS = 2200
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
@@ -59,7 +66,7 @@ export function barAfter(bar, action) {
 }
 
 export default function Discover() {
-  const { events, error, replaceEvent } = useEventList('feed', () => api.getFeed().then((page) => page.events))
+  const { events, error, replaceEvent, setList } = useEventList('feed', () => api.getFeed().then((page) => page.events))
   // Multi-day events read poorly as a single swipe (they have their own page), so the
   // deck is the feed's single-date cards in the backend's ranked order.
   const deck = useMemo(() => (events ?? []).filter((e) => !isMultiDay(e)), [events])
@@ -68,7 +75,48 @@ export default function Discover() {
   const [active, setActive] = useState(0)
   const [expandedId, setExpandedId] = useState(null)
   const [bar, setBar] = useState(null) // the RSVP bar: {id, phase: 'offer'|'saved'}
+  const [tuned, setTuned] = useState(false) // the "✦ Tuned for you" cue, briefly
   const acted = useRef(new Set()) // event ids touched this visit: no pass for these
+
+  // What the retune reads when its timer fires (state captured at schedule time is stale).
+  const eventsRef = useRef(events)
+  eventsRef.current = events
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const retuneTimer = useRef(null)
+  const latest = useRef(createLatest())
+
+  // After a decision, ask the server for its new opinion and let it rearrange only the
+  // cards the user has not reached or touched (retune.js). The cue shows only when
+  // something actually moved, so the recommender is seen working, never claimed to.
+  function scheduleRetune() {
+    clearTimeout(retuneTimer.current)
+    retuneTimer.current = setTimeout(async () => {
+      const stamp = latest.current.begin()
+      let page
+      try {
+        page = await api.getFeed()
+      } catch {
+        return // signals and actions already landed; the next visit re-ranks anyway
+      }
+      if (!latest.current.isCurrent(stamp)) return // a newer retune superseded this one
+      const list = eventsRef.current ?? []
+      const deckNow = list.filter((e) => !isMultiDay(e))
+      const activeId = deckNow[activeRef.current]?.id ?? null
+      const { order, changed } = retuneTail(list, page.events, activeId, acted.current, isMultiDay)
+      if (!changed) return
+      setList(order)
+      setTuned(true)
+    }, RETUNE_DELAY_MS)
+  }
+
+  useEffect(() => () => clearTimeout(retuneTimer.current), [])
+
+  useEffect(() => {
+    if (!tuned) return undefined
+    const t = setTimeout(() => setTuned(false), TUNED_CUE_MS)
+    return () => clearTimeout(t)
+  }, [tuned])
 
   // The bar excuses itself: a missed offer should not nag.
   useEffect(() => {
@@ -99,6 +147,7 @@ export default function Discover() {
     try {
       await api.recordInteraction(event.id, 'like')
       if (burstFrom) celebrate(burstFrom, 'going')
+      scheduleRetune()
     } catch {
       replaceEvent(event.id, event) // flip the heart back; never an error state here
       setBar((b) => barAfter(b, { type: 'left', id: event.id }))
@@ -111,6 +160,7 @@ export default function Discover() {
     setBar((b) => barAfter(b, { type: 'left', id: event.id }))
     try {
       await toggleInterest(event) // liked -> sends the withdrawing skip
+      scheduleRetune()
     } catch {
       replaceEvent(event.id, event)
     }
@@ -122,6 +172,7 @@ export default function Discover() {
       replaceEvent(event.id, await mustGo(event)) // RSVP going + like: it lands on My list
       setBar((b) => barAfter(b, { type: 'going', id: event.id }))
       if (burstFrom) celebrate(burstFrom, 'going')
+      scheduleRetune()
     } catch {
       /* the offer stays; pressing again retries */
     }
@@ -132,6 +183,7 @@ export default function Discover() {
     setBar((b) => barAfter(b, { type: 'left', id: event.id }))
     try {
       replaceEvent(event.id, await notForMe(event))
+      scheduleRetune()
     } catch {
       /* keep the card as it was */
     }
@@ -140,6 +192,7 @@ export default function Discover() {
   async function undo(event) {
     try {
       replaceEvent(event.id, await undoNotForMe(event))
+      scheduleRetune()
     } catch {
       /* the overlay stays; pressing again retries */
     }
@@ -178,6 +231,8 @@ export default function Discover() {
       </h1>
       {error && <p className="error fade-in deck-note">Could not load events: {error}</p>}
       {!events && !error && <p className="muted loading deck-note">Loading…</p>}
+      {/* The order ahead just changed to follow the user's decisions. Brief, factual. */}
+      {tuned && <div className="deck-tuned" role="status">✦ Tuned for you</div>}
       {events && deck.length === 0 && (
         <div className="deck-empty fade-in">
           <BirdIcon size={44} />
@@ -346,7 +401,12 @@ function DeckCard({
       )}
       {/* The scrim keeps the title readable over a photo; over art it just deepens the base. */}
       <span className="deck-scrim" aria-hidden="true" />
-      {!hasPhoto && <span className="deck-monogram" aria-hidden="true">{initials(event.title)}</span>}
+      {!hasPhoto && (
+        <span className="deck-mark" aria-hidden="true">
+          <SourceBadge event={event} size={48} />
+          <span className="deck-monogram">{initials(event.title)}</span>
+        </span>
+      )}
 
       <header className="deck-top">
         <span className="deck-chips">

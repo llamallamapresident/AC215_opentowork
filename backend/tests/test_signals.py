@@ -182,6 +182,28 @@ def test_taxonomy_slugs_are_in_the_bag(client, auth, events):
     assert check_ok(uid)
 
 
+def test_a_new_users_feed_spreads_the_categories(client, auth, events, monkeypatch):
+    """The exploration pass: three soonest arts events must not open the feed three
+    in a row for a user with no history; the best academic and career events are
+    pulled up between them. Runs ranked() on this test's rows alone (the dev
+    database's own events and population prior would drown an exact assertion)
+    and fades out with evidence (the recommender package tests cover the fade)."""
+    facets = ["arts", "arts", "arts", "academic", "career"]
+    with db.connect() as conn:
+        for day, facet in enumerate(facets, start=1):
+            e = events(day, "spread")
+            conn.execute("INSERT INTO event_tags (event_id, tag_slug, set_by) VALUES (%s, %s, 'rule')"
+                         " ON CONFLICT DO NOTHING", (e, facet))
+    monkeypatch.setattr(ranking, "population", lambda conn: {})
+    uid = user_id(client, auth)
+    mine = set(events.ids)
+    with db.connect() as conn:
+        rows = [r for r in db.feed_rows(conn, uid) if r["id"] in mine]
+        ordered = [r["id"] for r in ranking.ranked(conn, uid, rows)]
+    assert ordered == [events.ids[0], events.ids[3], events.ids[4], events.ids[1], events.ids[2]]
+    assert feed_ids(client, auth, events, sort="soonest") == events.ids  # the baseline untouched
+
+
 def test_offline_pass_builds_the_population_prior_for_new_users(client, auth, other_auth, events):
     a = events(1, "career-fair")
     c = events(3, "jazz")
