@@ -20,7 +20,7 @@ import { mustGo, notForMe, toggleInterest, undoNotForMe } from '../decisions.js'
 import { celebrate } from '../celebrate.js'
 import { aurora } from '../art.js'
 import { createLatest, retuneTail } from '../retune.js'
-import { eventPlace, formatWhen, initials, isMultiDay, prettySourceId, prettyTag } from '../format.js'
+import { deckWhen, eventPlace, initials, isMultiDay, prettySourceId, prettyTag } from '../format.js'
 import {
   BirdIcon, CheckIcon, ChevronIcon, CloseIcon, ExternalLinkIcon, HeartIcon, StarIcon, UndoIcon,
 } from '../components/icons.jsx'
@@ -33,6 +33,22 @@ const RETUNE_DELAY_MS = 2000
 const TUNED_CUE_MS = 2200
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+/** Why the feed placed the card, as a chip; an unknown or missing reason gets no mark. */
+export const REASON_LABEL = { 'for-you': '\u2726 For you', popular: 'Popular', explore: 'Worth a look' }
+export const reasonLabel = (reason) => REASON_LABEL[reason] ?? null
+
+/**
+ * The deck hides cards the user has already decided on (hearted, or saved as going
+ * or interested): Catalog still lists everything and My list holds the decisions,
+ * so the deck stays a place for the undecided. Cards touched during this visit stay
+ * where they are, so nothing vanishes under the user's thumb; the filter bites on
+ * the next load. Merely passed cards may come back: a pass is weak evidence, and
+ * the ranking already sinks them.
+ */
+export function hideDecided(events, actedIds) {
+  return events.filter((e) => actedIds.has(e.id) || !(e.liked || (e.rsvp_status && e.rsvp_status !== 'none')))
+}
 
 /** The chevron is a toggle: opening the same card closes it. */
 export function toggleExpanded(expandedId, id) {
@@ -67,16 +83,20 @@ export function barAfter(bar, action) {
 
 export default function Discover() {
   const { events, error, replaceEvent, setList } = useEventList('feed', () => api.getFeed().then((page) => page.events))
-  // Multi-day events read poorly as a single swipe (they have their own page), so the
-  // deck is the feed's single-date cards in the backend's ranked order.
-  const deck = useMemo(() => (events ?? []).filter((e) => !isMultiDay(e)), [events])
+  const acted = useRef(new Set()) // event ids touched this visit: no pass for these, and they stay in the deck
+  // Multi-day events read poorly as a single swipe (they have their own page), and
+  // decided cards belong to My list, so the deck is the rest in the backend's ranked order.
+  const deck = useMemo(
+    () => hideDecided((events ?? []).filter((e) => !isMultiDay(e)), acted.current),
+    [events],
+  )
+  const allDecided = Boolean(events && events.length > 0 && deck.length === 0)
 
   const deckRef = useRef(null)
   const [active, setActive] = useState(0)
   const [expandedId, setExpandedId] = useState(null)
   const [bar, setBar] = useState(null) // the RSVP bar: {id, phase: 'offer'|'saved'}
   const [tuned, setTuned] = useState(false) // the "✦ Tuned for you" cue, briefly
-  const acted = useRef(new Set()) // event ids touched this visit: no pass for these
 
   // What the retune reads when its timer fires (state captured at schedule time is stale).
   const eventsRef = useRef(events)
@@ -236,7 +256,13 @@ export default function Discover() {
       {events && deck.length === 0 && (
         <div className="deck-empty fade-in">
           <BirdIcon size={44} />
-          <p className="muted">Nothing upcoming. Check back later.</p>
+          {allDecided ? (
+            <p className="muted">
+              You've decided on everything here. <Link to="/catalog" viewTransition>Browse the Catalog \u2192</Link>
+            </p>
+          ) : (
+            <p className="muted">Nothing upcoming. Check back later.</p>
+          )}
         </div>
       )}
       {deck.length > 0 && (
@@ -361,6 +387,8 @@ function DeckCard({
   const organizer = event.organizer ?? prettySourceId(event.source_id)
   const tags = (event.tags ?? []).slice(0, 4)
   const status = STATUS_CHIP[event.rsvp_status]
+  const when = deckWhen(event)
+  const reason = reasonLabel(event.reason)
   const hasPhoto = photo === 'loaded'
   const style = {
     // The generative art is the fallback and the loading state; the photo (below)
@@ -388,16 +416,23 @@ function DeckCard({
       onClick={onCardClick}
       aria-label={event.title}
     >
+      {/* The poster at its own aspect ratio over a blurred copy of itself: nothing is
+          stretched, and the title block below never sits on text baked into the image. */}
       {event.image_url && photo !== 'broken' && (
-        <img
-          className="deck-photo"
-          src={event.image_url}
-          alt=""
-          loading="lazy"
-          draggable="false"
-          onLoad={() => setPhoto('loaded')}
-          onError={() => setPhoto('broken')}
-        />
+        <>
+          <img className="deck-photo-backdrop" src={event.image_url} alt="" aria-hidden="true" draggable="false" />
+          <span className="deck-photo-frame">
+            <img
+              className="deck-photo"
+              src={event.image_url}
+              alt=""
+              loading="lazy"
+              draggable="false"
+              onLoad={() => setPhoto('loaded')}
+              onError={() => setPhoto('broken')}
+            />
+          </span>
+        </>
       )}
       {/* The scrim keeps the title readable over a photo; over art it just deepens the base. */}
       <span className="deck-scrim" aria-hidden="true" />
@@ -410,8 +445,12 @@ function DeckCard({
 
       <header className="deck-top">
         <span className="deck-chips">
-          <span className="deck-when">{formatWhen(event)}</span>
+          <span className="deck-when">
+            <span className="deck-cal" aria-hidden="true"><b>{when.tile.month}</b>{when.tile.day}</span>
+            {when.line}
+          </span>
           {event.category && <span className="deck-kind">{event.category}</span>}
+          {reason && <span className="deck-reason">{reason}</span>}
           {status && (
             <span className={`deck-status deck-status-${event.rsvp_status}`}>
               <status.Icon size={13} />

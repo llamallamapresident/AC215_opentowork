@@ -785,9 +785,23 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
   background-size: 22px 22px;
 }
 /* The event's own photo, when it has one and it loads: covers the art. */
+/* Photo cards: the poster at its own aspect ratio (contain) inside a frame over a
+   blurred, darkened copy of itself. The frame stops above the title block, so card
+   text never overlaps text baked into the image, and nothing is ever stretched. Both
+   layers stay invisible until the photo actually loads (the art is the fallback). */
+.deck-photo-backdrop, .deck-photo-frame { opacity: 0; transition: opacity 0.3s ease; pointer-events: none; }
+.deck-card-photo .deck-photo-backdrop, .deck-card-photo .deck-photo-frame { opacity: 1; }
+.deck-photo-backdrop {
+  position: absolute; inset: -28px; width: calc(100% + 56px); height: calc(100% + 56px);
+  object-fit: cover; filter: blur(28px) brightness(0.5) saturate(1.1);
+}
+.deck-photo-frame {
+  position: absolute; top: 68px; left: 18px; right: 18px; height: 44%;
+  display: flex; align-items: center; justify-content: center;
+}
 .deck-photo {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-  pointer-events: none;
+  max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px;
+  filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.5));
 }
 /* Readability: a quiet floor under the text; much deeper once a photo is behind it. */
 .deck-scrim {
@@ -795,7 +809,7 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
   background: linear-gradient(to top, rgba(8, 9, 13, 0.45) 0%, rgba(8, 9, 13, 0.08) 45%, rgba(8, 9, 13, 0.18) 100%);
 }
 .deck-card-photo .deck-scrim {
-  background: linear-gradient(to top, rgba(8, 9, 13, 0.82) 0%, rgba(8, 9, 13, 0.22) 55%, rgba(8, 9, 13, 0.4) 100%);
+  background: linear-gradient(to top, rgba(8, 9, 13, 0.94) 0%, rgba(8, 9, 13, 0.8) 30%, rgba(8, 9, 13, 0.1) 52%, rgba(8, 9, 13, 0.3) 100%);
 }
 /* The event's marks: the source badge above the typeset monogram, in the card's
    upper air. The badge is the "every card has a logo" guarantee (SourceBadge.jsx). */
@@ -849,6 +863,19 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
   background: rgba(0, 0, 0, 0.35); backdrop-filter: blur(6px);
 }
 .deck-kind { text-transform: capitalize; background: rgba(255, 255, 255, 0.16); }
+/* The date chip: a little calendar tile beside "Friday \u00b7 12\u20131 PM". */
+.deck-when { display: inline-flex; align-items: center; gap: 9px; padding: 4px 12px 4px 4px; }
+.deck-cal {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 8px; background: rgba(255, 255, 255, 0.94);
+  color: #1a1a1f; line-height: 1; font-weight: 700; font-size: 15px; text-shadow: none;
+}
+.deck-cal b { font-size: 9px; letter-spacing: 0.06em; color: var(--heart); font-weight: 800; margin-bottom: 2px; }
+/* Why the card is here (EventCard.reason): quieter than the category chip. */
+.deck-reason {
+  padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.3);
+}
 /* On the user's list already: the deck's version of the tile's corner icon. */
 .deck-status { display: inline-flex; align-items: center; gap: 5px; }
 .deck-status-going { background: rgba(31, 111, 80, 0.75); }

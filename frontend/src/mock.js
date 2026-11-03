@@ -187,6 +187,7 @@ function toEventCard(e) {
     source_id: e.source_id,
     rsvp_url: e.rsvp_url,
     rsvp_status: 'none',
+    reason: null, // the real feed sets for-you / popular / explore; getFeed below pretends
     // Requested additions (BACKEND_NEEDS.md). The UI treats each as optional.
     organizer: prettySourceId(e.source_id),
     location_address: e.location_address,
@@ -297,6 +298,10 @@ export async function getMe() {
 
 // -- feed, list, decisions ------------------------------------------------------
 
+// What the backend would say about each card's placement, in a fixed rotation so the
+// deck's provenance chips can be seen offline: the user's own history, the crowd, variety.
+const MOCK_REASON = ['for-you', 'for-you', 'popular', null, 'explore', null, null]
+
 /** GET /feed */
 export async function getFeed() {
   await sleep()
@@ -307,7 +312,10 @@ export async function getFeed() {
     .filter((row) => !isHidden(row.id) && duplicateOf(row.id) === null && !list.hidden.includes(row.id))
     .map(effective)
     .sort(byStartTime)
-  return { events: visible.map((e) => withStatus(toEventCard(e), list)), next_cursor: null }
+  return {
+    events: visible.map((e, i) => withStatus({ ...toEventCard(e), reason: MOCK_REASON[i % MOCK_REASON.length] }, list)),
+    next_cursor: null,
+  }
 }
 
 /** GET /me/rsvps */

@@ -23,6 +23,7 @@ import {
   prettyTag,
   runsOn,
   splitByRunning,
+  relativeDay, compactTimeRange, deckWhen,
 } from './format.js'
 
 describe('format', () => {
@@ -229,5 +230,34 @@ describe('where an event is', () => {
   it('has no place, or no link, when the event does not say', () => {
     expect(eventPlace({})).toBeNull()
     expect(eventPlace({ location_name: 'TBA' }).href).toBeNull()
+  })
+})
+
+describe("the deck's date line", () => {
+  const now = new Date(2026, 10, 3, 9) // Tuesday, Nov 3
+
+  it('says Today, Tomorrow, then the weekday, then the date', () => {
+    expect(relativeDay(at(11, 3, 18), now)).toBe('Today')
+    expect(relativeDay(at(11, 4, 18), now)).toBe('Tomorrow')
+    expect(relativeDay(at(11, 6, 18), now)).toBe('Friday')
+    expect(relativeDay(at(11, 13, 18), now)).toMatch(/^Fri, (Nov 13|13 Nov)$/) // the viewer's locale orders it
+    expect(relativeDay(new Date(2027, 0, 8, 18).toISOString(), now)).toMatch(/2027/)
+  })
+
+  it('keeps the time short', () => {
+    const h12 = { hour12: true }
+    expect(compactTimeRange(at(11, 13, 12), at(11, 13, 13), h12)).toBe('12–1 PM')
+    expect(compactTimeRange(at(11, 13, 19, 30), at(11, 13, 21), h12)).toBe('7:30–9 PM')
+    expect(compactTimeRange(at(11, 13, 9), at(11, 13, 14), h12)).toBe('9 AM–2 PM')
+    expect(compactTimeRange(at(11, 13, 19), null, h12)).toBe('7 PM')
+    expect(compactTimeRange(at(11, 13, 14), at(11, 13, 16), { hour12: false })).toBe('14:00–16:00')
+  })
+
+  it('builds the tile and the line', () => {
+    const when = deckWhen({ start_time: at(11, 13, 12), end_time: at(11, 13, 13) }, now, { hour12: true })
+    expect(when.tile).toEqual({ month: 'NOV', day: 13 })
+    expect(when.line).toMatch(/^Fri, .*13.* · 12–1 PM$/)
+    const allDay = { start_time: at(11, 4), end_time: at(11, 5), tags: ['all-day'] }
+    expect(deckWhen(allDay, now).line).toBe('Tomorrow · All day')
   })
 })

@@ -2,7 +2,7 @@
 // the details sheet opens AND closes, the RSVP bar appears once per heart and
 // never resurfaces on its own, and the generative backdrops are stable per event.
 import { describe, expect, it } from 'vitest'
-import { barAfter, sheetShouldClose, toggleExpanded } from './pages/Discover.jsx'
+import { barAfter, hideDecided, reasonLabel, sheetShouldClose, toggleExpanded } from './pages/Discover.jsx'
 import { aurora, hashSeed } from './art.js'
 
 describe('the details sheet', () => {
@@ -67,5 +67,33 @@ describe('the card art', () => {
 
   it('an unknown category falls back rather than throwing', () => {
     expect(aurora({ id: 1, title: 'x', category: 'mystery' })).toContain('#4a4e57')
+  })
+})
+
+describe('what the deck shows', () => {
+  const cards = [
+    { id: 1, liked: false, rsvp_status: 'none' },
+    { id: 2, liked: true, rsvp_status: 'none' },
+    { id: 3, liked: false, rsvp_status: 'going' },
+    { id: 4, liked: false, rsvp_status: 'interested' },
+    { id: 5 },
+  ]
+
+  it('hides cards the user has already decided on', () => {
+    expect(hideDecided(cards, new Set()).map((c) => c.id)).toEqual([1, 5])
+  })
+
+  it('keeps a card decided during this visit, so nothing vanishes under the thumb', () => {
+    expect(hideDecided(cards, new Set([2, 3])).map((c) => c.id)).toEqual([1, 2, 3, 5])
+  })
+})
+
+describe('why a card is here', () => {
+  it('names the three reasons and nothing else', () => {
+    expect(reasonLabel('for-you')).toMatch(/For you/)
+    expect(reasonLabel('popular')).toBe('Popular')
+    expect(reasonLabel('explore')).toBe('Worth a look')
+    expect(reasonLabel(null)).toBeNull()
+    expect(reasonLabel('nearby')).toBeNull() // a reason the backend may add later: no mark, no error
   })
 })

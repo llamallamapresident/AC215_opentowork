@@ -40,4 +40,5 @@ def test_explore_strength_fades_with_evidence():
     assert 0.4 < pecking.explore_strength(totals) < 0.6
     for d in range(10):
         pecking.update(totals, "interested", NOW - timedelta(days=d), [f"t{d}"])
-    assert pecking.explore_strength(totals) == 0.0
+    assert pecking.explore_strength(totals) == 0.2  # the floor: a trickle of variety stays on
+    assert pecking.explore_strength(totals, floor=0.0) == 0.0

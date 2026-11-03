@@ -199,7 +199,7 @@ cannot send them until they are added.
 - Errors as `{detail: "a sentence"}`. The frontend shows `detail` to the user word for word.
 - CORS allows `http://localhost:5173` and the `Authorization` header.
 - Timestamps in ISO 8601 with an offset. The frontend converts to the viewer's time zone.
-- Event `id`s are stable integers. They appear in shareable links like `/?event=14`.
+- Event `id`s are stable integers. They appear in shareable links like `/catalog?event=14`.
 
 ## Trying the real backend
 
@@ -216,3 +216,15 @@ interactions show up in Postgres:
 docker compose exec postgres psql -U yardbird -c "select * from rsvps"
 docker compose exec postgres psql -U yardbird -c "select * from interactions"
 ```
+
+## Why a card was recommended (`EventCard.reason`, landed 2026-11-03)
+
+The recommended feed sets `reason` on each card: `for-you` (the user's own history
+scored it up), `popular` (the crowd prior did, for users with little history),
+`explore` (the variety pass pulled it up), or `null`. The deck shows it as a small
+chip beside the category. Unknown future values (nearby popularity and the like)
+render as no chip, never an error. `sort=soonest` never sets it.
+
+The deck also hides cards the user has already decided on (`liked`, or any
+`rsvp_status` but `none`) on load. That is a frontend choice, not a feed change:
+Catalog still lists everything, My list holds the decisions.

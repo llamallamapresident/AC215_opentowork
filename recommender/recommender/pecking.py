@@ -392,17 +392,20 @@ def rank(events: Iterable[Mapping], tastes: Taste, similarity: Similarity | None
     return [e for _, e in scored]
 
 
-def explore_strength(totals: Totals, evidence: float = 10.0) -> float:
-    """How much a user's feed should still explore, 1 (no history) down to 0.
+def explore_strength(totals: Totals, evidence: float = 10.0, floor: float = 0.2) -> float:
+    """How much a user's feed should still explore, 1 (no history) down to `floor`.
 
     A new user's taste is mostly prior, so the top of their feed would be one
     note: whatever the crowd likes, or soonest-first. Variety there is not a
     nicety — it is how the system earns evidence across topics (the preference-
     elicitation half of the exploration idea in DESIGN.md). The need fades as
-    real outcomes accumulate: linearly in the decayed outcome count W, gone by
-    `evidence` outcomes' worth.
+    real outcomes accumulate, linearly in the decayed outcome count W, but never
+    below `floor`: a feed that only ever serves what it already knows the user
+    likes can never notice a taste that changed (the synthetic interest-shift
+    scenario measured exactly that stall), so a trickle of variety stays on for
+    everyone. At the floor, diversify looks two or three places down the list.
     """
-    return max(0.0, 1.0 - totals.W / evidence)
+    return max(floor, 1.0 - totals.W / evidence)
 
 
 def diversify(events: list[Mapping], facet: Callable[[Mapping], str | None],
