@@ -535,7 +535,7 @@ function DeckCard({
           {event.description ? <p>{event.description}</p> : <p className="muted">No description. Try the event page.</p>}
           {/* The full panel (calendar buttons, every tag) lives on the Catalog page. */}
           <p className="deck-detail-more">
-            <Link to={`/?event=${event.id}`} viewTransition>More →</Link>
+            <Link to={`/catalog?event=${event.id}`} viewTransition>More →</Link>
           </p>
         </div>
       )}

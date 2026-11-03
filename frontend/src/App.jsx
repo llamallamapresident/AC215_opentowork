@@ -23,7 +23,7 @@ function NotFound() {
     <div className="page">
       <h1>Page not found</h1>
       <p className="muted">
-        <Link to="/">Back to Catalog</Link>
+        <Link to="/">Back to Discover</Link>
       </p>
     </div>
   )
@@ -39,11 +39,12 @@ export const routes = createRoutesFromElements(
     {/* Signed-in area: RequireAuth bounces visitors to /login, Layout adds the top bar. */}
     <Route element={<RequireAuth />}>
       <Route element={<Layout />}>
-        <Route path="/" element={<Catalog />} />
-        {/* The swipe deck. Planned to become the default landing page once the ranking has history. */}
-        <Route path="/discover" element={<Discover />} />
-        {/* The deck's old address, from before the rename. */}
-        <Route path="/flit" element={<Navigate to="/discover" replace />} />
+        {/* The swipe deck is the landing page; the browsing grid lives at /catalog. */}
+        <Route path="/" element={<Discover />} />
+        <Route path="/catalog" element={<Catalog />} />
+        {/* The deck's older addresses, from before the renames. */}
+        <Route path="/discover" element={<Navigate to="/" replace />} />
+        <Route path="/flit" element={<Navigate to="/" replace />} />
         <Route path="/multi-day" element={<MultiDay />} />
         <Route path="/mine" element={<MyList />} />
         {/* /chat, not /ask: the Ingress gives /ask to the backend (k8s/60-ingress.yaml). */}

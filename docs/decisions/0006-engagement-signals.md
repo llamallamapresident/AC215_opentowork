@@ -1,6 +1,6 @@
 # 0006 — Engagement signals, the learned ladder, and the population prior
 
-- **Status:** Accepted (amended 2026-11-02: the swipe page shipped as "Flit" and was renamed **Discover** at `/discover` the same day, with the old grid renamed **Catalog** (still `/`); the wire surface names became `deck` and `catalog`, describing the surface's shape so page renames never break stored signal rows)
+- **Status:** Accepted (amended 2026-11-02: the swipe page shipped as "Flit", was renamed **Discover**, and became the landing page at `/`; the old grid is **Catalog** at `/catalog`; the wire surface names became `deck` and `catalog`, describing the surface's shape so page renames never break stored signal rows)
 - **Date:** 2026-11-02
 - **Owner:** Russell (building on Austin's Pecking Order, PRs from `austin/recommender-contracts`)
 - **Affects:** `contracts/openapi.yaml` (`POST /signals`), `recommender/` (`engagement.py`, `pecking.py`), `backend/` (`app/signals.py`, `app/ranking.py`, migration 0012), `frontend/` (`src/signals.js`, the Flit page, instrumented tiles and panel), `docker-compose.yml` (`ranker`), `k8s/58-ranker.yaml`, `synthetic/`
