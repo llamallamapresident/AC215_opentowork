@@ -122,7 +122,7 @@ class Signal(BaseModel):
     event_id: int
     kind: Literal["impression", "dwell", "detail", "link", "pass"]
     ms: int | None = Field(default=None, ge=0)
-    surface: Literal["flit", "discover", "multiday", "panel", "list"]
+    surface: Literal["deck", "catalog", "multiday", "panel", "list"]
     position: int | None = Field(default=None, ge=0)
 
 

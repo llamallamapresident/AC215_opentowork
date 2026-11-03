@@ -14,7 +14,7 @@
 // added by hand change what getFeed() and getMyList() return, as on the backend.
 //
 // Deliberate differences from the real backend, so a demo never looks empty or broken:
-// - Discover is soonest first instead of ranked, and past fixture events are still shown.
+// - The feed is soonest first instead of ranked, and past fixture events are still shown.
 // - Passwords sit in plain text in localStorage. Use made-up accounts only.
 // - The user is identified by the email saved next to the token, not by the token itself.
 

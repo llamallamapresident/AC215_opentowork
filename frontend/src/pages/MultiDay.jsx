@@ -1,6 +1,6 @@
-// Multi-day: the exhibitions, festivals and conferences that run for days, which Discover
+// Multi-day: the exhibitions, festivals and conferences that run for days, which Catalog
 // keeps out of its tiles (MultiDayMenu). Two sections: Happening now, the soonest to end
-// first, and Coming up, the soonest to start first. Same tiles and panel as Discover, from
+// first, and Coming up, the soonest to start first. Same tiles and panel as Catalog, from
 // the same feed, and the same search, type and tag filters (useFilters.js), with the menus
 // counting multi-day events only.
 import { useMemo } from 'react'
@@ -17,7 +17,7 @@ import { isFiltering, matchesFilters } from '../filters.js'
 import { isMultiDay, splitByRunning } from '../format.js'
 
 export default function MultiDay() {
-  // The same feed as Discover (and remembered with it), narrowed to multi-day events.
+  // The same feed as Catalog (and remembered with it), narrowed to multi-day events.
   const { events: feed, error, replaceEvent } = useEventList('feed', () => api.getFeed().then((page) => page.events))
   const events = useMemo(() => feed?.filter(isMultiDay) ?? null, [feed])
   const panel = useOpenEvent(events) // every multi-day event, so a filtered-out one still opens

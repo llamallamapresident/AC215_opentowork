@@ -17,7 +17,7 @@ export default function RequireAdmin() {
       <h1>Admin</h1>
       <p className="subtitle">You need an admin account to see this.</p>
       <p className="muted">
-        You are signed in as {session.email}. <Link to="/">Back to Discover</Link>
+        You are signed in as {session.email}. <Link to="/">Back to Catalog</Link>
       </p>
     </>
   )

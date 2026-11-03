@@ -1,4 +1,4 @@
-// Discover's filters, kept in the URL so Back and shared links keep them:
+// Catalog's filters, kept in the URL so Back and shared links keep them:
 //   ?q=      the search          ?types=a,b   the types          ?tags=a,b   the tags
 //                                ?hide_types=  types to hide     ?hide_tags=  tags to hide
 //

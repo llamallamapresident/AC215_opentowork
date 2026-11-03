@@ -97,7 +97,7 @@ def check_ok(uid):
 
 def test_signals_need_a_token(client):
     assert client.post("/signals", json={"signals": [
-        {"event_id": 1, "kind": "impression", "surface": "flit"}]}).status_code == 401
+        {"event_id": 1, "kind": "impression", "surface": "deck"}]}).status_code == 401
 
 
 def test_engagement_lifts_an_event_and_the_totals_check_out(client, auth, events):
@@ -105,12 +105,12 @@ def test_engagement_lifts_an_event_and_the_totals_check_out(client, auth, events
     b = events(2, "lecture")
     c = events(3, "jazz")
     post_signals(client, auth,
-                 {"event_id": c, "kind": "impression", "surface": "flit", "position": 2},
-                 {"event_id": c, "kind": "dwell", "ms": 25_000, "surface": "flit", "position": 2},
-                 {"event_id": c, "kind": "detail", "surface": "flit"},
-                 {"event_id": c, "kind": "link", "surface": "flit"},
-                 {"event_id": a, "kind": "impression", "surface": "flit", "position": 0},
-                 {"event_id": a, "kind": "pass", "surface": "flit"})
+                 {"event_id": c, "kind": "impression", "surface": "deck", "position": 2},
+                 {"event_id": c, "kind": "dwell", "ms": 25_000, "surface": "deck", "position": 2},
+                 {"event_id": c, "kind": "detail", "surface": "deck"},
+                 {"event_id": c, "kind": "link", "surface": "deck"},
+                 {"event_id": a, "kind": "impression", "surface": "deck", "position": 0},
+                 {"event_id": a, "kind": "pass", "surface": "deck"})
     uid = user_id(client, auth)
     assert taste(uid, "jazz") > 0 > taste(uid, "career-fair")
     assert taste(uid, "lecture") == 0
@@ -124,7 +124,7 @@ def test_engagement_lifts_an_event_and_the_totals_check_out(client, auth, events
 
 def test_a_dwell_report_is_never_believed_past_the_cap(client, auth, events):
     e = events(1, "jazz")
-    post_signals(client, auth, {"event_id": e, "kind": "dwell", "ms": 7_200_000, "surface": "discover"})
+    post_signals(client, auth, {"event_id": e, "kind": "dwell", "ms": 7_200_000, "surface": "catalog"})
     uid = user_id(client, auth)
     with db.connect() as conn:
         row = conn.execute("SELECT ms FROM event_signals WHERE user_id = %s AND event_id = %s", (uid, e)).fetchone()
@@ -135,8 +135,8 @@ def test_a_dwell_report_is_never_believed_past_the_cap(client, auth, events):
 def test_unknown_events_are_skipped_not_an_error(client, auth, events):
     e = events(1, "jazz")
     post_signals(client, auth,
-                 {"event_id": 999_999_999, "kind": "impression", "surface": "flit"},
-                 {"event_id": e, "kind": "impression", "surface": "flit"})
+                 {"event_id": 999_999_999, "kind": "impression", "surface": "deck"},
+                 {"event_id": e, "kind": "impression", "surface": "deck"})
     uid = user_id(client, auth)
     with db.connect() as conn:
         n = conn.execute("SELECT count(*) AS n FROM event_signals WHERE user_id = %s", (uid,)).fetchone()["n"]
@@ -147,9 +147,9 @@ def test_explicit_outcomes_own_the_pair(client, auth, events):
     e = events(2, "jazz")
     uid = user_id(client, auth)
     post_signals(client, auth,
-                 {"event_id": e, "kind": "impression", "surface": "flit"},
-                 {"event_id": e, "kind": "dwell", "ms": 30_000, "surface": "flit"},
-                 {"event_id": e, "kind": "link", "surface": "flit"})
+                 {"event_id": e, "kind": "impression", "surface": "deck"},
+                 {"event_id": e, "kind": "dwell", "ms": 30_000, "surface": "deck"},
+                 {"event_id": e, "kind": "link", "surface": "deck"})
     assert taste(uid, "jazz") > 0 and pair(uid, e)["applied_at"] is not None
 
     # A dislike supersedes the engagement: the implicit contribution leaves entirely.

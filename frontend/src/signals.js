@@ -186,7 +186,7 @@ function seen(card, visible) {
 /**
  * Watch one card: impression at half visible, dwell while it stays so. Returns
  * unwatch(). `onExit(ms)` fires each time the card leaves with ms of attention,
- * so a surface like Flit can turn "looked, then moved on" into a pass.
+ * so a surface like the deck can turn "looked, then moved on" into a pass.
  */
 export function watchCard(el, { eventId, surface, position, onExit }) {
   if (!el || typeof IntersectionObserver === 'undefined') return () => {}

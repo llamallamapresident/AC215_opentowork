@@ -1,0 +1,71 @@
+// The deck's decision helpers (pages/Discover.jsx) and its card art (art.js):
+// the details sheet opens AND closes, the RSVP bar appears once per heart and
+// never resurfaces on its own, and the generative backdrops are stable per event.
+import { describe, expect, it } from 'vitest'
+import { barAfter, sheetShouldClose, toggleExpanded } from './pages/Discover.jsx'
+import { aurora, hashSeed } from './art.js'
+
+describe('the details sheet', () => {
+  it('the chevron is a toggle: open, then close', () => {
+    expect(toggleExpanded(null, 7)).toBe(7)
+    expect(toggleExpanded(7, 7)).toBeNull()
+  })
+
+  it('opening another card moves the sheet there', () => {
+    expect(toggleExpanded(7, 9)).toBe(9)
+  })
+
+  it('a downward drag closes it only from the top of its scroll', () => {
+    expect(sheetShouldClose(120, true)).toBe(true)
+    expect(sheetShouldClose(120, false)).toBe(false) // mid-scroll: that drag was reading
+    expect(sheetShouldClose(30, true)).toBe(false) // a wobble, not a dismissal
+    expect(sheetShouldClose(-90, true)).toBe(false) // upward: never
+  })
+})
+
+describe('the RSVP bar', () => {
+  it('a heart offers, going confirms, and it can be dismissed', () => {
+    let bar = barAfter(null, { type: 'liked', id: 3 })
+    expect(bar).toEqual({ id: 3, phase: 'offer' })
+    bar = barAfter(bar, { type: 'going', id: 3 })
+    expect(bar).toEqual({ id: 3, phase: 'saved' })
+    expect(barAfter(bar, { type: 'dismiss' })).toBeNull()
+  })
+
+  it('taking the like back clears its bar, and only its bar', () => {
+    const bar = { id: 3, phase: 'offer' }
+    expect(barAfter(bar, { type: 'left', id: 3 })).toBeNull()
+    expect(barAfter(bar, { type: 'left', id: 8 })).toBe(bar)
+  })
+
+  it('ignores anything it does not know', () => {
+    const bar = { id: 3, phase: 'offer' }
+    expect(barAfter(bar, { type: 'scrolled' })).toBe(bar)
+  })
+})
+
+describe('the card art', () => {
+  const event = { id: 42, title: 'Jazz at the Yard', category: 'arts' }
+
+  it('is deterministic per event', () => {
+    expect(aurora(event)).toBe(aurora({ ...event }))
+    expect(hashSeed('42:Jazz at the Yard')).toBe(hashSeed('42:Jazz at the Yard'))
+  })
+
+  it('differs between events, so no two cards look alike', () => {
+    expect(aurora(event)).not.toBe(aurora({ ...event, id: 43 }))
+    expect(aurora(event)).not.toBe(aurora({ ...event, category: 'career' }))
+  })
+
+  it('ends on the category gradient and holds 2-3 aurora blobs', () => {
+    const css = aurora(event)
+    expect(css).toContain('#6a3d9a') // arts base
+    const blobs = css.match(/radial-gradient/g).length
+    expect(blobs).toBeGreaterThanOrEqual(2)
+    expect(blobs).toBeLessThanOrEqual(3)
+  })
+
+  it('an unknown category falls back rather than throwing', () => {
+    expect(aurora({ id: 1, title: 'x', category: 'mystery' })).toContain('#4a4e57')
+  })
+})

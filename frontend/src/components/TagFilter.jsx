@@ -1,4 +1,4 @@
-// Filter Discover by tag. The Tags button opens a menu that first asks what a pick
+// Filter Catalog by tag. The Tags button opens a menu that first asks what a pick
 // should do, Show only or Hide, then offers two ways to pick:
 //   - type, and matching tag names come up as you type (arrow keys and Enter work);
 //   - or tap one of the recommended tags: those of events the user saved or hearted,

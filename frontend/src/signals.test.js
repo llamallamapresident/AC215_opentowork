@@ -73,7 +73,7 @@ describe('DwellClock', () => {
 
 describe('the queue', () => {
   it('batches and flushes after FLUSH_MS', async () => {
-    signals.recordSignal({ event_id: 1, kind: 'impression', surface: 'discover', position: 0 })
+    signals.recordSignal({ event_id: 1, kind: 'impression', surface: 'catalog', position: 0 })
     signals.recordSignal({ event_id: 2, kind: 'detail', surface: 'panel' })
     expect(api.postSignals).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(signals.FLUSH_MS)
@@ -83,20 +83,20 @@ describe('the queue', () => {
 
   it('coalesces dwell rows for the same card and surface', () => {
     const merged = signals.coalesce([
-      { event_id: 1, kind: 'dwell', ms: 1000, surface: 'flit', position: 0 },
-      { event_id: 1, kind: 'impression', surface: 'flit', position: 0 },
-      { event_id: 1, kind: 'dwell', ms: 500, surface: 'flit', position: 1 },
-      { event_id: 1, kind: 'dwell', ms: 200, surface: 'discover', position: 2 },
+      { event_id: 1, kind: 'dwell', ms: 1000, surface: 'deck', position: 0 },
+      { event_id: 1, kind: 'impression', surface: 'deck', position: 0 },
+      { event_id: 1, kind: 'dwell', ms: 500, surface: 'deck', position: 1 },
+      { event_id: 1, kind: 'dwell', ms: 200, surface: 'catalog', position: 2 },
     ])
     const dwells = merged.filter((s) => s.kind === 'dwell')
-    expect(dwells).toHaveLength(2) // flit summed, discover separate
-    expect(dwells.find((s) => s.surface === 'flit')).toMatchObject({ ms: 1500, position: 1 })
+    expect(dwells).toHaveLength(2) // deck summed, catalog separate
+    expect(dwells.find((s) => s.surface === 'deck')).toMatchObject({ ms: 1500, position: 1 })
     expect(merged.filter((s) => s.kind === 'impression')).toHaveLength(1)
   })
 
   it('drops signals when signed out', async () => {
     clearSession()
-    signals.recordSignal({ event_id: 1, kind: 'impression', surface: 'discover' })
+    signals.recordSignal({ event_id: 1, kind: 'impression', surface: 'catalog' })
     await vi.advanceTimersByTimeAsync(signals.FLUSH_MS)
     expect(api.postSignals).not.toHaveBeenCalled()
   })
@@ -116,7 +116,7 @@ describe('the tracker', () => {
     const exits = []
     const unwatch = signals.watchCard(el, {
       eventId,
-      surface: 'flit',
+      surface: 'deck',
       position: 3,
       onExit: (ms) => exits.push(ms),
     })
@@ -135,7 +135,7 @@ describe('the tracker', () => {
     const sent = posted()
     expect(sent.filter((s) => s.kind === 'impression')).toHaveLength(1)
     const dwell = sent.find((s) => s.kind === 'dwell')
-    expect(dwell).toMatchObject({ event_id: 7, surface: 'flit', position: 3 })
+    expect(dwell).toMatchObject({ event_id: 7, surface: 'deck', position: 3 })
     expect(dwell.ms).toBe(2000)
   })
 

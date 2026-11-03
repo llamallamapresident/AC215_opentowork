@@ -1,4 +1,4 @@
-// One row in Discover or My list: thumbnail left (with a corner icon when the event is on
+// One row in Catalog or My list: thumbnail left (with a corner icon when the event is on
 // the user's list: a check for I'm Going, a star for Maybe I'll Go, named again in words beside
 // the heart), then the date line (with its end, or the
 // date range of a multi-day event), title, organizer and place, as many tags as fit on
@@ -45,7 +45,7 @@ export function StatusIcon({ status }) {
   )
 }
 
-export default function EventTile({ event, onChange, mode = 'discover', active = false, surface = 'discover', position }) {
+export default function EventTile({ event, onChange, mode = 'catalog', active = false, surface = 'catalog', position }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const location = useLocation()

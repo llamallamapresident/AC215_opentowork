@@ -1,4 +1,4 @@
-"""The demo, as a script: prove the recommender reacts to a few clicks, end to end.
+﻿"""The demo, as a script: prove the recommender reacts to a few clicks, end to end.
 
 Runs against a live stack (docker compose up, extractor done) with nothing but the
 standard library. It does exactly what a person at the demo would do:
@@ -7,7 +7,7 @@ standard library. It does exactly what a person at the demo would do:
     2. read the feed (soonest-first for a brand-new account, unless the offline
        pass has built a population prior),
     3. heart two events of one topic and linger on them (the same POST /signals
-       the frontend sends from Flit),
+       the frontend sends from the Discover deck),
     4. read the feed again and show the reorder.
 
 Exit 0 when events sharing the hearted topic moved up; 1 otherwise, printing the
@@ -82,12 +82,12 @@ def main():
 
     for position, event_id in enumerate(hearted):
         call(args.backend, "POST", "/signals", token, body={"signals": [
-            {"event_id": event_id, "kind": "impression", "surface": "flit", "position": position},
-            {"event_id": event_id, "kind": "dwell", "ms": 20_000, "surface": "flit", "position": position},
-            {"event_id": event_id, "kind": "detail", "surface": "flit"},
+            {"event_id": event_id, "kind": "impression", "surface": "deck", "position": position},
+            {"event_id": event_id, "kind": "dwell", "ms": 20_000, "surface": "deck", "position": position},
+            {"event_id": event_id, "kind": "detail", "surface": "deck"},
         ]})
         call(args.backend, "POST", f"/events/{event_id}/interaction", token, body={"action": "like"})
-    print(f"\nhearted and lingered on {len(hearted)} {topic!r} events (as a Flit swipe would)")
+    print(f"\nhearted and lingered on {len(hearted)} {topic!r} events (as a Discover swipe would)")
 
     after = call(args.backend, "GET", "/feed", token)["events"]
     print("\nfeed after (recommended):")

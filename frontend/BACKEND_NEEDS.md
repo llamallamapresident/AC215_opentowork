@@ -21,7 +21,8 @@ that branch's PR.
 
 ## Implicit signals: what the frontend now sends to `POST /signals` (2026-11-02)
 
-Added with the Flit deck (`/flit`) and the engagement model. `src/signals.js` batches
+Added with the Discover deck (`/discover`; called Flit before 2026-11-03) and the
+engagement model. `src/signals.js` batches
 and posts `{signals: [{event_id, kind, ms?, surface, position?}]}`:
 
 - **Flush timing**: every 5 s while anything is queued, and immediately (with fetch
@@ -31,10 +32,11 @@ and posts `{signals: [{event_id, kind, ms?, surface, position?}]}`:
 - **Kinds**: `impression` once per (event, surface) per page load at ≥50% visible;
   `dwell` in genuine-attention ms (clock paused on hidden tab, ≥30 s idle, off-screen;
   one continuous look capped at 120 s client-side — cap again server-side); `detail`
-  on panel open or Flit expand; `link` on source/map clicks; `pass` when a Flit card
+  on panel open or deck expand; `link` on source/map clicks; `pass` when a deck card
   was watched ≥1 s and flicked past with no action.
 - **`position`** is the card's zero-based rank as rendered, for position-bias
-  correction. **`surface`** is one of `flit, discover, multiday, panel, list`.
+  correction. **`surface`** is one of `deck, catalog, multiday, panel, list`
+  (renamed 2026-11-03 with the pages: the deck is Discover, the grid is Catalog).
 - Best-effort: the frontend swallows every error and never retries a batch. Unknown
   event ids must be skipped by the backend (the feed may have changed), per the contract.
 

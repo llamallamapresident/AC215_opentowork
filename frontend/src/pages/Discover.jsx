@@ -1,125 +1,493 @@
-// Discover: every upcoming event, in the order the backend returns it (the backend ranks
-// per user; MVP: weight by liked sources), or grouped by day with "By date". The event
-// panel opens beside the list.
+// Discover: the one-card-at-a-time deck, the app's signature surface. The ranked feed
+// as full-screen cards that snap vertically like Reels; a swipe right (or the heart) is
+// a like, a swipe left (or the cross) is Not for me, and simply moving on is itself a
+// signal: the card's dwell time goes to /signals, with a `pass` when the user looked
+// for a second or more and left without touching anything (signals.js). The primary
+// actions are icon-only by design; the one worded moment is the RSVP bar that follows
+// a heart, because "save it to My list as going" cannot be said with an icon.
 //
-// Multi-day events are not tiles here: they sit in a menu above the list and on each
-// day's header (MultiDayMenu), and have their own page. They stay in `events`, so the
-// panel can still open one.
+// The deck shares the 'feed' list with Catalog (useEventList), so likes, dislikes and
+// RSVPs made here are already reflected there and on My list. A disliked card stays in
+// the deck under an undo overlay until the user leaves, like Catalog's "Not for me".
 //
-// The search (?q=) and the type and tag filters (show only, or hide) narrow both the
-// tiles and the multi-day menus (useFilters.js). Results show in either order, For you or
-// By date.
-//
-// Jump to day (JumpToDay) switches to By date and scrolls to the picked day's header.
-import { useEffect, useMemo, useState } from 'react'
+// Cards without an image (most of them) get deterministic aurora art seeded by the
+// event (art.js); cards with one get the photo under a gradient scrim.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import api from '../api.js'
 import { useEventList } from '../useEventList.js'
-import EventList, { SortToggle, useByDate } from '../components/EventList.jsx'
-import EventPanel, { useOpenEvent } from '../components/EventPanel.jsx'
-import MultiDayMenu from '../components/MultiDayMenu.jsx'
-import FilterChips from '../components/FilterChips.jsx'
-import JumpToDay from '../components/JumpToDay.jsx'
-import SearchBar from '../components/SearchBar.jsx'
-import TagFilter from '../components/TagFilter.jsx'
-import TypeFilter from '../components/TypeFilter.jsx'
-import { isFiltering, matchesFilters } from '../filters.js'
-import { groupByDay, isMultiDay, jumpTarget } from '../format.js'
-import { useFilters } from '../useFilters.js'
+import { mustGo, notForMe, toggleInterest, undoNotForMe } from '../decisions.js'
+import { celebrate } from '../celebrate.js'
+import { aurora } from '../art.js'
+import { eventPlace, formatWhen, initials, isMultiDay, prettySourceId, prettyTag } from '../format.js'
+import {
+  BirdIcon, CheckIcon, ChevronIcon, CloseIcon, ExternalLinkIcon, HeartIcon, StarIcon, UndoIcon,
+} from '../components/icons.jsx'
+import { recordSignal, useCardSignals } from '../signals.js'
+
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+/** The chevron is a toggle: opening the same card closes it. */
+export function toggleExpanded(expandedId, id) {
+  return expandedId === id ? null : id
+}
+
+/** A downward drag on the details sheet closes it, but only when the sheet was already
+ *  scrolled to its top: otherwise the gesture is just scrolling the text. */
+export function sheetShouldClose(dy, atTop) {
+  return atTop && dy > 60
+}
+
+/**
+ * The RSVP bar after a heart: offer "I'll Go!" once per like, confirm once saved,
+ * and never resurface on its own (scrolling back to a hearted card shows the
+ * persistent status chip instead, not the bar).
+ */
+export function barAfter(bar, action) {
+  switch (action.type) {
+    case 'liked':
+      return { id: action.id, phase: 'offer' }
+    case 'going':
+      return { id: action.id, phase: 'saved' }
+    case 'left': // the like or the card was taken back
+      return bar && bar.id === action.id ? null : bar
+    case 'dismiss':
+      return null
+    default:
+      return bar
+  }
+}
 
 export default function Discover() {
   const { events, error, replaceEvent } = useEventList('feed', () => api.getFeed().then((page) => page.events))
-  const [byDate, setByDate] = useByDate()
-  const panel = useOpenEvent(events) // which event ?event=<id> points at, if any
-  const { filters, update, clearAll } = useFilters()
-  const filtering = isFiltering(filters)
-  const [regular, multiDay] = useMemo(() => {
-    const shown = (events ?? []).filter((e) => matchesFilters(e, filters))
-    return [shown.filter((e) => !isMultiDay(e)), shown.filter(isMultiDay)]
-  }, [events, filters])
+  // Multi-day events read poorly as a single swipe (they have their own page), so the
+  // deck is the feed's single-date cards in the backend's ranked order.
+  const deck = useMemo(() => (events ?? []).filter((e) => !isMultiDay(e)), [events])
 
-  // Jump to day: show By date, then, once that has rendered, glide to the day's header
-  // (or the next day with events) and flash it.
-  const [jump, setJump] = useState(null)
-  function jumpTo(key) {
-    if (!byDate) setByDate(true, { animate: false })
-    setJump({ key }) // a new object, so picking the same day twice still jumps
-  }
+  const deckRef = useRef(null)
+  const [active, setActive] = useState(0)
+  const [expandedId, setExpandedId] = useState(null)
+  const [bar, setBar] = useState(null) // the RSVP bar: {id, phase: 'offer'|'saved'}
+  const acted = useRef(new Set()) // event ids touched this visit: no pass for these
+
+  // The bar excuses itself: a missed offer should not nag.
   useEffect(() => {
-    if (!jump || !byDate) return
-    setJump(null)
-    const target = jumpTarget(groupByDay(regular), jump.key)
-    const header = target && document.getElementById(`day-${target}`)
-    if (!header) return
-    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    header.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
-    header.classList.remove('day-flash')
-    void header.offsetWidth // restart the animation if it is still on
-    header.classList.add('day-flash')
-  }, [jump, byDate, regular])
+    if (!bar) return undefined
+    const t = setTimeout(() => setBar((b) => barAfter(b, { type: 'dismiss' })), bar.phase === 'offer' ? 6000 : 4000)
+    return () => clearTimeout(t)
+  }, [bar])
+
+  function onScroll() {
+    const el = deckRef.current
+    if (el) setActive(Math.max(0, Math.round(el.scrollTop / el.clientHeight)))
+  }
+
+  function advance(from) {
+    const next = deckRef.current?.children[from + 1]
+    next?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' })
+  }
+
+  function touched(event) {
+    acted.current.add(event.id)
+  }
+
+  async function like(event, burstFrom = null) {
+    touched(event)
+    if (event.liked) return // a second right-swipe has nothing to add
+    replaceEvent(event.id, { ...event, liked: true })
+    setBar((b) => barAfter(b, { type: 'liked', id: event.id }))
+    try {
+      await api.recordInteraction(event.id, 'like')
+      if (burstFrom) celebrate(burstFrom, 'going')
+    } catch {
+      replaceEvent(event.id, event) // flip the heart back; never an error state here
+      setBar((b) => barAfter(b, { type: 'left', id: event.id }))
+    }
+  }
+
+  async function unlike(event) {
+    touched(event)
+    replaceEvent(event.id, { ...event, liked: false })
+    setBar((b) => barAfter(b, { type: 'left', id: event.id }))
+    try {
+      await toggleInterest(event) // liked -> sends the withdrawing skip
+    } catch {
+      replaceEvent(event.id, event)
+    }
+  }
+
+  async function going(event, burstFrom = null) {
+    touched(event)
+    try {
+      replaceEvent(event.id, await mustGo(event)) // RSVP going + like: it lands on My list
+      setBar((b) => barAfter(b, { type: 'going', id: event.id }))
+      if (burstFrom) celebrate(burstFrom, 'going')
+    } catch {
+      /* the offer stays; pressing again retries */
+    }
+  }
+
+  async function dislike(event) {
+    touched(event)
+    setBar((b) => barAfter(b, { type: 'left', id: event.id }))
+    try {
+      replaceEvent(event.id, await notForMe(event))
+    } catch {
+      /* keep the card as it was */
+    }
+  }
+
+  async function undo(event) {
+    try {
+      replaceEvent(event.id, await undoNotForMe(event))
+    } catch {
+      /* the overlay stays; pressing again retries */
+    }
+  }
+
+  function expand(event) {
+    touched(event)
+    if (expandedId !== event.id) recordSignal({ event_id: event.id, kind: 'detail', surface: 'deck' })
+    setExpandedId(toggleExpanded(expandedId, event.id))
+  }
+
+  // The whole deck works from the keyboard: arrows decide and move, Enter toggles details.
+  useEffect(() => {
+    function onKey(e) {
+      const event = deck[active]
+      if (!event) return
+      if (e.key === 'ArrowRight') like(event)
+      else if (e.key === 'ArrowLeft') dislike(event)
+      else if (e.key === 'ArrowDown') advance(active)
+      else if (e.key === 'ArrowUp') advance(active - 2)
+      else if (e.key === 'Enter') expand(event)
+      else if (e.key === 'Escape') setExpandedId(null)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deck, active, expandedId])
 
   return (
-    <>
-      <div className="page-head">
-        {/* Named, and its text fixed for the page, so sorting or opening an event never redraws it. */}
-        <div style={{ viewTransitionName: 'page-title-discover', viewTransitionClass: 'page-title' }}>
-          <h1>Discover</h1>
-          <p className="subtitle">Upcoming events around campus.</p>
-        </div>
-        <SortToggle byDate={byDate} onChange={setByDate} defaultLabel="For you" />
-      </div>
-
-      {/* Named, so view transitions leave it in place. */}
-      <div className="toolbar" style={{ viewTransitionName: 'toolbar' }}>
-        <SearchBar query={filters.q} onChange={(q) => update({ q })} />
-        <TypeFilter events={events ?? []} filters={filters} update={update} />
-        <TagFilter events={events ?? []} filters={filters} update={update} />
-        <JumpToDay events={regular} onJump={jumpTo} />
-        <MultiDayMenu events={multiDay} grouped />
-        <FilterChips filters={filters} update={update} />
-      </div>
-
-      {events && filtering && regular.length + multiDay.length > 0 && (
-        <p className="results-line fade-in" key={`${regular.length}-${multiDay.length}`}>
-          {regular.length} {regular.length === 1 ? 'event' : 'events'}
-          {multiDay.length > 0 && ` and ${multiDay.length} multi-day`}
-          {` ${regular.length + multiDay.length === 1 ? 'matches' : 'match'}`}
-          {filters.q.trim() ? ` “${filters.q.trim()}” and your filters` : ' your filters'}
-          <button type="button" className="link-button" onClick={clearAll}>
-            Clear all
-          </button>
-        </p>
-      )}
-
-      {error && <p className="error fade-in">Could not load events: {error}</p>}
-      {!events && !error && <p className="muted loading">Loading…</p>}
-      {events && regular.length === 0 && (
-        <div className="placeholder fade-in">
-          {filtering ? 'No events match. Try fewer words, or other types or tags.' : 'Nothing upcoming. Check back later.'}
+    <div className="deck-page">
+      {/* The page title exists for the transition and screen readers; the deck is the page. */}
+      <h1 className="sr-only" style={{ viewTransitionName: 'page-title-discover', viewTransitionClass: 'page-title' }}>
+        Discover
+      </h1>
+      {error && <p className="error fade-in deck-note">Could not load events: {error}</p>}
+      {!events && !error && <p className="muted loading deck-note">Loading…</p>}
+      {events && deck.length === 0 && (
+        <div className="deck-empty fade-in">
+          <BirdIcon size={44} />
+          <p className="muted">Nothing upcoming. Check back later.</p>
         </div>
       )}
+      {deck.length > 0 && (
+        <div className="deck" ref={deckRef} onScroll={onScroll}>
+          {deck.map((event, i) => (
+            <div className="deck-slide" key={event.id}>
+              <DeckCard
+                event={event}
+                position={i}
+                expanded={expandedId === event.id}
+                bar={bar?.id === event.id ? bar : null}
+                acted={acted.current}
+                onLike={like}
+                onUnlike={unlike}
+                onGoing={going}
+                onDislike={dislike}
+                onUndo={undo}
+                onExpand={expand}
+                onCollapse={() => setExpandedId(null)}
+                onDone={() => advance(i)}
+              />
+            </div>
+          ))}
+          {/* The end of the deck: everything upcoming has been seen. */}
+          <div className="deck-slide" aria-hidden="true">
+            <div className="deck-card deck-end">
+              <BirdIcon size={44} />
+              <p className="muted">You're all caught up.</p>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
-      {/* The list and, when an event is open, its panel side by side (styles.css .split). */}
-      <div className={`split${panel.isOpen && events ? ' split-open' : ''}`}>
-        <div className="split-list">
-          {regular.length > 0 && (
-            <EventList
-              events={regular}
-              multiDay={multiDay}
-              byDate={byDate}
-              activeId={panel.event?.id}
-              onChange={replaceEvent}
-            />
+// How far a horizontal drag must go to count as a decision.
+const COMMIT_PX = 80
+
+// The corner chip once the event is on the user's list.
+const STATUS_CHIP = {
+  going: { label: "I'm Going!", Icon: CheckIcon },
+  interested: { label: "Maybe I'll Go", Icon: StarIcon },
+}
+
+function DeckCard({
+  event, position, expanded, bar, acted,
+  onLike, onUnlike, onGoing, onDislike, onUndo, onExpand, onCollapse, onDone,
+}) {
+  const ref = useRef(null)
+  const heartRef = useRef(null)
+  const goRef = useRef(null)
+  const [drag, setDrag] = useState(null) // {startX, startY, dx, horizontal} while the pointer is down
+  const [leaving, setLeaving] = useState(null) // 'right' | 'left' while flying off
+  const [photo, setPhoto] = useState('none') // 'none' | 'loaded' | 'broken'
+  const sheetDrag = useRef(null) // {startY, atTop} while a pointer is down on the details sheet
+
+  // Impression and dwell for this card; a look of a second or more with no action at
+  // all becomes a pass. Not when the tab was hidden (that exit is the clock stopping,
+  // not the user moving on) and not for a card already decided or opened.
+  useCardSignals(ref, {
+    eventId: event.id,
+    surface: 'deck',
+    position,
+    onExit: (ms) => {
+      if (ms >= 1000 && !acted.has(event.id) && !document.hidden && !event.dismissed) {
+        recordSignal({ event_id: event.id, kind: 'pass', surface: 'deck', position })
+      }
+    },
+  })
+
+  // Hand-rolled swipe: horizontal drags are ours (the deck keeps vertical scrolling via
+  // touch-action: pan-y). A drag past COMMIT_PX flies the card off and decides.
+  function onPointerDown(e) {
+    if (event.dismissed || leaving || e.button > 0) return
+    setDrag({ startX: e.clientX, startY: e.clientY, dx: 0, horizontal: false })
+  }
+
+  function onPointerMove(e) {
+    if (!drag) return
+    const dx = e.clientX - drag.startX
+    const dy = e.clientY - drag.startY
+    const horizontal = drag.horizontal || (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2)
+    if (horizontal) ref.current?.setPointerCapture?.(e.pointerId)
+    setDrag({ ...drag, dx: horizontal ? dx : 0, horizontal })
+  }
+
+  function onPointerUp() {
+    if (!drag) return
+    const { dx, horizontal } = drag
+    setDrag(null)
+    if (!horizontal || Math.abs(dx) < COMMIT_PX) return // snap back (CSS transition)
+    commit(dx > 0 ? 'right' : 'left')
+  }
+
+  function commit(side) {
+    if (reduceMotion()) {
+      decide(side)
+      return
+    }
+    setLeaving(side)
+    setTimeout(() => {
+      setLeaving(null)
+      decide(side)
+    }, 240)
+  }
+
+  function decide(side) {
+    if (side === 'right') onLike(event, heartRef.current)
+    else onDislike(event)
+    onDone()
+  }
+
+  // Tapping the card anywhere outside the sheet and the controls closes the details.
+  function onCardClick(e) {
+    if (!expanded) return
+    if (e.target.closest('.deck-details, .deck-actions, .deck-top, .deck-rsvp-bar, a, button')) return
+    onCollapse()
+  }
+
+  const place = eventPlace(event)
+  const organizer = event.organizer ?? prettySourceId(event.source_id)
+  const tags = (event.tags ?? []).slice(0, 4)
+  const status = STATUS_CHIP[event.rsvp_status]
+  const hasPhoto = photo === 'loaded'
+  const style = {
+    // The generative art is the fallback and the loading state; the photo (below)
+    // covers it once it actually arrives, so there is never an empty card.
+    background: aurora(event),
+    ...(drag?.horizontal && drag.dx
+      ? { transform: `translateX(${drag.dx}px) rotate(${drag.dx / 24}deg)`, transition: 'none' }
+      : undefined),
+  }
+
+  return (
+    <article
+      ref={ref}
+      className={[
+        'deck-card',
+        leaving ? `deck-leave-${leaving}` : '',
+        event.dismissed ? 'deck-card-dismissed' : '',
+        hasPhoto ? 'deck-card-photo' : '',
+      ].filter(Boolean).join(' ')}
+      style={style}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => setDrag(null)}
+      onClick={onCardClick}
+      aria-label={event.title}
+    >
+      {event.image_url && photo !== 'broken' && (
+        <img
+          className="deck-photo"
+          src={event.image_url}
+          alt=""
+          loading="lazy"
+          draggable="false"
+          onLoad={() => setPhoto('loaded')}
+          onError={() => setPhoto('broken')}
+        />
+      )}
+      {/* The scrim keeps the title readable over a photo; over art it just deepens the base. */}
+      <span className="deck-scrim" aria-hidden="true" />
+      {!hasPhoto && <span className="deck-monogram" aria-hidden="true">{initials(event.title)}</span>}
+
+      <header className="deck-top">
+        <span className="deck-chips">
+          <span className="deck-when">{formatWhen(event)}</span>
+          {event.category && <span className="deck-kind">{event.category}</span>}
+          {status && (
+            <span className={`deck-status deck-status-${event.rsvp_status}`}>
+              <status.Icon size={13} />
+              {status.label}
+            </span>
           )}
-        </div>
+        </span>
+        {event.source_url && (
+          <a
+            className="deck-action deck-action-small"
+            href={event.source_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open the event page"
+            onClick={(e) => {
+              e.stopPropagation()
+              acted.add(event.id)
+              recordSignal({ event_id: event.id, kind: 'link', surface: 'deck', position })
+            }}
+          >
+            <ExternalLinkIcon />
+          </a>
+        )}
+      </header>
 
-        {panel.isOpen && events && (
-          <EventPanel
-            event={panel.event}
-            onClose={panel.close}
-            onChange={(next) => replaceEvent(panel.event.id, next)}
-          />
+      <div className="deck-body">
+        <h2 className="deck-title">{event.title}</h2>
+        <p className="deck-where">
+          {organizer}
+          {place && <> · {place.name}</>}
+        </p>
+        {tags.length > 0 && (
+          <ul className="deck-tags" aria-label="Tags">
+            {tags.map((tag) => (
+              <li key={tag} className="tag">{prettyTag(tag)}</li>
+            ))}
+          </ul>
         )}
       </div>
-    </>
+
+      {/* After a heart: the one worded moment, "save it as going?". Auto-dismisses. */}
+      {bar && (
+        <div className="deck-rsvp-bar fade-in" role="group" aria-label="Save to My list">
+          {bar.phase === 'offer' ? (
+            <>
+              <button type="button" ref={goRef} className="btn btn-small must-go" onClick={() => onGoing(event, goRef.current)}>
+                <CheckIcon size={13} />
+                I'll Go!
+              </button>
+              <Link className="deck-bar-link" to="/mine" viewTransition>My list →</Link>
+            </>
+          ) : (
+            <>
+              <span className="deck-bar-saved">
+                <CheckIcon size={13} />
+                On your list
+              </span>
+              <Link className="deck-bar-link" to="/mine" viewTransition>My list →</Link>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* The three decisions, icons only. Above the details sheet, so the chevron can
+          always close what it opened. */}
+      <div className="deck-actions">
+        <button type="button" className="deck-action deck-action-no" aria-label="Not for me" onClick={() => commit('left')}>
+          <CloseIcon size={22} />
+        </button>
+        <button
+          type="button"
+          className={`deck-action deck-action-open${expanded ? ' on' : ''}`}
+          aria-label={expanded ? 'Close details' : 'Show details'}
+          aria-expanded={expanded}
+          onClick={() => onExpand(event)}
+        >
+          <ChevronIcon size={22} />
+        </button>
+        <button
+          type="button"
+          ref={heartRef}
+          className={`deck-action deck-action-yes${event.liked ? ' on' : ''}`}
+          aria-label="I'm interested"
+          aria-pressed={Boolean(event.liked)}
+          onClick={() => (event.liked ? onUnlike(event) : onLike(event, heartRef.current))}
+        >
+          <HeartIcon filled={Boolean(event.liked)} size={22} />
+        </button>
+      </div>
+
+      {expanded && (
+        <div
+          className="deck-details"
+          onPointerDown={(e) => {
+            e.stopPropagation() // the sheet scrolls; it must not start a card swipe
+            sheetDrag.current = { startY: e.clientY, atTop: e.currentTarget.scrollTop === 0 }
+          }}
+          onPointerUp={(e) => {
+            const start = sheetDrag.current
+            sheetDrag.current = null
+            if (start && sheetShouldClose(e.clientY - start.startY, start.atTop)) onCollapse()
+          }}
+        >
+          {place && (
+            <p className="deck-detail-fact">
+              {place.href ? (
+                <a
+                  href={place.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => recordSignal({ event_id: event.id, kind: 'link', surface: 'deck', position })}
+                >
+                  {place.name}
+                  {place.address ? ` · ${place.address}` : ''} ↗
+                </a>
+              ) : (
+                <>{place.name}</>
+              )}
+            </p>
+          )}
+          {event.description ? <p>{event.description}</p> : <p className="muted">No description. Try the event page.</p>}
+          {/* The full panel (calendar buttons, every tag) lives on the Catalog page. */}
+          <p className="deck-detail-more">
+            <Link to={`/?event=${event.id}`} viewTransition>More →</Link>
+          </p>
+        </div>
+      )}
+
+      {event.dismissed && (
+        <div className="deck-undo-overlay">
+          <CloseIcon size={34} />
+          <button type="button" className="deck-action" aria-label="Undo Not for me" onClick={() => onUndo(event)}>
+            <UndoIcon size={22} />
+          </button>
+        </div>
+      )}
+    </article>
   )
 }

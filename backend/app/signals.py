@@ -31,7 +31,7 @@ from . import ranking
 log = logging.getLogger(__name__)
 
 KINDS = ("impression", "dwell", "detail", "link", "pass")
-SURFACES = ("flit", "discover", "multiday", "panel", "list")
+SURFACES = ("deck", "catalog", "multiday", "panel", "list")
 
 
 def _now(now: datetime | None) -> datetime:

@@ -1,4 +1,4 @@
-// Discover's active type and tag filters as chips under the toolbar, each removable with
+// Catalog's active type and tag filters as chips under the toolbar, each removable with
 // a click, plus Clear filters when there are several. Types show in their own color;
 // hidden types and tags are struck through, with the eye-off icon.
 import { CloseIcon, EyeOffIcon } from './icons.jsx'

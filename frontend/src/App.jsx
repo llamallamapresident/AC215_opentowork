@@ -1,14 +1,14 @@
 // Routes. The sign-in pages are public. Everything else needs a session (RequireAuth)
 // and shares the top bar (Layout). The event panel is not a route: list pages open it
 // from ?event=<id> in their own URL. The admin pages add one more guard (RequireAdmin).
-import { Link, Route, createRoutesFromElements } from 'react-router-dom'
+import { Link, Navigate, Route, createRoutesFromElements } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import RequireAuth from './components/RequireAuth.jsx'
 import RequireAdmin from './components/RequireAdmin.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
+import Catalog from './pages/Catalog.jsx'
 import Discover from './pages/Discover.jsx'
-import Flit from './pages/Flit.jsx'
 import MultiDay from './pages/MultiDay.jsx'
 import MyList from './pages/MyList.jsx'
 import Ask from './pages/Ask.jsx'
@@ -23,7 +23,7 @@ function NotFound() {
     <div className="page">
       <h1>Page not found</h1>
       <p className="muted">
-        <Link to="/">Back to Discover</Link>
+        <Link to="/">Back to Catalog</Link>
       </p>
     </div>
   )
@@ -39,9 +39,11 @@ export const routes = createRoutesFromElements(
     {/* Signed-in area: RequireAuth bounces visitors to /login, Layout adds the top bar. */}
     <Route element={<RequireAuth />}>
       <Route element={<Layout />}>
-        <Route path="/" element={<Discover />} />
+        <Route path="/" element={<Catalog />} />
         {/* The swipe deck. Planned to become the default landing page once the ranking has history. */}
-        <Route path="/flit" element={<Flit />} />
+        <Route path="/discover" element={<Discover />} />
+        {/* The deck's old address, from before the rename. */}
+        <Route path="/flit" element={<Navigate to="/discover" replace />} />
         <Route path="/multi-day" element={<MultiDay />} />
         <Route path="/mine" element={<MyList />} />
         {/* /chat, not /ask: the Ingress gives /ask to the backend (k8s/60-ingress.yaml). */}

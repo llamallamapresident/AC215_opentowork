@@ -1131,8 +1131,12 @@ components:
           description: Attention time in milliseconds. Required for `dwell`, ignored otherwise.
         surface:
           type: string
-          enum: [flit, discover, multiday, panel, list]
-          description: Which part of the app the signal came from.
+          enum: [deck, catalog, multiday, panel, list]
+          description: |
+            Which part of the app the signal came from. `deck` is the
+            one-card-at-a-time swipe surface (the Discover page), `catalog`
+            the browsing grid (the Catalog page); the wire names describe the
+            surface's shape so a page rename never breaks stored data.
         position:
           type: integer
           minimum: 0

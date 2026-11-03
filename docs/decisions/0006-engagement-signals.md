@@ -1,6 +1,6 @@
 # 0006 — Engagement signals, the learned ladder, and the population prior
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-11-02: the swipe page shipped as "Flit" and was renamed **Discover** at `/discover` the same day, with the old grid renamed **Catalog** (still `/`); the wire surface names became `deck` and `catalog`, describing the surface's shape so page renames never break stored signal rows)
 - **Date:** 2026-11-02
 - **Owner:** Russell (building on Austin's Pecking Order, PRs from `austin/recommender-contracts`)
 - **Affects:** `contracts/openapi.yaml` (`POST /signals`), `recommender/` (`engagement.py`, `pecking.py`), `backend/` (`app/signals.py`, `app/ranking.py`, migration 0012), `frontend/` (`src/signals.js`, the Flit page, instrumented tiles and panel), `docker-compose.yml` (`ranker`), `k8s/58-ranker.yaml`, `synthetic/`
@@ -35,7 +35,7 @@ exist.
 | Population prior | `Tastes` shrinks toward `population_tastes` (the confidence-weighted mean of everyone's zero-prior tastes, shrunk by 3 imaginary indifferent users) instead of toward zero. A brand-new user gets the population-ranked feed, not the chronological one; their own clicks take over on the existing confidence curve |
 | Offline/online split | Online (request path, unchanged shape): one user's totals move in the same transaction as their write. Offline (`python -m app.ranking --offline`; compose one-shot `ranker` after the embedder; k8s CronJob 07:55 UTC): refit weights → rebuild all totals → recompute population tastes |
 | Taxonomy slugs join the bag | The ranking bag is now keywords **plus** `event_effective_tags` slugs. Reversed from 2026-10-29 because keywords are empty in stub mode and the rule tags are all an event has then; without this the recommender does nothing in every keyless demo |
-| The Flit page | A one-card-at-a-time swipe/scroll surface (`/flit`) whose whole point is signal density: swipe right = like, left = dislike, scroll past = `pass` + dwell — low-friction explicit negatives, which the centring needs |
+| The deck page | A one-card-at-a-time swipe/scroll surface (shipped as "Flit", renamed **Discover** at `/discover`; the grid became **Catalog**) whose whole point is signal density: swipe right = like, left = dislike, scroll past = `pass` + dwell — low-friction explicit negatives, which the centring needs |
 | Synthetic validation | `synthetic/` simulates archetype users (with read-speed, surface preference, left-open and taste-drift behaviours) against the real recommender code, TRIPOD-style, and commits the measured lift of personalized over population/chronological/random. The population baseline is the bar: heterogeneity is only actionable if personalization beats the best uniform treatment |
 
 ## Consequences

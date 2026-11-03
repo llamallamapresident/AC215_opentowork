@@ -197,7 +197,7 @@ export function UndoIcon({ size = 16 }) {
   )
 }
 
-/** The Flit deck: a small bird on the wing. */
+/** The Discover deck: a small bird on the wing. */
 export function BirdIcon({ size = 16 }) {
   return (
     <svg {...base} width={size} height={size} strokeWidth={1.8}>

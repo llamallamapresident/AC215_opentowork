@@ -6,8 +6,8 @@ import BackToTop from './BackToTop.jsx'
 
 // `end` stops "/" from counting as active on every other path.
 const NAV = [
-  { to: '/', label: 'Discover', end: true },
-  { to: '/flit', label: 'Flit', end: true },
+  { to: '/discover', label: 'Discover', end: true },
+  { to: '/', label: 'Catalog', end: true },
   { to: '/multi-day', label: 'Multi-day', end: true },
   { to: '/mine', label: 'My list', end: true },
   { to: '/chat', label: 'Ask', end: true },
