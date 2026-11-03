@@ -2,7 +2,7 @@
 // the details sheet opens AND closes, the RSVP bar appears once per heart and
 // never resurfaces on its own, and the generative backdrops are stable per event.
 import { describe, expect, it } from 'vitest'
-import { barAfter, hideDecided, reasonLabel, sheetShouldClose, toggleExpanded } from './pages/Discover.jsx'
+import { barAfter, hideDecided, isPass, reasonLabel, sheetShouldClose, toggleExpanded } from './pages/Discover.jsx'
 import { aurora, hashSeed } from './art.js'
 
 describe('the details sheet', () => {
@@ -95,5 +95,14 @@ describe('why a card is here', () => {
     expect(reasonLabel('explore')).toBe('Worth a look')
     expect(reasonLabel(null)).toBeNull()
     expect(reasonLabel('nearby')).toBeNull() // a reason the backend may add later: no mark, no error
+  })
+})
+
+describe('what counts as a pass', () => {
+  it('is a quick look and leave, never a long read', () => {
+    expect(isPass(400)).toBe(false)    // an accidental flick
+    expect(isPass(1500)).toBe(true)    // glanced, moved on
+    expect(isPass(4000)).toBe(true)
+    expect(isPass(20_000)).toBe(false) // read it: dwell says so, a pass would say the opposite
   })
 })

@@ -350,3 +350,31 @@ automatically, the band below it goes to the admin merge endpoint.
 - Merging two tags and then updating equals updating and then merging.
 - With $M = I$, $\tau = 0$ and $p = 1$ the score is a plain sum of tastes; with
   $p \to \infty$ it is the single strongest taste. The defaults sit between.
+
+
+---
+
+# Amendments
+
+Decided after the engagement work of 2026-11-02 and 2026-11-03; the record is
+`docs/decisions/0006-engagement-signals.md`, the code `recommender/pecking.py`
+and `recommender/engagement.py`.
+
+- **Implicit signals** (impressions, dwell, panel opens, link follows, passes)
+  enter the same totals as pseudo-outcomes in a second channel, each centred on
+  the user's own typical implicit value; a pass-carrying pair counts at 0.7 of
+  an outcome, a merely-seen one at 0.4.
+- **Centring (idea 2)** keeps its meaning: the "ignored" outcomes the worked
+  example counts at 0 are the implicit channel's cards, so they enter the
+  explicit mean's denominator. Over actions alone the mean sat near +1 for a
+  Must-go user and a heart read as a dislike.
+- **The population prior** is the confidence-weighted mean of users' data means
+  (not of their shrunk tastes), so it lives on the evidence scale and a crowd
+  shift reaches thin personal tastes by (1 - c) of the change.
+- **Exploration** (the "later" item): categories are spread while evidence is
+  thin (floor 0.2), and every fifth card near the top alternates the category
+  the ranker knows least about with the crowd's best remaining pick.
+- **Taxonomy slugs** share the bag with keywords, so stub mode still ranks.
+- **Memory** (idea 9): the half-life is 21 days, not 90, a semester scale; and
+  each tag keeps the time of its last evidence, so exploration can treat a
+  category not judged in a week or two as unknown again.

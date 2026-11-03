@@ -27,12 +27,17 @@ from .metrics import final_third_mean, headline
 # rides on hue alone. Chronological is left off the charts deliberately: it sits
 # in the same band as random and only crowded the baselines; the table keeps it.
 COLOURS = {
+    # One validated palette (dataviz skill, both GitHub surfaces): blue, orange,
+    # violet, and the muted gray for a reference line.
+    # Learning and adaptation charts: the four policies, one hue each; the two
+    # bounds (random, oracle) are dashed as well.
     "random": "#898781", "population": "#e25f2b",
     "personalized": "#2a78d6", "oracle": "#7c6ce0",
-    # The robustness chart: blue = the system starting from wrong beliefs,
-    # orange = a fixed ranking that keeps them forever, gray dashed = a fixed
-    # ranking that started from the right beliefs (the flat reference).
-    "starts wrong, learns": "#2a78d6", "stays wrong": "#e25f2b", "starts right": "#898781",
+    # Robustness chart: hue says where a line STARTED (blue right, orange wrong),
+    # line style says whether it LEARNS (solid yes, dashed never). Two variables,
+    # two channels, so no reader has to tell four hues apart.
+    "starts right, learns": "#2a78d6", "starts right, fixed": "#2a78d6",
+    "starts wrong, learns": "#e25f2b", "starts wrong, fixed": "#e25f2b",
 }
 MUTED = "#898781"  # axis/label/marker ink, legible on both themes
 
@@ -77,13 +82,22 @@ def _chart(series: list[tuple[str, list, float, bool]], days: int, *, title: str
         labels.append(f'<text x="{x(d):.1f}" y="{height - 14}" text-anchor="middle" '
                       f'font-size="11" fill="{MUTED}">{d}</text>')
 
+    # Two kinds of marker, two looks. An offline pass is a light dotted vertical,
+    # unlabelled (named once in the subtitle). A labelled marker is an event in
+    # the users' lives (the taste shift): a solid line, and the days after it
+    # carry a faint band so the eye reads "before" and "after" at a glance.
     for day_i, text in markers:
         mx = x(day_i)
-        grid.append(f'<line x1="{mx:.1f}" y1="{pad_t + 2}" x2="{mx:.1f}" y2="{pad_t + plot_h}" '
-                    f'stroke="{MUTED}" stroke-width="1" stroke-dasharray="2 4"/>')
         if text:
-            labels.append(f'<text x="{mx + 4:.1f}" y="{pad_t + 12}" font-size="10" '
+            grid.append(f'<rect x="{mx:.1f}" y="{pad_t + 2}" width="{pad_l + plot_w - mx:.1f}" '
+                        f'height="{plot_h - 2}" fill="{MUTED}" fill-opacity="0.07"/>')
+            grid.append(f'<line x1="{mx:.1f}" y1="{pad_t + 2}" x2="{mx:.1f}" y2="{pad_t + plot_h}" '
+                        f'stroke="{MUTED}" stroke-width="1.5"/>')
+            labels.append(f'<text x="{mx + 5:.1f}" y="{pad_t + 13}" font-size="10" font-weight="600" '
                           f'fill="{MUTED}">{text}</text>')
+        else:
+            grid.append(f'<line x1="{mx:.1f}" y1="{pad_t + 2}" x2="{mx:.1f}" y2="{pad_t + plot_h}" '
+                        f'stroke="{MUTED}" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="2 4"/>')
 
     # Direct labels at each line's end, nudged apart when two lines finish close.
     ends = {label: next((y(v) for v in reversed(s) if v is not None), pad_t + plot_h)
@@ -142,13 +156,15 @@ def svg_learning_curve(learning: dict) -> str:
 def svg_robustness(robust: dict, robust_right: dict) -> str:
     days = robust["config"]["days"]
     passes = _pass_days(robust)
+    # Blue is a right start, orange a wrong one; solid learns, dashed never does.
     series = [
-        ("starts right", robust_right["policies"]["static"]["hit10"], 2.5, True),
-        ("stays wrong", robust["policies"]["static"]["hit10"], 2.5, False),
+        ("starts right, fixed", robust_right["policies"]["static"]["hit10"], 2.5, True),
+        ("starts wrong, fixed", robust["policies"]["static"]["hit10"], 2.5, True),
         ("starts wrong, learns", robust["policies"]["personalized"]["hit10"], 3, False),
+        ("starts right, learns", robust_right["policies"]["personalized"]["hit10"], 3, False),
     ]
-    title = "top ten hit rate when the launch guess about the crowd is wrong."
-    subtitle = "Dotted verticals mark the offline passes. The flat lines never learn."
+    title = "top ten hit rate with a right or a wrong launch guess about the crowd, learning on or off."
+    subtitle = "Blue starts right, orange starts wrong. Solid lines learn, dashed lines never do. Dotted verticals are the offline passes."
     return _chart(series, days, title=title, subtitle=subtitle,
                   markers=[(d, None) for d in passes])
 
@@ -163,7 +179,7 @@ def svg_adaptation(shifted: dict) -> str:
         ("oracle", hit["oracle"], 2.5, True),
     ]
     title = "top ten hit rate by day for the users whose taste shifts. Dashed lines are the bounds."
-    subtitle = "The labelled line is the taste shift. Dotted verticals mark the offline passes."
+    subtitle = "The solid line and the shaded days are the taste shift. Dotted verticals mark the offline passes."
     markers = [(d, None) for d in _pass_days(shifted)]
     markers.append((shifted["adaptation"]["shift_day"], "interest shift"))
     return _chart(series, days, title=title, subtitle=subtitle, markers=markers)
@@ -219,8 +235,10 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
 
     wrong = robust["policies"]["personalized"]["hit10"]
     right_flat = robust_right["policies"]["static"]["hit10"]
+    right_learn = robust_right["policies"]["personalized"]["hit10"]
     static = robust["policies"]["static"]["hit10"]
-    catch_up = _recovery_day(wrong, right_flat)
+    catch_up = _recovery_day(wrong, right_learn)
+    right_learn_settled = final_third_mean(right_learn)
     wrong_day0 = _mean(wrong[:1])
     right_settled = final_third_mean(right_flat)
     static_settled = final_third_mean(static)
@@ -238,6 +256,13 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
     second_pass_after = after_shift[1] if len(after_shift) > 1 else None
     pop_after_first = (pop_series[first_pass_after + 1]
                        if first_pass_after is not None and first_pass_after + 1 < len(pop_series) else None)
+    pop_after_second = (pop_series[second_pass_after + 1]
+                        if second_pass_after is not None and second_pass_after + 1 < len(pop_series) else None)
+    third_pass_after = after_shift[2] if len(after_shift) > 2 else None
+    # The crowd table's taste for the season's topic after each post-shift pass.
+    season = {e["day"]: e["taste"] for e in (shifted.get("offline") or {}).get("season_taste", [])}
+    st = [season.get(d) for d in (first_pass_after, second_pass_after, third_pass_after)]
+    taste_txt = [f"{v:+.2f}" if v is not None else "n/a" for v in st]
 
     lines = [
         "# What the simulated users show",
@@ -267,81 +292,34 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         "",
         "| line | what it is |",
         "|---|---|",
-        "| random | cards in a shuffled order. The floor. |",
-        "| chronological | soonest events first. What the app shipped before this work. In random's band, so the table keeps it and the chart omits it. |",
-        "| population | one crowd-pleasing order for everyone. The best single feed. |",
-        "| personalized | the real system. One feed per person. |",
-        "| oracle | a feed built from each user's true tastes. The ceiling no learner can pass. |",
-        "",
-        "Settled results, averaged over the final third of the days.",
-        "",
-        "| method | top ten hit rate | engagement rate | cumulative positives |",
-        "|---|---|---|---|",
-    ]
-    for policy in ("random", "chronological", "population", "personalized", "oracle"):
-        h = head[policy]
-        lines.append(f"| {policy} | {_fmt(h['hit10'], pct=True)} | {_fmt(h['engagement'], pct=True)} "
-                     f"| {h['cum_positives']} |")
-    lines += [
-        "",
-        f"The personalized feed reaches {_fmt(head['personalized']['hit10'], pct=True)}. The best single",
-        f"feed for everyone reaches {_fmt(head['population']['hit10'], pct=True)}. That gap is the point of",
-        f"personalizing at all, a relative gain of {_fmt(lift, pct=True)}. The distance still left to",
-        "the oracle is what better signals and smarter tag handling could still earn.",
-        "",
-        f"Each day scores about {slots:.0f} top ten slots. At that sample size the daily",
-        "wiggle of a point or two is chance, so read the settled averages, not any one",
-        "day.",
-        "",
-        "The dotted vertical lines mark the offline passes. An offline pass is the",
-        "system's overnight homework. It re-reads everything users did, refits the",
-        "weights that turn viewing time and clicks into evidence, and rebuilds its",
-        "picture of what the crowd likes. In production this runs every night. The",
-        f"simulation runs it every {cadence} days instead (days {pass_days}), purely so each",
-        "pass is far enough from the last one to show up as its own step in the",
-        "charts.",
-        "",
-        "On this chart no step appears at the passes, and none should. The hand-set",
-        "starting weights are already close to what the refit finds, so here the pass",
-        "is insurance rather than a correction. A paired run with the refit switched",
-        "off lands within noise of this one, and a test pins that down. What happens",
-        "when the system starts out actually wrong is the next question.",
-        "",
-        "## 2. What if our starting beliefs about the crowd are wrong",
-        "",
-        "![Robustness](robustness.svg)",
-        "",
-        "Before launch, someone has to guess what the crowd likes. Suppose the team",
-        "seeds the system with the belief that about six in ten users want lecture-style",
-        "academic events. In this population the real share is closer to four in ten.",
-        "The chart shows what happens next in three lines.",
-        "",
-        "| line | what it is |",
-        "|---|---|",
-        "| starts right | a fixed ranking seeded with the correct crowd picture. It never learns, so it holds roughly level. The reference. |",
-        "| stays wrong | the same fixed ranking seeded with the wrong guess. It never learns either, so the mistake never heals. |",
-        "| starts wrong, learns | the real system, seeded with the same wrong guess, with all of its learning switched on. |",
+        "| starts right, learns | the real system, seeded with the correct crowd picture, with all of its learning on. |",
+        "| starts wrong, learns | the real system, seeded with the wrong guess, learning on. |",
+        "| starts right, fixed | a fixed ranking seeded with the correct crowd picture. It never learns, so it holds roughly level. |",
+        "| starts wrong, fixed | the same fixed ranking seeded with the wrong guess. It never learns either, so the mistake never heals. |",
     ]
     if catch_up is not None and wrong_day0 is not None:
         lines += [
             "",
             "On day 0 the two wrong-start lines serve the same academic-heavy feed and",
-            f"score about {_fmt(wrong_day0, pct=True)}, clearly under the right-beliefs reference. The",
-            "mistake has a real cost.",
+            f"score about {_fmt(wrong_day0, pct=True)}, clearly under both right-start lines. The",
+            "mistake has a real cost. The two fixed lines then hold their level for the",
+            "whole run, one right and one wrong, because nothing in them ever changes.",
             "",
-            "Then the learning line climbs away from its flat twin. Two built-in loops do",
-            "the work. Every user's own actions outweigh the seeded guess in their",
-            "personal feed, click by click, from the first session. And at each offline",
-            "pass the system recomputes its picture of the crowd from what people",
-            f"actually did, which simply replaces the wrong table. By day {catch_up} the",
-            "learning line has caught the right-beliefs reference. It then keeps climbing",
-            "past it, because a feed tuned to each person beats even the best single",
-            f"feed. It settles at {_fmt(wrong_settled, pct=True)}, against {_fmt(right_settled, pct=True)} for",
-            f"the right-beliefs reference and {_fmt(static_settled, pct=True)} for the ranking that",
-            "stays wrong.",
+            "The two learning lines climb, and the wrong start climbs after the right",
+            "one. Two built-in loops do the work. Every user's own actions outweigh the",
+            "seeded guess in their personal feed, click by click, from the first",
+            "session. And at each offline pass the system recomputes its picture of the",
+            f"crowd from what people actually did, which simply replaces the wrong table. By day {catch_up}",
+            "the wrong start has caught the right start, and from there the two learning",
+            f"lines run together, settling at {_fmt(wrong_settled, pct=True)} and {_fmt(right_learn_settled, pct=True)}. Both end well",
+            f"above the fixed lines, {_fmt(right_settled, pct=True)} for the one that started right and",
+            f"{_fmt(static_settled, pct=True)} for the one that started wrong, because a feed tuned to each",
+            "person beats even the best single feed.",
             "",
             "The lesson is simple. A wrong guess is survivable when the system keeps",
-            "learning, and expensive when it does not.",
+            "learning, and expensive when it does not. And learning is worth more than",
+            "guessing right, since the right-start fixed line never reaches either",
+            "learning line.",
             "",
             "A related worry is the engagement ladder, the weights that turn viewing time",
             "and clicks into evidence. We also ran that experiment, with a ladder wired to",
@@ -350,7 +328,7 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
             "guesswork for that event. A test keeps that finding pinned down.",
         ]
     else:
-        lines += ["", "The wrong-start run never caught the right-beliefs reference in",
+        lines += ["", "The wrong-start run never caught the right-start learning run in",
                   "this configuration. See results.json for the raw series."]
     lines += [
         "",
@@ -358,8 +336,8 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         "",
         "![Adaptation](adaptation.svg)",
         "",
-        f"People change. On day {adapt['shift_day']}, {adapt['shifted_users']} of the {cfg['users']} users, about",
-        "half the campus, drop their old favourite topic and pick up the same new one.",
+        f"People change. On day {adapt['shift_day']}, {adapt['shifted_users']} of the {cfg['users']} users, most",
+        "of the campus, drop their old favourite topic and pick up the same new one.",
         "Think of career fair week, or the first warm weekend of spring. The old",
         "favourite starts to put them off. This chart scores only those users, with the",
         "same measure as the first chart, the share of their top ten they went on to",
@@ -382,12 +360,22 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         f"and ends the window at {_fmt(pers_end, pct=True)}. The crowd ranking has no per-person",
         "learning at all. It changes only when an offline pass rebuilds the crowd",
         "table from what everyone did, and a table built from evidence needs time to",
-        f"see new behaviour. At the first pass after the shift (day {first_pass_after}) it barely",
-        f"moves, to {_fmt(pop_after_first, pct=True)}, because the shifted users have had only a few days",
-        f"of the new topic. At the next pass (day {second_pass_after}) the table flips, the shared top",
-        f"ten fills with the new topic, and the crowd line jumps to {_fmt(pop_end, pct=True)}, since half the",
-        "campus now loves the same thing. That is the crowd mechanism in one picture.",
-        "It is blunt and it is late, and in the meantime only the personal feed moved.",
+        "see new behaviour. And a ranking is a sort. The table's taste for the new",
+        "topic rises a little at every pass, but the shared top ten only changes once",
+        "that taste outranks the campus-wide favourites, free dinners and evening",
+        f"slots. The first pass after the shift (day {first_pass_after}) comes two days later. The",
+        f"table's taste for the new topic reads {taste_txt[0]} after it, and the crowd line stays",
+        f"at {_fmt(pop_after_first, pct=True)}, because the shifted users have barely seen their new topic",
+        f"yet, let alone acted on it. By the next pass (day {second_pass_after}) a week of new behaviour",
+        f"has piled up and the taste reads {taste_txt[1]}, still trailing the favourites, so the",
+        f"crowd line sits at {_fmt(pop_after_second, pct=True)}. At the pass after that (day {third_pass_after}) it reads",
+        f"{taste_txt[2]}, the new topic overtakes, and the shared top ten turns in one step, to",
+        f"{_fmt(pop_end, pct=True)} for these users. The spread keeps any one topic to about a quarter",
+        "of the ten, so the crowd feed stays a crowd feed even then. That is the crowd",
+        "mechanism in one picture. Its table learns gradually, its feed moves in steps,",
+        "and nothing moves at all until a pass rebuilds the table. In the meantime only",
+        "the personal feed moved, and the personal feed also gains from each rebuilt",
+        "table, through the prior it shrinks toward.",
     ]
     if pop_end is not None and pers_end is not None and pop_end > pers_end + 0.03:
         lines += [
@@ -401,9 +389,9 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
     lines += [
         "",
         "One honest caveat belongs here. Getting back ahead of the crowd is quick.",
-        "Getting all the way back is slower. The system remembers about ninety days",
-        "of history, so ten days of devotion to the old favourite does not evaporate",
-        "in two. A sharp mid-semester U-turn is the hardest case this system faces.",
+        "Getting all the way back is slower. The system remembers about three weeks of",
+        "history, so ten days of devotion to the old favourite does not evaporate in",
+        "two. A sharp mid-semester U-turn is the hardest case this system faces.",
         "The exploration slot is the fix the design documents planned, and this run",
         "already includes it. Without it, the new topic reached only about one card",
         "in eight of those users' top ten by the end of a two-week window.",

@@ -57,3 +57,45 @@ def test_explore_slots_do_nothing_when_every_facet_is_already_up_top():
     assert pecking.explore_slots(ranked, FACET, every=5) == ranked
     bare = [ev(i, None) for i in range(1, 12)]
     assert pecking.explore_slots(bare, FACET) == bare
+
+
+def test_explore_slots_alternate_something_new_with_the_crowds_pick():
+    ranked = [ev(i, "arts") for i in range(1, 9)] + [ev(9, "wellness"), ev(10, "career"),
+                                                      ev(11, "social"), ev(12, "tech")]
+    crowd = lambda e: 1.0 if e["id"] == 12 else 0.0  # noqa: E731  the campus loves the last-ranked event
+    out = [e["id"] for e in pecking.explore_slots(ranked, FACET, every=5, crowd=crowd)]
+    assert out[4] == 9     # slot 5: something new (the best unseen facet)
+    assert out[9] == 12    # slot 10: what the campus likes, from the bottom of the list
+    assert sorted(out) == list(range(1, 13))
+
+
+def test_explore_slots_go_to_the_least_known_category():
+    ranked = [ev(i, "arts") for i in range(1, 9)] + [ev(9, "wellness"), ev(10, "career")]
+    confidence = {"arts": 0.9, "wellness": 0.25, "career": 0.05}  # career is the least known
+    out = [e["id"] for e in pecking.explore_slots(ranked, FACET, every=5, known=confidence.get)]
+    assert out[4] == 10   # not the better-ranked wellness: the one the ranker knows least about
+    everything_known = lambda f: 1.0  # noqa: E731
+    assert pecking.explore_slots(ranked, FACET, every=5, known=everything_known) == ranked
+
+
+def test_familiarity_fades_so_a_judged_category_gets_a_second_look():
+    totals = pecking.Totals()
+    pecking.update(totals, "interested", NOW - timedelta(days=1), ["wellness"])
+    pecking.update(totals, "interested", NOW - timedelta(days=1), ["wellness"])
+    fresh = pecking.Tastes(totals)
+    assert fresh.familiarity("wellness", NOW) > 0.3          # just judged: known
+    assert fresh.familiarity("wellness", NOW + timedelta(days=14)) < 0.15  # a fortnight on: worth another look
+    assert fresh.familiarity("career", NOW) == 0.0           # never met
+    assert fresh.evidence("wellness")[1] > 0.3               # the taste itself still remembers
+
+
+def test_with_no_evidence_the_spread_reaches_the_whole_list():
+    """A topic that owns the top twenty on its own must not own the feed for a
+    user with no history: the search runs past the lookahead to the end."""
+    others = [ev(20 + i, f) for i, f in enumerate(["social", "arts", "career"] * 3, start=1)]
+    ranked = [ev(i, "wellness") for i in range(1, 21)] + others
+    out = [FACET(e) for e in pecking.diversify(ranked, FACET, strength=1.0)]
+    assert out[:4] == ["wellness", "social", "arts", "career"]
+    assert out[:8].count("wellness") == 2       # one in four, as the window of three allows
+    light = [FACET(e) for e in pecking.diversify(ranked, FACET, strength=0.2)]
+    assert light[:8].count("wellness") == 8     # an established user keeps the light touch

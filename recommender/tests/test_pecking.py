@@ -60,11 +60,16 @@ def test_unknown_outcome_is_an_error():
 
 # -- decay ----------------------------------------------------------------------------
 
-def test_an_outcome_halves_every_ninety_days():
-    totals = build([("going", 90, ["a"])])
+def test_an_outcome_halves_every_three_weeks():
+    # The half-life is 21 days (semester scale; DESIGN.md's 90 was amended on
+    # 2026-11-03, see decision 0006): a month-old enthusiasm must be outweighable
+    # by a week of walking past.
+    H = po.DEFAULT.half_life_days
+    assert H == 21.0
+    totals = build([("going", H, ["a"])])
     assert math.isclose(totals.W, 0.5) and math.isclose(totals.tags["a"].D, 0.5)
     assert math.isclose(totals.R, 1.0)                   # weight halves, the value does not
-    assert math.isclose(build([("going", 180, ["a"])]).W, 0.25)
+    assert math.isclose(build([("going", 2 * H, ["a"])]).W, 0.25)
 
 
 def test_lazy_decay_equals_decaying_every_night():

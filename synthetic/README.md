@@ -58,20 +58,21 @@ with a wrong picture of the crowd, and shows it healing while a never-updated
 ranking stays wrong. `adaptation.svg` asks whether the feed follows a user whose
 taste changes mid-run. Dotted vertical lines mark the offline passes, one style
 and one name everywhere. Production runs the pass nightly. The simulation runs
-it every five days so each pass lands as a visible step.
+it every four days so each pass lands as a visible step, and never on the day
+the tastes shift.
 
 Current headline numbers live in [results/report.md](results/report.md), with
 seed 7, 200 users, 600 events and 21 days, about a minute of pure Python for
-all scenarios. Personalized settles near 48 percent against 34 percent for the
-best single feed and 55 percent for the ceiling. A wrong crowd guess costs about
-12 points on day one. The system that keeps learning settles at 47 percent,
-above the 35 percent of a fixed ranking that started right, while the fixed
-ranking that keeps the wrong guess settles at 23 percent. After the mid-run
-shift, half the campus taking up the same new topic at once, the personal feed
-falls to 9 percent, below random, then is back ahead of the crowd ranking in
-2 days and within a fifth of its old level in 10, ending at 42 percent. The
-crowd ranking moves only when an offline pass rebuilds its table, late and all
-at once, to 59 percent on the last day.
+all scenarios. Personalized settles near 48 percent against 33 percent for the
+best single feed, 24 percent for random order and 55 percent for the ceiling.
+With learning on, a right start settles at 48 percent and a wrong start at 47,
+while the fixed rankings that never learn settle at 33 percent (started right) and
+22 percent (started wrong). After the mid-run shift, most of the campus taking
+up the same new topic at once, the personal feed falls to 10 percent, below
+random, then is back ahead of the crowd ranking in 6 days and within a fifth of its
+old level in 10, ending at 41 percent. The crowd ranking moves only when
+an offline pass rebuilds its table, and turns in one step to 36 percent on the
+last day.
 
 ## What this cannot prove
 

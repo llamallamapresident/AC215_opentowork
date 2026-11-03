@@ -13,8 +13,10 @@ Words used here:
   writes it yet. Each outcome carries a weight that halves every `half_life_days`,
   so an old reaction counts for less but never changes value.
 - *Totals* are the decayed sums per user and per (user, tag) that everything else
-  is computed from (2.2). They are a cache of the history: `update` moves them one
-  outcome at a time, `rebuild` recreates them from scratch, and the two must agree.
+  is computed from (2.2), in two channels: explicit outcomes (W, R, Q and D, R) and
+  implicit pseudo-outcomes from engagement (Wi, Ri, Qi and Di, Ri). They are a
+  cache of the history: `update` moves them one outcome at a time, `rebuild`
+  recreates them from scratch, and the two must agree.
 - A *taste* is how a user leans toward one tag, after centring on their own habits
   (2.3) and shrinking toward a prior (2.4). `Tastes` computes them on demand, so a
   tag the user has never met gets the prior its neighbours imply, or 0.
@@ -45,12 +47,14 @@ _EPS = 1e-12
 @dataclass(frozen=True)
 class Knobs:
     """The knobs of 2.9 with their defaults."""
-    half_life_days: float = 90.0  # H: an outcome's weight halves every this many days
+    half_life_days: float = 21.0  # H: an outcome's weight halves every this many days
+    explore_half_life_days: float = 7.0  # how fast "I know this category" fades without fresh evidence
     m: float = 10.0               # imaginary outcomes (mean 0, spread 1) behind a user's centre
     k: float = 3.0                # imaginary neutral outcomes behind each tag taste
     tau: float = 0.1              # tastes smaller than this are noise when scoring
     p: float = 2.0                # 1 is a plain sum, large is the single best tag
     lam: float = 1.0              # cost of a disliked tag against a liked one
+    implicit_spread: float = 0.5  # prior spread of the implicit channel (values live in [-1, 1])
 
 
 DEFAULT = Knobs()
@@ -92,17 +96,28 @@ def resolve(rsvp_status: str | None, rsvp_at: datetime | None,
 
 @dataclass
 class TagTotals:
-    D: float = 0.0  # sum of weights over the user's outcomes carrying this tag
-    R: float = 0.0  # sum of weight times value
+    """Per (user, tag), in two channels. Explicit outcomes (the ladder) in D and R;
+    implicit pseudo-outcomes (engagement) in Di and Ri. Kept apart because each
+    channel is centred on the user's own typical value for THAT channel: an
+    enthusiast's explicit mean is high, and reading their engaged-but-unclicked
+    cards against it would make a lurker-style interest look lukewarm."""
+    D: float = 0.0   # sum of weights over the user's explicit outcomes carrying this tag
+    R: float = 0.0   # sum of weight times value, explicit
+    Di: float = 0.0  # the same, implicit pseudo-outcomes
+    Ri: float = 0.0
+    last_at: datetime | None = None  # when this tag last saw evidence of any kind
 
 
 @dataclass
 class Totals:
     """One user's running totals, all decayed to `as_of`."""
     as_of: datetime | None = None
-    W: float = 0.0  # sum of weights
+    W: float = 0.0  # sum of weights, explicit outcomes
     R: float = 0.0  # sum of weight times value
     Q: float = 0.0  # sum of weight times value squared
+    Wi: float = 0.0  # the same three, implicit pseudo-outcomes
+    Ri: float = 0.0
+    Qi: float = 0.0
     tags: dict[str, TagTotals] = field(default_factory=dict)
 
 
@@ -127,9 +142,14 @@ def decay(totals: Totals, to: datetime, knobs: Knobs = DEFAULT) -> Totals:
     totals.W *= d
     totals.R *= d
     totals.Q *= d
+    totals.Wi *= d
+    totals.Ri *= d
+    totals.Qi *= d
     for tt in totals.tags.values():
         tt.D *= d
         tt.R *= d
+        tt.Di *= d
+        tt.Ri *= d
     totals.as_of = to
     return totals
 
@@ -150,7 +170,7 @@ def update(totals: Totals, outcome: str, at: datetime, tags: Iterable[str],
     to = _forward(totals, at, knobs)
     w = decay_factor(_days(at, to), knobs)
     wo, ro = _old(previous, to, knobs)
-    return _apply(totals, w, r, wo, ro, tags)
+    return _apply(totals, w, r, wo, ro, tags, at=at)
 
 
 def retract(totals: Totals, previous: tuple[str, datetime], at: datetime, tags: Iterable[str],
@@ -180,7 +200,7 @@ def update_value(totals: Totals, value: float, at: datetime, tags: Iterable[str]
     to = _forward(totals, at, knobs)
     w = confidence * decay_factor(_days(at, to), knobs)
     wo, ro = _old_value(previous, to, knobs)
-    return _apply(totals, w, value, wo, ro, tags)
+    return _apply(totals, w, value, wo, ro, tags, implicit=True, at=at)
 
 
 def retract_value(totals: Totals, previous: tuple[float, datetime, float], at: datetime,
@@ -188,7 +208,7 @@ def retract_value(totals: Totals, previous: tuple[float, datetime, float], at: d
     """Remove a pair's implicit contribution with nothing in its place."""
     to = _forward(totals, at, knobs)
     wo, ro = _old_value(previous, to, knobs)
-    return _apply(totals, 0.0, 0.0, wo, ro, tags)
+    return _apply(totals, 0.0, 0.0, wo, ro, tags, implicit=True)
 
 
 def _old_value(previous: tuple[float, datetime, float] | None, to: datetime,
@@ -214,14 +234,26 @@ def _old(previous: tuple[str, datetime] | None, to: datetime, knobs: Knobs) -> t
     return decay_factor(_days(previous[1], to), knobs), _value(previous[0])
 
 
-def _apply(totals: Totals, w: float, r: float, wo: float, ro: float, tags: Iterable[str]) -> Totals:
-    totals.W += w - wo
-    totals.R += w * r - wo * ro
-    totals.Q += w * r * r - wo * ro * ro
+def _apply(totals: Totals, w: float, r: float, wo: float, ro: float, tags: Iterable[str],
+           implicit: bool = False, at: datetime | None = None) -> Totals:
+    if implicit:
+        totals.Wi += w - wo
+        totals.Ri += w * r - wo * ro
+        totals.Qi += w * r * r - wo * ro * ro
+    else:
+        totals.W += w - wo
+        totals.R += w * r - wo * ro
+        totals.Q += w * r * r - wo * ro * ro
     for t in set(tags):
         tt = totals.tags.setdefault(t, TagTotals())
-        tt.D += w - wo
-        tt.R += w * r - wo * ro
+        if implicit:
+            tt.Di += w - wo
+            tt.Ri += w * r - wo * ro
+        else:
+            tt.D += w - wo
+            tt.R += w * r - wo * ro
+        if w > 0 and at is not None and (tt.last_at is None or at > tt.last_at):
+            tt.last_at = at
     return totals
 
 
@@ -234,20 +266,16 @@ def rebuild(outcomes: Iterable[tuple[str, datetime, Iterable[str]]], now: dateti
         ((_value(outcome), at, 1.0, tags) for outcome, at, tags in outcomes), now, knobs)
 
 
-def rebuild_values(rows: Iterable[tuple[float, datetime, float, Iterable[str]]], now: datetime,
-                   knobs: Knobs = DEFAULT) -> Totals:
-    """The same, from raw (value, when, confidence, tags) rows: explicit outcomes at
-    confidence 1 and implicit pseudo-outcomes below it, one row per (user, event)."""
+def rebuild_values(rows: Iterable[tuple], now: datetime, knobs: Knobs = DEFAULT) -> Totals:
+    """The same, from raw (value, when, confidence, tags[, channel]) rows, one per
+    (user, event). `channel` is "explicit" or "implicit"; when absent, confidence
+    below 1 means implicit (explicit outcomes always enter at 1)."""
     totals = Totals(as_of=now)
-    for r, at, confidence, tags in rows:
+    for row in rows:
+        r, at, confidence, tags = row[:4]
+        implicit = (row[4] == "implicit") if len(row) > 4 else confidence < 1.0
         w = confidence * decay_factor(_days(at, now), knobs)
-        totals.W += w
-        totals.R += w * r
-        totals.Q += w * r * r
-        for t in set(tags):
-            tt = totals.tags.setdefault(t, TagTotals())
-            tt.D += w
-            tt.R += w * r
+        _apply(totals, w, r, 0.0, 0.0, tags, implicit=implicit, at=at)
     return totals
 
 
@@ -261,13 +289,38 @@ def _value(outcome: str) -> float:
 # -- 2.3 centre, 2.4 tastes -----------------------------------------------------------------
 
 def centre(totals: Totals, knobs: Knobs = DEFAULT) -> tuple[float, float]:
-    """(mu, sigma): the user's usual reaction and spread, with `m` imaginary outcomes of
-    mean 0 and spread 1 mixed in so a short history does not swing them (2.3)."""
-    n = totals.W + knobs.m
+    """(mu, sigma): the user's usual reaction and spread on the explicit ladder, with
+    `m` imaginary outcomes of mean 0 and spread 1 mixed in so a short history does
+    not swing them (2.3).
+
+    The mean is taken over everything the user was shown, not only what they acted
+    on: the cards they looked at and left alone are the ladder's "ignored" rung
+    (value 0), exactly as DESIGN.md's example counts them, and they live in the
+    implicit channel, so its weight Wi enters the denominator at value 0. Without
+    that, the explicit mean is a mean of a self-selected, almost all positive set
+    (people act on what they like), it sits near +1 for anyone who mostly presses
+    Must go, and a heart (+1) on something new reads as a negative. With it, a
+    habitual disliker's dislike still reads milder, a lurker's rare heart still
+    stands out, and a heart stays a positive signal for everyone.
+    """
+    n = totals.W + totals.Wi + knobs.m
     if n <= _EPS:
         return 0.0, 1.0
     mu = totals.R / n
     var = (totals.Q + knobs.m - mu * totals.R) / n
+    return mu, math.sqrt(max(var, _EPS))
+
+
+def centre_implicit(totals: Totals, knobs: Knobs = DEFAULT) -> tuple[float, float]:
+    """The same for the implicit channel: the user's usual engagement value and its
+    spread. A lurker's typical pair is a quiet no and an engaged pair stands out
+    from it; an enthusiast's explicit mean never enters. The imaginary outcomes
+    carry the channel's own prior spread, since its values live in [-1, 1]."""
+    n = totals.Wi + knobs.m
+    if n <= _EPS:
+        return 0.0, knobs.implicit_spread
+    mu = totals.Ri / n
+    var = (totals.Qi + knobs.m * knobs.implicit_spread ** 2 - mu * totals.Ri) / n
     return mu, math.sqrt(max(var, _EPS))
 
 
@@ -292,18 +345,40 @@ class Tastes:
         self.similarity = similarity
         self.population = population or {}
         self.mu, self.sigma = centre(totals, knobs)
-        # tag -> (data mean of the centred signal, confidence)
+        self.mu_i, self.sigma_i = centre_implicit(totals, knobs)
+        # tag -> (data mean of the centred signal, confidence). Each channel is
+        # centred on its own typical value, then the two pool by weight: a tag's
+        # evidence is every outcome on it, explicit or engaged, read on one scale.
         self._evidence: dict[str, tuple[float, float]] = {}
+        self._last_at: dict[str, datetime] = {}
         for tag, tt in totals.tags.items():
-            if tt.D <= _EPS:
+            d = tt.D + tt.Di
+            if d <= _EPS:
                 continue
-            bar = (tt.R - self.mu * tt.D) / (self.sigma * tt.D)
-            self._evidence[tag] = (bar, tt.D / (tt.D + knobs.k))
+            if tt.last_at is not None:
+                self._last_at[tag] = tt.last_at
+            centred = (tt.R - self.mu * tt.D) / self.sigma + (tt.Ri - self.mu_i * tt.Di) / self.sigma_i
+            self._evidence[tag] = (centred / d, d / (d + knobs.k))
         self._cache: dict[str, float] = {}
 
     def evidence(self, tag: str) -> tuple[float, float]:
         """(data mean, confidence) for a tag; (0, 0) when the user has never met it."""
         return self._evidence.get(tag, (0.0, 0.0))
+
+    def familiarity(self, tag: str, now: datetime) -> float:
+        """How well the ranker currently KNOWS this tag, for exploration: the
+        evidence confidence, faded by how long ago the tag last saw evidence,
+        on the short exploration clock (`explore_half_life_days`). The taste
+        itself keeps its longer memory; this only decides whether a category
+        deserves another look. A category judged a fortnight ago is unknown
+        again, because the user may have changed since: that is exactly how a
+        taste shift gets a second chance to show itself."""
+        bar_c = self._evidence.get(tag)
+        last = self._last_at.get(tag)
+        if bar_c is None or last is None:
+            return 0.0
+        age = max(0.0, _days(last, now))
+        return bar_c[1] * 2.0 ** (-age / self.knobs.explore_half_life_days)
 
     def prior(self, tag: str) -> float:
         """pi_ut: what the user's confident tastes in similar tags suggest (zero-prior
@@ -338,15 +413,21 @@ class Tastes:
 
 def population_tastes(users: Iterable[Tastes], k_pop: float = 3.0) -> dict[str, float]:
     """The crowd's taste per tag: the confidence-weighted mean of every user's
-    zero-prior taste, shrunk by `k_pop` imaginary indifferent users so one
-    enthusiast cannot define what everyone likes. Feed the result back into
-    `Tastes(..., population=...)`; zero-prior tastes go in, so the population
-    never feeds on itself. Computed by the nightly offline pass."""
+    data mean for it (each user's evidence, weighted by how much of it they
+    have), shrunk by `k_pop` imaginary indifferent users so one enthusiast
+    cannot define what everyone likes. Only data means go in, never a user's
+    prior-blended taste, so the population never feeds on itself. The result
+    lives on the same scale as a single user's data mean, which is what lets it
+    serve as that user's prior: when the crowd moves, every thin taste moves
+    with it by (1 - c) of the change. (Averaging the shrunk tastes c*bar instead
+    put the prior on a far smaller scale than the evidence it anchors, and a
+    campus-wide shift the crowd had already learned barely reached anyone's
+    personal feed.) Computed by the nightly offline pass."""
     num: dict[str, float] = {}
     den: dict[str, float] = {}
     for tastes in users:
         for tag, (bar, c) in tastes._evidence.items():
-            num[tag] = num.get(tag, 0.0) + c * (c * bar)
+            num[tag] = num.get(tag, 0.0) + c * bar
             den[tag] = den.get(tag, 0.0) + c
     return {tag: num[tag] / (den[tag] + k_pop) for tag in num}
 
@@ -415,11 +496,16 @@ def diversify(events: list[Mapping], facet: Callable[[Mapping], str | None],
     Walk the ranked order; at each position prefer the highest-ranked remaining
     event whose facet has not appeared among the last `window` picks, looking at
     most `strength * lookahead` places down before giving up and taking the top
-    one anyway. An event with facet None is never penalised (and never counts as
-    a repeat), so a list with no facets comes back untouched. At strength 0 this
-    is the identity; it never drops an event, only delays some.
+    one anyway. With no evidence at all (strength 1: a brand-new user, or the
+    crowd ranking everyone sees before they have a history) variety is the whole
+    point, so the search runs through the entire list and no category can take
+    more than one card in `window + 1`; with a lookahead of twelve, a topic that
+    happens to fill the top twenty on its own would otherwise fill the feed.
+    An event with facet None is never penalised (and never counts as a repeat),
+    so a list with no facets comes back untouched. At strength 0 this is the
+    identity; it never drops an event, only delays some.
     """
-    depth = int(round(strength * lookahead))
+    depth = len(events) if strength >= 1.0 else int(round(strength * lookahead))
     if depth <= 0 or len(events) <= 1:
         return list(events)
     remaining = list(events)
@@ -443,33 +529,60 @@ def diversify(events: list[Mapping], facet: Callable[[Mapping], str | None],
 
 
 def explore_slots(events: list[Mapping], facet: Callable[[Mapping], str | None],
-                  every: int = 5, depth: int = 30) -> list[Mapping]:
-    """Reserve every `every`-th slot in the top `depth` for something the feed has
-    not shown yet: the highest-ranked remaining event whose facet (category) has
-    not appeared among the slots before it. DESIGN.md's exploration slot.
+                  every: int = 5, depth: int = 30,
+                  crowd: Callable[[Mapping], float] | None = None,
+                  known: Callable[[str], float] | None = None,
+                  unknown_below: float = 0.3) -> list[Mapping]:
+    """Reserve every `every`-th slot in the top `depth` for a newcomer. The slots
+    alternate between two kinds. Something new: the best remaining event from
+    the category the ranker knows LEAST about. `known` gives a facet's evidence
+    confidence (0 to 1); only facets below `unknown_below` qualify, the least
+    known one is chosen, and ties go to rank. Picking the least known, rather
+    than the best scoring, is what makes this exploration: the best-scoring
+    unknown category wins every slot otherwise, and a genuinely new interest
+    (a taste that changed, say) can wait weeks for a turn. A category earns
+    its way out of the slot with a few impressions, so each unknown one gets
+    its turn and the slot retires once nothing is unknown. What the campus
+    likes: with `crowd` (a score of an event under the crowd's tastes), the
+    remaining event the crowd scores highest. DESIGN.md's exploration slot, in
+    two flavours. A slot with no qualifying newcomer is left to the ranking.
 
     diversify spreads what is already near the top; this reaches past the score
     entirely, which is what lets a taste the ranker has no evidence for, or a
-    taste that changed, get on screen at all. The synthetic interest-shift
-    scenario measured the alternative: a feed that only ever serves what it
-    already knows the user likes could not notice a campus-wide shift in two
-    weeks. Facets None are never pulled up. Nothing is dropped, only delayed;
-    the identity when every facet is already represented.
+    taste that changed, get on screen at all. The crowd flavour is how a personal
+    feed catches a campus-wide shift it has no evidence for yet, when the crowd's
+    table has moved and the user's own stale evidence has not. The synthetic
+    interest-shift scenario measured both needs. Facets None are never pulled up
+    for novelty. Nothing is dropped, only delayed; the identity when every facet
+    is already represented and no crowd scorer is given.
     """
     if every < 2 or len(events) <= every:
         return list(events)
     remaining = list(events)
     picks: list[Mapping] = []
     seen: set[str] = set()
+    slots_used = 0
     while remaining:
         slot = len(picks)
         chosen = 0
         if slot < depth and (slot + 1) % every == 0:
-            for i, candidate in enumerate(remaining):
-                f = facet(candidate)
-                if f is not None and f not in seen:
-                    chosen = i
-                    break
+            slots_used += 1
+            if crowd is not None and slots_used % 2 == 0:
+                chosen = max(range(len(remaining)), key=lambda i: crowd(remaining[i]))
+            else:
+                best_key = None
+                for i, candidate in enumerate(remaining):
+                    f = facet(candidate)
+                    if f is None or f in seen:
+                        continue
+                    conf = known(f) if known is not None else 0.0
+                    if conf >= unknown_below:
+                        continue
+                    key = (conf, i)  # least known first, then rank
+                    if best_key is None or key < best_key:
+                        best_key, chosen = key, i
+                    if known is None:
+                        break  # no evidence to compare: the first unseen facet, by rank
         picked = remaining.pop(chosen)
         picks.append(picked)
         f = facet(picked)

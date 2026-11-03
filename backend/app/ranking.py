@@ -130,13 +130,16 @@ def load_totals(conn, user_id: int, *, lock: bool = False) -> pecking.Totals:
     if lock:
         conn.execute("INSERT INTO user_stats (user_id, as_of) VALUES (%s, now()) ON CONFLICT (user_id) DO NOTHING",
                      (user_id,))
-    head = conn.execute("SELECT w, r, q, as_of FROM user_stats WHERE user_id = %s" + (" FOR UPDATE" if lock else ""),
-                        (user_id,)).fetchone()
+    head = conn.execute("SELECT w, r, q, wi, ri, qi, as_of FROM user_stats WHERE user_id = %s"
+                        + (" FOR UPDATE" if lock else ""), (user_id,)).fetchone()
     if head is None:
         return pecking.Totals()
-    totals = pecking.Totals(as_of=head["as_of"], W=head["w"], R=head["r"], Q=head["q"])
-    for row in conn.execute("SELECT tag_slug, d, r FROM user_tag_stats WHERE user_id = %s", (user_id,)):
-        totals.tags[row["tag_slug"]] = pecking.TagTotals(D=row["d"], R=row["r"])
+    totals = pecking.Totals(as_of=head["as_of"], W=head["w"], R=head["r"], Q=head["q"],
+                            Wi=head["wi"], Ri=head["ri"], Qi=head["qi"])
+    for row in conn.execute("SELECT tag_slug, d, r, di, ri, last_at FROM user_tag_stats WHERE user_id = %s",
+                            (user_id,)):
+        totals.tags[row["tag_slug"]] = pecking.TagTotals(D=row["d"], R=row["r"], Di=row["di"], Ri=row["ri"],
+                                                         last_at=row["last_at"])
     return totals
 
 
@@ -146,10 +149,11 @@ def save_totals(conn, user_id: int, totals: pecking.Totals, *, replace: bool = F
         totals.as_of = _now(None)
     conn.execute(
         """
-        INSERT INTO user_stats (user_id, w, r, q, as_of) VALUES (%s, %s, %s, %s, %s)
-        ON CONFLICT (user_id) DO UPDATE SET w = EXCLUDED.w, r = EXCLUDED.r, q = EXCLUDED.q, as_of = EXCLUDED.as_of
+        INSERT INTO user_stats (user_id, w, r, q, wi, ri, qi, as_of) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (user_id) DO UPDATE SET w = EXCLUDED.w, r = EXCLUDED.r, q = EXCLUDED.q,
+            wi = EXCLUDED.wi, ri = EXCLUDED.ri, qi = EXCLUDED.qi, as_of = EXCLUDED.as_of
         """,
-        (user_id, totals.W, totals.R, totals.Q, totals.as_of),
+        (user_id, totals.W, totals.R, totals.Q, totals.Wi, totals.Ri, totals.Qi, totals.as_of),
     )
     if replace:
         conn.execute("DELETE FROM user_tag_stats WHERE user_id = %s", (user_id,))
@@ -157,10 +161,12 @@ def save_totals(conn, user_id: int, totals: pecking.Totals, *, replace: bool = F
         with conn.cursor() as cur:
             cur.executemany(
                 """
-                INSERT INTO user_tag_stats (user_id, tag_slug, d, r) VALUES (%s, %s, %s, %s)
-                ON CONFLICT (user_id, tag_slug) DO UPDATE SET d = EXCLUDED.d, r = EXCLUDED.r
+                INSERT INTO user_tag_stats (user_id, tag_slug, d, r, di, ri, last_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (user_id, tag_slug) DO UPDATE SET d = EXCLUDED.d, r = EXCLUDED.r,
+                    di = EXCLUDED.di, ri = EXCLUDED.ri, last_at = EXCLUDED.last_at
                 """,
-                [(user_id, slug, tt.D, tt.R) for slug, tt in totals.tags.items()],
+                [(user_id, slug, tt.D, tt.R, tt.Di, tt.Ri, tt.last_at) for slug, tt in totals.tags.items()],
             )
 
 
@@ -250,9 +256,16 @@ def ranked(conn, user_id: int, rows: list[dict], now: datetime | None = None) ->
     strength = pecking.explore_strength(totals)
     if strength > 0:
         ordered = pecking.diversify(ordered, _category_of_row, strength)
-    # And every fifth card near the top is something the feed has not shown yet:
-    # the way a changed taste, or one the ranker has no evidence for, gets on screen.
-    ordered = pecking.explore_slots(ordered, _category_of_row)
+    # And every fifth card near the top is a newcomer, alternating something the
+    # feed has not shown with the crowd's best remaining pick: the way a changed
+    # taste, or a campus-wide shift the user has no evidence for yet, gets on screen.
+    crowd = None
+    if tastes.population:
+        crowd_tastes = pecking.Tastes(pecking.Totals(), population=tastes.population)
+        bags = {r["id"]: bag_of_row(r) for r in ordered}
+        crowd = lambda row: pecking.score(bags[row["id"]], crowd_tastes)  # noqa: E731
+    known = lambda category: tastes.familiarity(category, now)  # noqa: E731  evidence, faded by its age
+    ordered = pecking.explore_slots(ordered, _category_of_row, crowd=crowd, known=known)
     for i, row in enumerate(ordered):
         reason = reasons.get(row["id"])
         # Explore marks diversify's own picks: a category-carrying card pulled up
@@ -297,7 +310,7 @@ def value_history(conn, user_id: int | None = None, weights: dict | None = None)
         outcome = _resolve(r)
         if outcome is not None:
             out[r["user_id"]].append(
-                (pecking.LADDER[outcome[0]], outcome[1], 1.0, bags.get(r["event_id"], [])))
+                (pecking.LADDER[outcome[0]], outcome[1], 1.0, bags.get(r["event_id"], []), "explicit"))
     applied: dict[tuple[int, int], tuple | None] = {}
     for r in implicit_rows:
         pair = (r["user_id"], r["event_id"])
@@ -306,7 +319,7 @@ def value_history(conn, user_id: int | None = None, weights: dict | None = None)
             continue
         value, confidence = engagement.implicit(signals.aggregates_of(r), weights)
         if confidence > 0.0:
-            out[r["user_id"]].append((value, r["last_at"], confidence, bags.get(r["event_id"], [])))
+            out[r["user_id"]].append((value, r["last_at"], confidence, bags.get(r["event_id"], []), "implicit"))
             applied[pair] = (value, confidence, r["last_at"])
         else:
             applied[pair] = None
@@ -339,10 +352,11 @@ def rebuild(conn, user_id: int | None = None, now: datetime | None = None) -> di
 
 
 def _difference(a: pecking.Totals, b: pecking.Totals) -> float:
-    diffs = [abs(a.W - b.W), abs(a.R - b.R), abs(a.Q - b.Q)]
+    diffs = [abs(a.W - b.W), abs(a.R - b.R), abs(a.Q - b.Q),
+             abs(a.Wi - b.Wi), abs(a.Ri - b.Ri), abs(a.Qi - b.Qi)]
     for slug in set(a.tags) | set(b.tags):
         ta, tb = a.tags.get(slug, pecking.TagTotals()), b.tags.get(slug, pecking.TagTotals())
-        diffs += [abs(ta.D - tb.D), abs(ta.R - tb.R)]
+        diffs += [abs(ta.D - tb.D), abs(ta.R - tb.R), abs(ta.Di - tb.Di), abs(ta.Ri - tb.Ri)]
     return max(diffs)
 
 

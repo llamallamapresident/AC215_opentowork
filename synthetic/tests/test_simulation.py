@@ -37,7 +37,7 @@ def test_scenarios_have_their_shapes(sim, shift_sim, robust_sim, robust_right_si
     assert len(shift_sim["adaptation"]["hit10"]["personalized"]) == shift_sim["config"]["days"]
     assert list(robust_sim["policies"]) == ["personalized", "static"]
     assert robust_sim["config"]["beliefs"] == "seeded"
-    assert list(robust_right_sim["policies"]) == ["static"]
+    assert list(robust_right_sim["policies"]) == ["personalized", "static"]
 
 
 def test_refit_is_neutral_with_shipped_priors():
@@ -68,6 +68,10 @@ def test_wrong_crowd_beliefs_recover_and_a_static_ranking_stays_wrong(robust_sim
     wrong = robust_sim["policies"]["personalized"]["hit10"]
     static = robust_sim["policies"]["static"]["hit10"]
     right_flat = robust_right_sim["policies"]["static"]["hit10"]
+    right_learn = robust_right_sim["policies"]["personalized"]["hit10"]
+    # A right start learns from a head start, and the two learning lines converge.
+    assert _mean(right_learn[:4]) > _mean(wrong[:4]) + 0.03
+    assert abs(final_third_mean(right_learn) - final_third_mean(wrong)) < 0.06
     assert wrong[0] < right_flat[0] - 0.02           # the wrong start costs, day 0
     assert abs(wrong[0] - static[0]) < 0.03          # and both wrong lines start together
     assert final_third_mean(wrong) > final_third_mean(right_flat) + 0.04  # learning passes the reference
@@ -100,7 +104,9 @@ def test_wrong_engagement_ladder_hurts_early_and_the_system_heals():
                - final_third_mean(naive_norefit["policies"]["personalized"]["hit10"])) < 0.05
     # But the data does pull the wrong weights in the right direction.
     weights = naive["fit"]["weights"]
-    assert weights["pass_"] < simulate.NAIVE_PRIORS["pass_"] - 0.1
+    # Passes are rare now that only a quick look counts as one, so a small
+    # fixture gives the fit little to pull with; the direction is the claim.
+    assert weights["pass_"] < simulate.NAIVE_PRIORS["pass_"] - 0.03
 
 
 def test_policies_separate(sim):
@@ -207,3 +213,38 @@ def test_left_open_tab_does_not_poison_a_taste():
     assert top_clean == top_messy  # the loved topic still wins
     for tag in taste_clean:
         assert abs(taste_clean[tag] - taste_messy.get(tag, 0.0)) < 0.25, tag
+
+
+def test_the_charts_agree_with_each_other(sim, shift_sim):
+    """Cross-chart sanity. The shifted users are a random half of the same
+    population, so before the shift their lines must sit where the learning
+    chart's do; after it the crowd ranking, which has no per-person learning,
+    must not beat its own normal level by much and must not beat the personal
+    feed once that has recovered; the oracle, knowing the true tastes at every
+    moment, never dips; and the crowd line moves at its first pass after the
+    shift, late and partial, not never."""
+    shift_day = shift_sim["adaptation"]["shift_day"]
+    pre = range(max(0, shift_day - 4), shift_day)
+    for policy in ("random", "population", "personalized", "oracle"):
+        whole = _mean([sim["policies"][policy]["hit10"][i] for i in pre])
+        subgroup = _mean([shift_sim["adaptation"]["hit10"][policy][i] for i in pre])
+        assert abs(whole - subgroup) < 0.08, policy
+    pop = shift_sim["adaptation"]["hit10"]["population"]
+    pers = shift_sim["adaptation"]["hit10"]["personalized"]
+    orc = shift_sim["adaptation"]["hit10"]["oracle"]
+    assert final_third_mean(pop) < final_third_mean(sim["policies"]["population"]["hit10"]) + 0.1
+    assert pers[-1] >= pop[-1] - 0.03
+    assert abs(_mean(orc[shift_day:]) - _mean(orc[:shift_day])) < 0.08
+    # The crowd table is built from evidence, so it lags: its taste for the
+    # season's topic rises across the passes after the shift. The crowd FEED is
+    # a sort of that table, so it holds flat until the new topic outranks the
+    # campus-wide favourites and then turns in one step. By the end the crowd
+    # line is clearly above its post-shift floor, but, spread over categories,
+    # never near the personal feed's or the oracle's level.
+    passes = [d for d in shift_sim["offline"]["pass_days"] if d > shift_day]
+    assert len(passes) >= 2
+    season = {e["day"]: e["taste"] for e in shift_sim["offline"]["season_taste"]}
+    tastes = [season[d] for d in passes if d in season]
+    assert len(tastes) >= 2 and tastes[-1] > tastes[0] + 0.1      # the table learns, gradually
+    assert pop[-1] > _mean(pop[shift_day:passes[-1]]) + 0.05        # the feed turns, eventually
+    assert pop[-1] < final_third_mean(sim["policies"]["personalized"]["hit10"])  # and stays a crowd feed

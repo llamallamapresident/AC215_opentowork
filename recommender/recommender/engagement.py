@@ -34,7 +34,7 @@ import random
 from collections.abc import Iterable, Mapping
 
 __all__ = [
-    "PRIORS", "FEATURES", "IMPLICIT_CONFIDENCE",
+    "PRIORS", "FEATURES", "IMPLICIT_CONFIDENCE", "IMPLICIT_CONFIDENCE_PASS",
     "DWELL_SATURATION_S", "DWELL_PAIR_CAP_MS", "DWELL_SIGNAL_CAP_MS",
     "features", "implicit", "fit",
 ]
@@ -45,7 +45,7 @@ __all__ = [
 #   dwell         ~30 s of genuine reading brings it to a coin flip
 #   detail        opening the panel is a deliberate act, a bit weaker than reading
 #   link          following the source link is the strongest pre-RSVP act
-#   pass_         an active dismissal is strong evidence against
+#   pass_         an active dismissal (a quick look and leave) is strong evidence against
 #   seen_unmoved  shown again and again, never touched: a slow quiet no
 #   rank          top-of-list cards get engagement for free (fit-only, see above)
 PRIORS: dict[str, float] = {
@@ -60,8 +60,13 @@ PRIORS: dict[str, float] = {
 FEATURES: tuple[str, ...] = ("dwell", "detail", "link", "pass_", "seen_unmoved", "rank")
 
 # How much of a real outcome one implicit pseudo-outcome is worth in the totals.
-# Explicit outcomes enter with confidence 1; engagement is softer evidence.
+# Explicit outcomes enter with confidence 1; engagement is softer evidence. A pair
+# the user actively passed over (the deck's swipe-away after a look of a second
+# or more) is nearly a decision, so it counts for more than a card merely seen:
+# without that, a dozen enthusiastic goings on a topic the user has since gone
+# off take dozens of passes to unlearn.
 IMPLICIT_CONFIDENCE = 0.4
+IMPLICIT_CONFIDENCE_PASS = 0.7
 
 DWELL_SATURATION_S = 30.0        # this much genuine attention scores 1.0
 DWELL_PAIR_CAP_MS = 300_000      # a pair's lifetime dwell is believed up to 5 min
@@ -115,7 +120,8 @@ def implicit(agg: Mapping[str, float], weights: Mapping[str, float] | None = Non
         if name == "rank":
             continue  # fit-only covariate: position explains engagement, not taste
         z += w.get(name, PRIORS[name]) * x[name]
-    return 2.0 * _sigmoid(z) - 1.0, IMPLICIT_CONFIDENCE
+    confidence = IMPLICIT_CONFIDENCE_PASS if float(agg.get("passes") or 0) > 0 else IMPLICIT_CONFIDENCE
+    return 2.0 * _sigmoid(z) - 1.0, confidence
 
 
 def fit(rows: Iterable[tuple[Mapping[str, float], bool]], priors: Mapping[str, float] = PRIORS,

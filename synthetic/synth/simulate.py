@@ -40,15 +40,16 @@ from datetime import datetime, timedelta, timezone
 from recommender import engagement, pecking
 
 from . import behave
-from .events import Event, corpus
+from .events import TOPICS, Event, corpus
 from .seeds import rng as seeded
-from .users import SHIFT_FRACTION, SynthUser, affinity, population
+from .users import SEASON_TOPIC, SHIFT_FRACTION, SynthUser, affinity, population
 
 POLICIES = ("random", "chronological", "population", "personalized", "oracle")
 # Policies that maintain totals: the two whose rankings read them. The other
 # three need none, which is faithful — a shuffle has no model to update.
 LEARNING = {"population", "personalized"}
-OFFLINE_EVERY_DAYS = 5      # the sim's offline-pass cadence (production: nightly)
+CROWD_SLOTS = True          # the personal feed's alternate exploration slot shows the crowd's best pick
+OFFLINE_EVERY_DAYS = 4      # the sim's offline-pass cadence (production: nightly); never lands on the shift day
 FIT_SAMPLE = 1500           # pairs per refit; keeps the pure-python fit quick
 FIT_ITERS = 250
 
@@ -161,10 +162,10 @@ class History:
         rows = []
         for eid, pair in self.pairs.items():
             if pair.explicit is not None:
-                rows.append((pecking.LADDER[pair.explicit[0]], pair.explicit[1], 1.0, events[eid].bag))
+                rows.append((pecking.LADDER[pair.explicit[0]], pair.explicit[1], 1.0, events[eid].bag, "explicit"))
             elif pair.implicit is not None:
                 v, at, c = pair.implicit
-                rows.append((v, at, c, events[eid].bag))
+                rows.append((v, at, c, events[eid].bag, "implicit"))
         return pecking.rebuild_values(rows, now)
 
     def disliked(self, eid: int) -> bool:
@@ -185,19 +186,29 @@ def _rank(policy: str, user: SynthUser, upcoming: list[Event], day: int, now: da
                                                e.start, e.id))
     if policy in ("population", "static"):
         # Both rank everyone by the same crowd table. population's table is
-        # recomputed nightly; static's is whatever it started with, forever.
-        tastes = pecking.Tastes(pecking.Totals(), population=pop)
+        # recomputed at the offline pass; static's is whatever it started with,
+        # forever. Neither has personal totals, so the exploration pass runs at
+        # full strength, exactly what a user with no history gets in production.
+        totals = pecking.Totals()
+        tastes = pecking.Tastes(totals, population=pop)
     else:
+        totals = history.totals
         tastes = history.tastes(now, pop)
     by_id = {e.id: e for e in upcoming}
     ranked = pecking.rank([e.as_rankable() for e in upcoming], tastes)
-    if policy == "personalized":
+    if policy in ("personalized", "population", "static"):
         # The backend's exploration pass (app/ranking.py): spread categories through
-        # the top while the user's evidence is thin, never below the floor, so a
-        # taste that changes can still be noticed. bag[0] is the event's category.
+        # the top while the user's evidence is thin, never below the floor, and keep
+        # every fifth card for something the feed has not shown, so a taste that
+        # changes can still be noticed. bag[0] is the event's category.
         facet = lambda r: by_id[r["id"]].bag[0]  # noqa: E731
-        ranked = pecking.diversify(ranked, facet, pecking.explore_strength(history.totals))
-        ranked = pecking.explore_slots(ranked, facet)  # every fifth card: something new
+        ranked = pecking.diversify(ranked, facet, pecking.explore_strength(totals))
+        crowd = None
+        if CROWD_SLOTS and policy == "personalized" and pop:
+            crowd_tastes = pecking.Tastes(pecking.Totals(), population=pop)
+            crowd = lambda r: pecking.score(r["tags"], crowd_tastes)  # noqa: E731
+        known = (lambda f: tastes.familiarity(f, now)) if policy == "personalized" else None  # noqa: E731
+        ranked = pecking.explore_slots(ranked, facet, crowd=crowd, known=known)
     return [by_id[r["id"]] for r in ranked]
 
 
@@ -207,6 +218,7 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *
         fit_shrink_pairs: float | None = None,
         initial_population: dict[str, float] | None = None,
         offline_every_days: int = OFFLINE_EVERY_DAYS,
+        probe=None,
         policies: tuple[str, ...] = POLICIES) -> dict:
     """Simulate the chosen policies over the same population; return raw results.
 
@@ -252,7 +264,10 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *
         "fit": {},
         # The offline cadence, for the charts' markers. Production runs the pass
         # nightly; the sim spaces it out so each pass lands as a visible step.
-        "offline": {"every_days": offline_every_days, "pass_days": pass_days, "refits": []},
+        "offline": {"every_days": offline_every_days, "pass_days": pass_days, "refits": [],
+                    # The crowd table's taste for the season's topic after each pass:
+                    # the table learns gradually, the sorted feed turns in one step.
+                    "season_taste": []},
     }
 
     # The crowd table is one production artifact: the offline pass computes it
@@ -294,6 +309,8 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *
                 upcoming = [e for e in events if e.start >= now
                             and not (history and history.disliked(e.id))]
                 ranked = _rank(policy, user, upcoming, day, now, history, pop_tastes, seed)
+                if probe is not None and day == days - 1:
+                    probe(policy, user, ranked, history, pop_tastes)  # diagnostics only
 
                 # Adaptation telemetry: how much of the top-10 the ranker gives
                 # to a shifted user's CURRENT interest (their old favourite
@@ -355,6 +372,8 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *
                 pop_tastes = pecking.population_tastes(all_tastes)
                 if policy == "personalized":
                     shared_tables[day] = pop_tastes
+                    out["offline"]["season_taste"].append(
+                        {"day": day + 1, "taste": round(pop_tastes.get(TOPICS[SEASON_TOPIC][0], 0.0), 3)})
                 elif policy == "population" and day in shared_tables:
                     pop_tastes = shared_tables[day]
                 if policy == "personalized" and refit:

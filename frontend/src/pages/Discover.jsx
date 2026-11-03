@@ -50,6 +50,17 @@ export function hideDecided(events, actedIds) {
   return events.filter((e) => actedIds.has(e.id) || !(e.liked || (e.rsvp_status && e.rsvp_status !== 'none')))
 }
 
+/**
+ * A pass is a QUICK look and leave: a full-screen card held for a second or a few
+ * with no action, then flicked away. A longer read with no action is reported as
+ * dwell only; it is ambiguous at worst and interest at best, and the recommender's
+ * dwell feature reads it. Treating every unclicked card as a pass made a twenty-second
+ * read count as a strong no. The simulator's reaction model mirrors this window.
+ */
+export const PASS_MIN_MS = 1000
+export const PASS_MAX_MS = 4000
+export const isPass = (ms) => ms >= PASS_MIN_MS && ms <= PASS_MAX_MS
+
 /** The chevron is a toggle: opening the same card closes it. */
 export function toggleExpanded(expandedId, id) {
   return expandedId === id ? null : id
@@ -320,15 +331,15 @@ function DeckCard({
   const [photo, setPhoto] = useState('none') // 'none' | 'loaded' | 'broken'
   const sheetDrag = useRef(null) // {startY, atTop} while a pointer is down on the details sheet
 
-  // Impression and dwell for this card; a look of a second or more with no action at
-  // all becomes a pass. Not when the tab was hidden (that exit is the clock stopping,
+  // Impression and dwell for this card; a quick look (isPass) with no action at all
+  // becomes a pass. Not when the tab was hidden (that exit is the clock stopping,
   // not the user moving on) and not for a card already decided or opened.
   useCardSignals(ref, {
     eventId: event.id,
     surface: 'deck',
     position,
     onExit: (ms) => {
-      if (ms >= 1000 && !acted.has(event.id) && !document.hidden && !event.dismissed) {
+      if (isPass(ms) && !acted.has(event.id) && !document.hidden && !event.dismissed) {
         recordSignal({ event_id: event.id, kind: 'pass', surface: 'deck', position })
       }
     },

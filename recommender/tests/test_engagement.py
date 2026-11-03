@@ -132,3 +132,52 @@ def test_population_tastes_shrinks_the_lone_enthusiast():
     crowd = pecking.population_tastes([tastes_with(2) for _ in range(8)])
     assert 0 < lone["chess"] < crowd["chess"]
     assert crowd["chess"] <= 2.5  # bounded by the signal that went in
+
+
+def test_an_enthusiasts_implicit_interest_reads_like_a_lurkers():
+    """Each channel is centred on its own typical value. Ten goings on career push an
+    enthusiast's explicit mean up; their engaged-but-unclicked wellness cards must
+    still read as real interest, exactly as the same cards read for a lurker who
+    never clicks anything. Before the two channels, the enthusiast's wellness taste
+    was a quarter of the lurker's."""
+    def engaged(totals):
+        for i in range(4):
+            pecking.update_value(totals, 0.7, NOW - timedelta(hours=i), ["wellness", "yoga"], confidence=0.4)
+        for i in range(4):
+            pecking.update_value(totals, -0.6, NOW - timedelta(hours=10 + i), ["arts"], confidence=0.4)
+
+    enthusiast, lurker = pecking.Totals(), pecking.Totals()
+    for d in range(10):
+        pecking.update(enthusiast, "going", NOW - timedelta(days=d), ["career"])
+    engaged(enthusiast)
+    engaged(lurker)
+    te, tl = pecking.Tastes(enthusiast), pecking.Tastes(lurker)
+    assert te("wellness") > 0.3 and tl("wellness") > 0.3
+    assert abs(te("wellness") - tl("wellness")) < 1e-9  # identical engagement, identical reading
+    assert te("arts") < 0 and tl("arts") < 0            # the quiet no's still count against
+    assert te("career") > te("wellness")                 # and the explicit channel still leads
+
+
+def test_an_active_pass_counts_for_more_than_a_glance():
+    """A swipe-away after a real look is nearly a decision; a card merely seen is not."""
+    assert engagement.implicit({"impressions": 1})[1] == engagement.IMPLICIT_CONFIDENCE
+    assert engagement.implicit({"impressions": 1, "passes": 1})[1] == engagement.IMPLICIT_CONFIDENCE_PASS
+    assert engagement.IMPLICIT_CONFIDENCE_PASS > engagement.IMPLICIT_CONFIDENCE
+
+
+def test_a_heart_stays_positive_for_a_must_go_user():
+    """The explicit mean is taken over everything shown, with looked-at-and-left
+    cards as the ladder's ignored rung. A user who presses Must go on thirty
+    events and scrolls past a hundred more has a modest typical reaction, so a
+    heart on something new reads as interest. Over actions alone their mean sat
+    near +2 and the heart read as a dislike."""
+    totals = pecking.Totals()
+    for d in range(30):
+        pecking.update(totals, "going", NOW - timedelta(hours=d), ["career"])
+    for i in range(100):
+        pecking.update_value(totals, -0.6, NOW - timedelta(minutes=i), [f"seen{i % 7}"], confidence=0.4)
+    pecking.update(totals, "interested", NOW, ["wellness"])
+    tastes = pecking.Tastes(totals)
+    assert tastes.mu < 1.0                 # not the mean of the goings alone
+    assert tastes("wellness") > 0.0        # the heart is interest
+    assert tastes("career") > tastes("wellness")

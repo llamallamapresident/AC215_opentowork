@@ -32,7 +32,7 @@ and posts `{signals: [{event_id, kind, ms?, surface, position?}]}`:
 - **Kinds**: `impression` once per (event, surface) per page load at ≥50% visible;
   `dwell` in genuine-attention ms (clock paused on hidden tab, ≥30 s idle, off-screen;
   one continuous look capped at 120 s client-side — cap again server-side); `detail`
-  on panel open or deck expand; `link` on source/map clicks; `pass` when a deck card
+  on panel open or deck expand; `link` on source/map clicks; `pass` when a deck card (held one to four seconds with no action)
   was watched ≥1 s and flicked past with no action.
 - **`position`** is the card's zero-based rank as rendered, for position-bias
   correction. **`surface`** is one of `deck, catalog, multiday, panel, list`

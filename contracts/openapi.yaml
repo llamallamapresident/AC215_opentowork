@@ -1123,8 +1123,9 @@ components:
             (sent when it leaves the screen). `detail`: the user opened the
             event's panel or expanded its card. `link`: the user followed the
             event's source or map link. `pass`: the user actively dismissed it
-            without a dislike (a swipe away, or scrolling straight past on a
-            one-card-at-a-time surface).
+            without a dislike: on a one-card-at-a-time surface, a look of one
+            to a few seconds with no action, then moving on. A longer read
+            with no action is reported as `dwell` only; it is not a pass.
         ms:
           type: integer
           minimum: 0

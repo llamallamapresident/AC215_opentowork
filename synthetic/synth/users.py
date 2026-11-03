@@ -90,7 +90,9 @@ ARCHETYPE_WEIGHTS: dict[str, float] = {
     "academic": 1.2, "tech-head": 1.0, "arts-goer": 0.8, "wellness-outdoors": 0.6,
 }
 
-SHIFT_FRACTION = 0.5   # of users undergo the mid-sim interest shift (a campus-wide season)
+SHIFT_FRACTION = 0.6   # of users undergo the mid-sim interest shift (a campus-wide season)
+# Most of the campus, not exactly half: a crowd ranking serves the crowd's MEAN
+# taste, so it can only follow a shift that becomes the majority's.
 # The season's topic is the smallest scene, so the crowd ranking underserves it
 # until the next offline pass recomputes the table with a third of the campus
 # now into it: the drop-then-step shape the adaptation chart is there to show.
@@ -159,18 +161,25 @@ def population(n: int, days: int, seed: int,
         current = dict(taste)
         for day in range(days + 1):
             if shifts and day == shift_day:
+                # A distribution around the new taste, never one value for everyone:
+                # how much a person takes to the season differs (strength), and so
+                # does which parts of it they take to (per-tag noise: a convert to
+                # the outdoors scene may love hiking and never try yoga). The same
+                # per-user noise the archetype vectors carry, applied to the shift.
                 cat, cluster = TOPICS[new_topic]
+                strength = min(2.0, max(0.6, rng.gauss(1.3, 0.35)))
                 for tag in [cat] + cluster:
-                    current[tag] = current.get(tag, 0.0) + 1.3
+                    current[tag] = current.get(tag, 0.0) + strength + rng.gauss(0, 0.4)
                 # The old scene does not fade to neutral, it starts to grate
-                # (new semester, over it): clearly negative, so the ranker gets
-                # passes and Not-for-me swipes on what it keeps showing and has
-                # a reason to move. A merely-neutral old taste would still be
-                # clicked on, and a mild one barely ever earns a dislike.
+                # (new semester, over it): clearly negative for most, mildly for
+                # some, so the ranker gets passes and Not-for-me swipes on what it
+                # keeps showing and has a reason to move. A merely-neutral old
+                # taste would still be clicked on.
                 old_cat, old_cluster = TOPICS[old_topic]
+                grating = min(-0.3, rng.gauss(-0.8, 0.3))
                 for tag in [old_cat] + old_cluster:
                     if tag in current and current[tag] > 0:
-                        current[tag] = -0.8
+                        current[tag] = grating + rng.gauss(0, 0.2)
             for tag in list(current):
                 current[tag] += rng.gauss(0, DAILY_DRIFT)
             by_day.append(dict(current))

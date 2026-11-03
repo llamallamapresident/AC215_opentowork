@@ -32,7 +32,7 @@ def robust_sim():
 
 @pytest.fixture(scope="session")
 def robust_right_sim(sim):
-    """The robustness chart's flat reference: a static ranking seeded with the
-    RIGHT beliefs (the learning run's settled crowd table), never learning."""
+    """The robustness chart's right-start pair: the system and a static ranking,
+    both seeded with the RIGHT beliefs (the learning run's settled crowd table)."""
     return simulate.run(shift=False, initial_population=sim["population_tastes_final"],
-                        policies=("static",), **SIZE)
+                        policies=("personalized", "static"), **SIZE)

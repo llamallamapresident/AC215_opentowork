@@ -37,6 +37,11 @@ def _sigmoid(z: float) -> float:
     return 1.0 / (1.0 + math.exp(-z)) if z >= 0 else math.exp(z) / (1.0 + math.exp(z))
 
 
+# The deck's pass window, in seconds of attention, as the frontend defines it.
+PASS_MIN_S = 1.0
+PASS_MAX_S = 4.0
+
+
 def sees(rng: random.Random, surface: str, position: int) -> bool:
     """Does the card at this rank even get looked at? the deck: yes (one card fills
     the screen). Discover: skimming decays with depth in the grid."""
@@ -72,9 +77,14 @@ def react(rng: random.Random, affinity: float, traits: dict, surface: str) -> Re
         r.explicit = "interested"  # the heart / right swipe
     elif rng.random() < traits["dislike_propensity"] * _sigmoid(-1.2 * affinity - threshold):
         r.explicit = "disliked"  # Not for me / left swipe
-    elif surface == "deck":
-        # Moving on without touching a full-screen card is itself a statement;
-        # scrolling past a tile in a grid is not, so discover emits no pass.
+    elif surface == "deck" and PASS_MIN_S <= dwell_s <= PASS_MAX_S:
+        # A pass is a QUICK look and leave: a full-screen card glanced at for a
+        # second or a few and flicked away. A long read with no action is just a
+        # dwell, ambiguous at worst and interest at best, and the engagement
+        # model's dwell feature reads it. Labelling every unclicked card a pass
+        # (as a first draft did) made a lover's twenty-second read count as a
+        # strong no and buried every new interest. Scrolling past a tile in a
+        # grid is never a pass. Mirrors the frontend's rule exactly.
         r.passed = True
     return r
 

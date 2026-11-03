@@ -37,15 +37,15 @@ def main(argv: list[str] | None = None) -> int:
         args.users, args.events, args.days = 24, 160, 10
     size = dict(users_n=args.users, events_n=args.events, days=args.days, seed=args.seed)
     learning = simulate.run(shift=False, **size)
-    # The robustness scenario, three lines from two extra runs on the same dice:
-    # the system seeded with WRONG crowd beliefs next to a static ranking that
-    # keeps them forever, and a static ranking seeded with the RIGHT beliefs
-    # (the learning run's settled crowd table) as the flat reference.
+    # The robustness scenario, four lines from two extra runs on the same dice:
+    # learning on or off, crossed with a RIGHT or a WRONG seeded crowd table
+    # (the right one is the learning run's settled table; the wrong one
+    # WRONG_BELIEFS). Fixed rankings never learn; the other two are the system.
     robust = simulate.run(shift=False, initial_population=simulate.WRONG_BELIEFS,
                           policies=("personalized", "static"), **size)
     robust_right = simulate.run(shift=False,
                                 initial_population=learning["population_tastes_final"],
-                                policies=("static",), **size)
+                                policies=("personalized", "static"), **size)
     shifted = simulate.run(shift=True, **size)
     head = report.write(learning, shifted, robust, robust_right, args.out)
     print(json.dumps({
