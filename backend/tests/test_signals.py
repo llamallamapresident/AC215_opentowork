@@ -199,9 +199,35 @@ def test_a_new_users_feed_spreads_the_categories(client, auth, events, monkeypat
     mine = set(events.ids)
     with db.connect() as conn:
         rows = [r for r in db.feed_rows(conn, uid) if r["id"] in mine]
-        ordered = [r["id"] for r in ranking.ranked(conn, uid, rows)]
+        ranked_rows = ranking.ranked(conn, uid, rows)
+    ordered = [r["id"] for r in ranked_rows]
     assert ordered == [events.ids[0], events.ids[3], events.ids[4], events.ids[1], events.ids[2]]
+    # Provenance: the pulled-up academic and career events say explore, the rest nothing.
+    reasons = {r["id"]: r["reason"] for r in ranked_rows}
+    assert reasons[events.ids[3]] == "explore" and reasons[events.ids[4]] == "explore"
+    assert reasons[events.ids[0]] is None
     assert feed_ids(client, auth, events, sort="soonest") == events.ids  # the baseline untouched
+
+
+def test_cards_say_why_they_were_recommended(client, auth, other_auth, events, monkeypatch):
+    a = events(1, "career-fair")
+    c = events(3, "jazz")
+    client.post(f"/events/{events(5, 'jazz')}/rsvp", headers=auth)
+
+    def reason_of(headers, event_id):
+        cards = client.get("/feed", headers=headers).json()["events"]
+        return next(card["reason"] for card in cards if card["id"] == event_id)
+
+    # The user's own going scored the other jazz event up.
+    monkeypatch.setattr(ranking, "population", lambda conn: {})
+    assert reason_of(auth, c) == "for-you"
+    assert reason_of(auth, a) is None
+    # A fresh user with a crowd prior sees the crowd's reason instead.
+    monkeypatch.setattr(ranking, "population", lambda conn: {PREFIX + "jazz": 0.5})
+    assert reason_of(other_auth, c) == "popular"
+    # The plain clock order carries no marks.
+    soonest = client.get("/feed", headers=auth, params={"sort": "soonest"}).json()["events"]
+    assert all(card["reason"] is None for card in soonest if card["id"] in set(events.ids))
 
 
 def test_offline_pass_builds_the_population_prior_for_new_users(client, auth, other_auth, events):

@@ -305,6 +305,8 @@ def to_event_card(row: dict) -> dict:
         # Filled in by the queries in db.py that join this user's RSVP and interactions.
         "rsvp_status": row.get("rsvp_status", "none"),
         "liked": bool(row.get("liked", False)),
+        # Set by ranking.ranked on the recommended feed: for-you, popular, explore, or None.
+        "reason": row.get("reason"),
         **tag_fields(row),
     }
 

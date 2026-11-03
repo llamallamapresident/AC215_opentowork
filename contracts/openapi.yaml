@@ -1681,6 +1681,18 @@ components:
           description: The classifier's open-vocabulary keywords, alphabetical. Empty until the classifier has run for the event.
           items:
             type: string
+        reason:
+          type: [string, "null"]
+          enum: [for-you, popular, explore, null]
+          description: |
+            Optional. Why the recommended feed put the event here, so the UI
+            can say so. `for-you` means the user's own history scored it up,
+            `popular` means the crowd's tastes did (the population prior, for
+            users with little history), `explore` means the exploration pass
+            pulled it up for variety. Null when none of those apply, and on
+            `sort=soonest`, where order is just the clock. More reasons may be
+            added later (for example nearby-popularity), so render unknown
+            values as no mark rather than an error.
 
     RsvpRequest:
       type: object

@@ -232,14 +232,32 @@ def ranked(conn, user_id: int, rows: list[dict], now: datetime | None = None) ->
     if totals.as_of is not None and now > totals.as_of:
         pecking.decay(totals, now)
     tastes = pecking.Tastes(totals, population=population(conn))
+    reasons: dict[int, str] = {}
     if tastes.known() or tastes.population:
         events = [{"id": r["id"], "start_time": r["start_time"], "tags": bag_of_row(r), "row": r} for r in rows]
         ordered = [e["row"] for e in pecking.rank(events, tastes)]
+        # Why each event is where it is, for the card's provenance mark: scored up by
+        # the user's own history (for-you), or by the crowd's (popular). The noise
+        # cut mirrors scoring, so a mark never appears on a taste too small to rank.
+        tau = pecking.DEFAULT.tau
+        for e in events:
+            if pecking.score(e["tags"], tastes) > 0:
+                personal = any(tastes.evidence(t)[1] > 0 and abs(tastes(t)) >= tau for t in e["tags"])
+                reasons[e["id"]] = "for-you" if personal else "popular"
     else:
         ordered = rows
+    before = {row["id"]: i for i, row in enumerate(ordered)}
     strength = pecking.explore_strength(totals)
     if strength > 0:
         ordered = pecking.diversify(ordered, _category_of_row, strength)
+    for i, row in enumerate(ordered):
+        reason = reasons.get(row["id"])
+        # Explore marks diversify's own picks: a category-carrying card pulled up
+        # for variety. A card that merely drifted up when others were delayed (no
+        # facet, so never actively chosen) carries no mark.
+        if reason is None and before[row["id"]] - i >= 2 and _category_of_row(row) is not None:
+            reason = "explore"
+        row["reason"] = reason
     return ordered
 
 
