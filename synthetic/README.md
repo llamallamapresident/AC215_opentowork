@@ -68,9 +68,10 @@ best single feed and 55 percent for the ceiling. A wrong crowd guess costs about
 above the 35 percent of a fixed ranking that started right, while the fixed
 ranking that keeps the wrong guess settles at 23 percent. After the mid-run
 shift, half the campus taking up the same new topic at once, the personal feed
-is back ahead of the crowd ranking the same day and back to half of its old
-concentration in 9 days, ending at 44 percent, while the crowd ranking only
-moves when an offline pass rebuilds its table, late and all at once.
+falls to 9 percent, below random, then is back ahead of the crowd ranking in
+2 days and within a fifth of its old level in 10, ending at 42 percent. The
+crowd ranking moves only when an offline pass rebuilds its table, late and all
+at once, to 59 percent on the last day.
 
 ## What this cannot prove
 

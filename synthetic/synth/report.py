@@ -54,8 +54,12 @@ def _chart(series: list[tuple[str, list, float, bool]], days: int, *, title: str
     top = y_top or max((v for _, s, _, _ in series for v in s if v is not None), default=1.0) * 1.15
     top = max(0.2, min(1.0, top))
 
+    # Day d's value holds across [x(d), x(d+1)): a step chart, so a change that
+    # takes effect at a day boundary (a pass at the end of the night, a shift at
+    # the start of a day) is drawn as a riser exactly on that boundary's marker,
+    # never as a slope that starts the day before.
     def x(day: float) -> float:
-        return pad_l + plot_w * day / max(1, days - 1)
+        return pad_l + plot_w * day / max(1, days)
 
     def y(v: float) -> float:
         return pad_t + plot_h * (1 - v / top)
@@ -69,7 +73,7 @@ def _chart(series: list[tuple[str, list, float, bool]], days: int, *, title: str
         labels.append(f'<text x="{pad_l - 6}" y="{y(v) + 4:.1f}" text-anchor="end" '
                       f'font-size="11" fill="{MUTED}">{v:.1f}</text>')
         v += step
-    for d in range(0, days, 2):
+    for d in range(0, days + 1, 2):
         labels.append(f'<text x="{x(d):.1f}" y="{height - 14}" text-anchor="middle" '
                       f'font-size="11" fill="{MUTED}">{d}</text>')
 
@@ -91,7 +95,8 @@ def _chart(series: list[tuple[str, list, float, bool]], days: int, *, title: str
 
     lines, legend = [], []
     for label, s, wide, dashed in series:
-        pts = " ".join(f"{x(d):.1f},{y(v):.1f}" for d, v in enumerate(s) if v is not None)
+        pts = " ".join(f"{x(d):.1f},{y(v):.1f} {x(d + 1):.1f},{y(v):.1f}"
+                       for d, v in enumerate(s) if v is not None)
         dash = ' stroke-dasharray="6 5"' if dashed else ""
         lines.append(f'<polyline points="{pts}" fill="none" stroke="{COLOURS[label]}" '
                      f'stroke-width="{wide}" stroke-linejoin="round"{dash}/>')
@@ -150,12 +155,14 @@ def svg_robustness(robust: dict, robust_right: dict) -> str:
 
 def svg_adaptation(shifted: dict) -> str:
     days = shifted["config"]["days"]
-    exposure = shifted["adaptation"]["exposure"]
+    hit = shifted["adaptation"]["hit10"]
     series = [
-        ("population", exposure["population"], 2.5, False),
-        ("personalized", exposure["personalized"], 3, False),
+        ("random", hit["random"], 2.5, True),
+        ("population", hit["population"], 2.5, False),
+        ("personalized", hit["personalized"], 3, False),
+        ("oracle", hit["oracle"], 2.5, True),
     ]
-    title = "share of a shifted user's top ten that matches their current interest."
+    title = "top ten hit rate by day for the users whose taste shifts. Dashed lines are the bounds."
     subtitle = "The labelled line is the taste shift. Dotted verticals mark the offline passes."
     markers = [(d, None) for d in _pass_days(shifted)]
     markers.append((shifted["adaptation"]["shift_day"], "interest shift"))
@@ -219,11 +226,12 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
     static_settled = final_third_mean(static)
     wrong_settled = final_third_mean(wrong)
 
-    pers_end = (adapt["exposure"]["personalized"] or [None])[-1]
+    pers_series = adapt["hit10"]["personalized"]
+    pers_end = (pers_series or [None])[-1]
     back = adapt.get("back_ahead")
     back_text = ("the same day" if back == 0 else f"in {back} day(s)" if back is not None
                  else "at no point in the window")
-    pop_series = adapt["exposure"]["population"] or []
+    pop_series = adapt["hit10"]["population"] or []
     pop_end = (pop_series or [None])[-1]
     after_shift = [d for d in _pass_days(shifted) if adapt["shift_day"] is not None and d > adapt["shift_day"]]
     first_pass_after = after_shift[0] if after_shift else None
@@ -353,43 +361,56 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         f"People change. On day {adapt['shift_day']}, {adapt['shifted_users']} of the {cfg['users']} users, about",
         "half the campus, drop their old favourite topic and pick up the same new one.",
         "Think of career fair week, or the first warm weekend of spring. The old",
-        "favourite starts to put them off. The chart tracks how much of those users'",
-        "top ten matches whatever they currently love. Before the shift that means",
-        "their old favourite. From the shift on it means the new one.",
+        "favourite starts to put them off. This chart scores only those users, with the",
+        "same measure as the first chart, the share of their top ten they went on to",
+        "act on, and the same two bounds.",
         "",
         "Read the shape left to right. Before the shift the personalized line climbs",
-        f"to about {_fmt(adapt['pre_shift'], pct=True)} as it learns each person's favourite. The crowd line",
-        "only reflects how popular each favourite happens to be across campus, so it",
-        "sits much lower. At the shift both lines fall off a cliff. The users changed",
-        "and no ranking knew yet.",
+        f"to about {_fmt(adapt['pre_shift'], pct=True)} as it learns each person's favourite, well above the",
+        "crowd line, which only knows what the campus as a whole likes. At the shift",
+        "both lines drop, and for a while both sit below the random line. A feed full",
+        "of a topic its reader has gone off does worse than chance. The personalized",
+        f"line falls furthest, to {_fmt(adapt['floor'], pct=True)}, because it is the one confidently",
+        "serving the old favourite. Neither falls to zero, because some cards still",
+        "suit these users for other reasons, a free dinner, an evening slot.",
         "",
         "Then the two lines part ways. The personalized feed learns from each user's",
         "new clicks, helped by the exploration slot, which keeps one card in five for",
         f"something the feed has not shown. It is back ahead of the crowd line {back_text}"
-        + (f", back to half of its old concentration in {adapt['recovered']} days,"
+        + (f", back within a fifth of its old level in {adapt['recovered']} days,"
            if adapt.get('recovered') is not None else ","),
         f"and ends the window at {_fmt(pers_end, pct=True)}. The crowd ranking has no per-person",
         "learning at all. It changes only when an offline pass rebuilds the crowd",
         "table from what everyone did, and a table built from evidence needs time to",
         f"see new behaviour. At the first pass after the shift (day {first_pass_after}) it barely",
         f"moves, to {_fmt(pop_after_first, pct=True)}, because the shifted users have had only a few days",
-        f"of the new topic. At the next pass (day {second_pass_after}) the table flips and the crowd",
-        f"line jumps to {_fmt(pop_end, pct=True)}, since half the campus now loves the same thing. That is",
-        "the crowd mechanism in one picture. It is blunt and it is late, and in the",
-        "meantime only the personal feed moved.",
+        f"of the new topic. At the next pass (day {second_pass_after}) the table flips, the shared top",
+        f"ten fills with the new topic, and the crowd line jumps to {_fmt(pop_end, pct=True)}, since half the",
+        "campus now loves the same thing. That is the crowd mechanism in one picture.",
+        "It is blunt and it is late, and in the meantime only the personal feed moved.",
+    ]
+    if pop_end is not None and pers_end is not None and pop_end > pers_end + 0.03:
+        lines += [
+            "",
+            "At the very end the crowd line even passes the personal one. The flipped",
+            "table hands those users a feed that is almost all their new favourite, while",
+            "the personal feed is still unlearning the old one. Production runs the pass",
+            "nightly, so in practice the two move together instead of the crowd arriving",
+            "in one jump.",
+        ]
+    lines += [
         "",
         "One honest caveat belongs here. Getting back ahead of the crowd is quick.",
-        "Getting back to the old concentration is slow. The system remembers about",
-        "ninety days of history, so ten days of devotion to the old favourite does not",
-        "evaporate in two. A sharp mid-semester U-turn is the hardest case this system",
-        "faces. The exploration slot is the fix the design documents planned, and this",
-        "run already includes it. Without it the personalized line recovered to only",
-        "about one card in eight by the end of a two-week window.",
+        "Getting all the way back is slower. The system remembers about ninety days",
+        "of history, so ten days of devotion to the old favourite does not evaporate",
+        "in two. A sharp mid-semester U-turn is the hardest case this system faces.",
+        "The exploration slot is the fix the design documents planned, and this run",
+        "already includes it. Without it, the new topic reached only about one card",
+        "in eight of those users' top ten by the end of a two-week window.",
         "",
-        "A perfect-knowledge ranker is left off this chart on purpose. Knowing the true",
-        "tastes, it would hand the new topic every one of the ten slots, a 100% line",
-        "that reads as broken and describes a feed nobody wants. Variety is part of a",
-        "good feed even when one topic leads.",
+        "The dashed ceiling knows the true tastes at every moment, so it never dips.",
+        "The gap between it and the personalized line after the shift is the cost of",
+        "having to learn the change from behaviour.",
         "",
         "## The engagement weights, in numbers",
         "",

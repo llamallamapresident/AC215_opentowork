@@ -29,9 +29,12 @@ def test_scenarios_have_their_shapes(sim, shift_sim, robust_sim, robust_right_si
         d % sim["offline"]["every_days"] == 0 for d in sim["offline"]["pass_days"])
     assert sim["population_tastes_final"]
     assert shift_sim["adaptation"]["shift_day"] is not None
+    # The adaptation chart plots the shifted users' hit rate under every policy,
+    # the learning chart's measure; exposure is kept for the prose.
+    assert set(shift_sim["adaptation"]["hit10"]) == set(shift_sim["config"]["policies"])
     assert set(shift_sim["adaptation"]["exposure"]) == {"personalized", "population"}
-    # The exposure series covers the whole run: the chart's before-picture.
-    assert len(shift_sim["adaptation"]["exposure"]["personalized"]) == shift_sim["config"]["days"]
+    # The series cover the whole run: the chart's before-picture.
+    assert len(shift_sim["adaptation"]["hit10"]["personalized"]) == shift_sim["config"]["days"]
     assert list(robust_sim["policies"]) == ["personalized", "static"]
     assert robust_sim["config"]["beliefs"] == "seeded"
     assert list(robust_right_sim["policies"]) == ["static"]
@@ -128,17 +131,18 @@ def test_adapts_to_interest_shift(shift_sim):
     ranking moves only at the next offline pass, and only a little."""
     adapt = shift_sim["adaptation"]
     shift_day = adapt["shift_day"]
-    pers = adapt["exposure"]["personalized"]
+    pers = adapt["hit10"]["personalized"]
+    rand = adapt["hit10"]["random"]
     assert adapt["pre_shift"] is not None and adapt["floor"] is not None
-    assert adapt["floor"] < adapt["pre_shift"] - 0.15     # the shift really drops it
+    assert adapt["floor"] < adapt["pre_shift"] - 0.1      # the shift really drops it
     assert adapt["back_ahead"] is not None and adapt["back_ahead"] <= 6
     # The climb is real but the old devotion is slow to unlearn (ninety-day
-    # memory, a week of goings): the end of the window is well off the floor,
-    # while a full return to the pre-shift level takes longer than two weeks.
-    assert pers[-1] >= adapt["floor"] + 0.15
-    pop = adapt["exposure"]["population"]
-    # Before the shift the personalized line leads the crowd line.
+    # memory, ten days of goings): the end of the window is well off the floor.
+    assert pers[-1] >= adapt["floor"] + 0.1
     pre = range(max(0, shift_day - 2), shift_day)
+    assert _mean([pers[i] for i in pre]) > _mean([rand[i] for i in pre]) + 0.1  # learning beat random
+    pop = adapt["hit10"]["population"]
+    # Before the shift the personalized line leads the crowd line.
     assert _mean([pers[i] for i in pre]) > _mean([pop[i] for i in pre])
     # Both drop at the shift; the crowd line then stays low until the next
     # offline pass recomputes the table, and rises after it (the season's topic

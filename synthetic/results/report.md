@@ -109,41 +109,49 @@ guesswork for that event. A test keeps that finding pinned down.
 People change. On day 10, 101 of the 200 users, about
 half the campus, drop their old favourite topic and pick up the same new one.
 Think of career fair week, or the first warm weekend of spring. The old
-favourite starts to put them off. The chart tracks how much of those users'
-top ten matches whatever they currently love. Before the shift that means
-their old favourite. From the shift on it means the new one.
+favourite starts to put them off. This chart scores only those users, with the
+same measure as the first chart, the share of their top ten they went on to
+act on, and the same two bounds.
 
 Read the shape left to right. Before the shift the personalized line climbs
-to about 61.8% as it learns each person's favourite. The crowd line
-only reflects how popular each favourite happens to be across campus, so it
-sits much lower. At the shift both lines fall off a cliff. The users changed
-and no ranking knew yet.
+to about 46.9% as it learns each person's favourite, well above the
+crowd line, which only knows what the campus as a whole likes. At the shift
+both lines drop, and for a while both sit below the random line. A feed full
+of a topic its reader has gone off does worse than chance. The personalized
+line falls furthest, to 9.2%, because it is the one confidently
+serving the old favourite. Neither falls to zero, because some cards still
+suit these users for other reasons, a free dinner, an evening slot.
 
 Then the two lines part ways. The personalized feed learns from each user's
 new clicks, helped by the exploration slot, which keeps one card in five for
-something the feed has not shown. It is back ahead of the crowd line the same day, back to half of its old concentration in 9 days,
-and ends the window at 43.6%. The crowd ranking has no per-person
+something the feed has not shown. It is back ahead of the crowd line in 2 day(s), back within a fifth of its old level in 10 days,
+and ends the window at 42.4%. The crowd ranking has no per-person
 learning at all. It changes only when an offline pass rebuilds the crowd
 table from what everyone did, and a table built from evidence needs time to
 see new behaviour. At the first pass after the shift (day 15) it barely
-moves, to 3.3%, because the shifted users have had only a few days
-of the new topic. At the next pass (day 20) the table flips and the crowd
-line jumps to 86.8%, since half the campus now loves the same thing. That is
-the crowd mechanism in one picture. It is blunt and it is late, and in the
-meantime only the personal feed moved.
+moves, to 24.7%, because the shifted users have had only a few days
+of the new topic. At the next pass (day 20) the table flips, the shared top
+ten fills with the new topic, and the crowd line jumps to 58.6%, since half the
+campus now loves the same thing. That is the crowd mechanism in one picture.
+It is blunt and it is late, and in the meantime only the personal feed moved.
+
+At the very end the crowd line even passes the personal one. The flipped
+table hands those users a feed that is almost all their new favourite, while
+the personal feed is still unlearning the old one. Production runs the pass
+nightly, so in practice the two move together instead of the crowd arriving
+in one jump.
 
 One honest caveat belongs here. Getting back ahead of the crowd is quick.
-Getting back to the old concentration is slow. The system remembers about
-ninety days of history, so ten days of devotion to the old favourite does not
-evaporate in two. A sharp mid-semester U-turn is the hardest case this system
-faces. The exploration slot is the fix the design documents planned, and this
-run already includes it. Without it the personalized line recovered to only
-about one card in eight by the end of a two-week window.
+Getting all the way back is slower. The system remembers about ninety days
+of history, so ten days of devotion to the old favourite does not evaporate
+in two. A sharp mid-semester U-turn is the hardest case this system faces.
+The exploration slot is the fix the design documents planned, and this run
+already includes it. Without it, the new topic reached only about one card
+in eight of those users' top ten by the end of a two-week window.
 
-A perfect-knowledge ranker is left off this chart on purpose. Knowing the true
-tastes, it would hand the new topic every one of the ten slots, a 100% line
-that reads as broken and describes a feed nobody wants. Variety is part of a
-good feed even when one topic leads.
+The dashed ceiling knows the true tastes at every moment, so it never dips.
+The gap between it and the personalized line after the shift is the cost of
+having to learn the change from behaviour.
 
 ## The engagement weights, in numbers
 

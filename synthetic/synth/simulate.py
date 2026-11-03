@@ -242,6 +242,12 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *
                          "top10_slots": []} for p in policies},
         "adaptation": {"shift_day": shifted[0].shift_day if shifted else None,
                        "shifted_users": len(shifted),
+                       # The chart's series: the shifted users' top-10 hit rate
+                       # under every policy, the learning chart's measure on the
+                       # people whose taste changed. Exposure (how much of the
+                       # top-10 is their current favourite's topic) is kept for
+                       # the prose; it is a different quantity.
+                       "hit10": {p: [] for p in policies},
                        "exposure": {p: [] for p in exposure_policies}},
         "fit": {},
         # The offline cadence, for the charts' markers. Production runs the pass
@@ -271,6 +277,7 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *
             day_hits = day_top10 = day_pos = day_imp = 0
             day_pairs_right = day_pairs = 0
             exposure_hits = exposure_slots = 0
+            shift_hits = shift_top10 = 0
 
             for user in people:
                 # The schedule is policy-independent: same sessions, same surface,
@@ -325,6 +332,9 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *
                     if position < 10:
                         day_top10 += 1
                         day_hits += int(positive)
+                        if user.new_topic:
+                            shift_top10 += 1
+                            shift_hits += int(positive)
 
                 # Pairwise accuracy: among this session's explicit outcomes, how
                 # often did the ranking put a yes above a no?
@@ -369,6 +379,7 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *
 
             m = out["policies"][policy]
             m["hit10"].append(day_hits / day_top10 if day_top10 else None)
+            out["adaptation"]["hit10"][policy].append(shift_hits / shift_top10 if shift_top10 else None)
             m["engagement"].append(day_pos / day_imp if day_imp else None)
             m["pairwise"].append(day_pairs_right / day_pairs if day_pairs else None)
             m["cum_positives"].append(cum_positives)
@@ -401,18 +412,17 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *
 
 
 def _days_to_adapt(adaptation: dict) -> dict:
-    """Milestones after the shift, in days, on the current-interest exposure.
-    `back_ahead` — the personalized feed again gives the (new) current interest
-    more of the top-10 than the crowd ranking does; right after the shift it is
-    briefly WORSE than the crowd, because it is still confidently serving the
-    old favourite. `recovered` — it reaches half of its own pre-shift level, the
-    feed feeling personal again. `pre_shift` and `floor` are the levels the
-    report quotes."""
+    """Milestones after the shift, in days, on the shifted users' top-10 hit
+    rate. `back_ahead` — the personalized feed again beats the crowd ranking for
+    them; right after the shift it can be WORSE, because it is still confidently
+    serving the old favourite. `recovered` — it is back within a fifth of its
+    own pre-shift level. `pre_shift` and `floor` are the levels the report
+    quotes."""
     shift_day = adaptation["shift_day"]
-    exposure = adaptation["exposure"]
-    if shift_day is None or "personalized" not in exposure or "population" not in exposure:
+    series = adaptation.get("hit10") or {}
+    if shift_day is None or "personalized" not in series or "population" not in series:
         return {"back_ahead": None, "recovered": None, "pre_shift": None, "floor": None}
-    pers, pop = exposure["personalized"], exposure["population"]
+    pers, pop = series["personalized"], series["population"]
     before = [v for v in pers[max(0, shift_day - 3):shift_day] if v is not None]
     pre_shift = sum(before) / len(before) if before else None
     floor = min((v for v in pers[shift_day:shift_day + 3] if v is not None), default=None)
@@ -423,7 +433,7 @@ def _days_to_adapt(adaptation: dict) -> dict:
             continue
         if back_ahead is None and b is not None and a >= b:
             back_ahead = i - shift_day
-        if recovered is None and pre_shift and a >= 0.5 * pre_shift:
+        if recovered is None and pre_shift and a >= 0.8 * pre_shift:
             recovered = i - shift_day
     return {"back_ahead": back_ahead, "recovered": recovered,
             "pre_shift": pre_shift, "floor": floor}
