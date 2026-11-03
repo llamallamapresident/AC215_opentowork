@@ -371,9 +371,13 @@ and `recommender/engagement.py`.
 - **The population prior** is the confidence-weighted mean of users' data means
   (not of their shrunk tastes), so it lives on the evidence scale and a crowd
   shift reaches thin personal tastes by (1 - c) of the change.
-- **Exploration** (the "later" item): categories are spread while evidence is
-  thin (floor 0.2), and every fifth card near the top alternates the category
-  the ranker knows least about with the crowd's best remaining pick.
+- **Exploration** (the "later" item): a user with no evidence (and the crowd
+  ranking) gets slots per category by the Boltzmann rule, share proportional
+  to exp(the crowd's score) with a floor share, so a topic the crowd warms to
+  gains share at every pass; a user with evidence has categories nudged apart
+  with a touch that fades to a 0.2 floor, and on that feed every fifth card
+  near the top alternates the category the ranker knows least about with the
+  crowd's best remaining pick.
 - **Taxonomy slugs** share the bag with keywords, so stub mode still ranks.
 - **Memory** (idea 9): the half-life is 21 days, not 90, a semester scale; and
   each tag keeps the time of its last evidence, so exploration can treat a

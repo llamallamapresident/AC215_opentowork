@@ -1,4 +1,7 @@
-"""CLI: `python -m synth simulate [--users N --events N --days D --seed S --out DIR --quick]`.
+"""CLI: `python -m synth simulate [--users N --events N --days D --seed S --out DIR --quick]`
+and `python -m synth report [--out DIR]`, which rewrites report.md and the charts
+from the results.json already in --out, in a second, no simulation (for prose
+and chart changes).
 
 One command, three scenarios on the same population and seed, three charts:
 
@@ -26,12 +29,21 @@ def main(argv: list[str] | None = None) -> int:
     sim = sub.add_parser("simulate", help="run the three-scenario simulation and write the report")
     sim.add_argument("--users", type=int, default=200)
     sim.add_argument("--events", type=int, default=600)
-    sim.add_argument("--days", type=int, default=21)
+    sim.add_argument("--days", type=int, default=30)
     sim.add_argument("--seed", type=int, default=7)
     sim.add_argument("--out", default=str(Path(__file__).resolve().parents[1] / "results"))
     sim.add_argument("--quick", action="store_true",
                      help="the CI size: 24 users, 160 events, 10 days")
+    rep = sub.add_parser("report", help="rewrite report.md and the charts from --out/results.json, no simulation")
+    rep.add_argument("--out", default=str(Path(__file__).resolve().parents[1] / "results"))
     args = parser.parse_args(argv)
+
+    if args.command == "report":
+        saved = json.loads((Path(args.out) / "results.json").read_text(encoding="utf-8"))
+        head = report.write(saved["learning"], saved["shift"], saved["robustness"],
+                            saved["robustness_right_reference"], args.out)
+        print(json.dumps({"out": str(args.out), "headline": head}, indent=2))
+        return 0
 
     if args.quick:
         args.users, args.events, args.days = 24, 160, 10

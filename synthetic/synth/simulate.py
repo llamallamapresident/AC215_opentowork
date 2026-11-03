@@ -197,18 +197,36 @@ def _rank(policy: str, user: SynthUser, upcoming: list[Event], day: int, now: da
     by_id = {e.id: e for e in upcoming}
     ranked = pecking.rank([e.as_rankable() for e in upcoming], tastes)
     if policy in ("personalized", "population", "static"):
-        # The backend's exploration pass (app/ranking.py): spread categories through
-        # the top while the user's evidence is thin, never below the floor, and keep
-        # every fifth card for something the feed has not shown, so a taste that
-        # changes can still be noticed. bag[0] is the event's category.
+        # The backend's exploration pass (app/ranking.py), mirrored exactly: a user
+        # with no evidence gets slots in proportion to the crowd's tastes (spread);
+        # one with evidence gets categories nudged apart (diversify, fading to a
+        # floor); and every fifth card near the top is a newcomer. bag[0] is the
+        # event's category.
         facet = lambda r: by_id[r["id"]].bag[0]  # noqa: E731
-        ranked = pecking.diversify(ranked, facet, pecking.explore_strength(totals))
-        crowd = None
-        if CROWD_SLOTS and policy == "personalized" and pop:
+        crowd_scores: dict[int, float] = {}
+        if pop:
             crowd_tastes = pecking.Tastes(pecking.Totals(), population=pop)
-            crowd = lambda r: pecking.score(r["tags"], crowd_tastes)  # noqa: E731
-        known = (lambda f: tastes.familiarity(f, now)) if policy == "personalized" else None  # noqa: E731
-        ranked = pecking.explore_slots(ranked, facet, crowd=crowd, known=known)
+            crowd_scores = {r["id"]: pecking.score(r["tags"], crowd_tastes) for r in ranked}
+        strength = pecking.explore_strength(totals)
+        if strength >= 1.0:
+            typical: dict[str, float] = {}
+            if crowd_scores:
+                total: dict[str, float] = {}
+                count: dict[str, int] = {}
+                for r in ranked:
+                    total[facet(r)] = total.get(facet(r), 0.0) + crowd_scores[r["id"]]
+                    count[facet(r)] = count.get(facet(r), 0) + 1
+                typical = {c: total[c] / count[c] for c in total}
+            ranked = pecking.spread(ranked, facet, weight=(lambda c: typical.get(c, 0.0)) if typical else None)
+        else:
+            # The newcomer slot is for a feed ranked by the user's own evidence;
+            # the spread above already keeps every category on a no-evidence feed.
+            ranked = pecking.diversify(ranked, facet, strength)
+            crowd = None
+            if CROWD_SLOTS and policy == "personalized" and crowd_scores:
+                crowd = lambda r: crowd_scores.get(r["id"], 0.0)  # noqa: E731
+            known = (lambda f: tastes.familiarity(f, now)) if policy == "personalized" else None  # noqa: E731
+            ranked = pecking.explore_slots(ranked, facet, crowd=crowd, known=known)
     return [by_id[r["id"]] for r in ranked]
 
 

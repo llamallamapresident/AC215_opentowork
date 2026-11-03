@@ -217,10 +217,10 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
     (out / "results.json").write_text(
         json.dumps({"learning": learning, "shift": shifted, "robustness": robust,
                     "robustness_right_reference": robust_right},
-                   indent=2, default=str), encoding="utf-8")
-    (out / "learning_curve.svg").write_text(svg_learning_curve(learning), encoding="utf-8")
-    (out / "robustness.svg").write_text(svg_robustness(robust, robust_right), encoding="utf-8")
-    (out / "adaptation.svg").write_text(svg_adaptation(shifted), encoding="utf-8")
+                   indent=2, default=str), encoding="utf-8", newline="\n")
+    (out / "learning_curve.svg").write_text(svg_learning_curve(learning), encoding="utf-8", newline="\n")
+    (out / "robustness.svg").write_text(svg_robustness(robust, robust_right), encoding="utf-8", newline="\n")
+    (out / "adaptation.svg").write_text(svg_adaptation(shifted), encoding="utf-8", newline="\n")
     (out / "refit_rescue.svg").unlink(missing_ok=True)  # superseded by robustness.svg
 
     cfg = learning["config"]
@@ -245,24 +245,40 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
     wrong_settled = final_third_mean(wrong)
 
     pers_series = adapt["hit10"]["personalized"]
-    pers_end = (pers_series or [None])[-1]
+    pers_end = final_third_mean(pers_series) if pers_series else None
     back = adapt.get("back_ahead")
     back_text = ("the same day" if back == 0 else f"in {back} day(s)" if back is not None
                  else "at no point in the window")
     pop_series = adapt["hit10"]["population"] or []
-    pop_end = (pop_series or [None])[-1]
-    after_shift = [d for d in _pass_days(shifted) if adapt["shift_day"] is not None and d > adapt["shift_day"]]
+    pop_end = final_third_mean(pop_series) if pop_series else None
+    shift_day = adapt["shift_day"]
+    after_shift = [d for d in _pass_days(shifted) if shift_day is not None and d > shift_day]
     first_pass_after = after_shift[0] if after_shift else None
-    second_pass_after = after_shift[1] if len(after_shift) > 1 else None
-    pop_after_first = (pop_series[first_pass_after + 1]
-                       if first_pass_after is not None and first_pass_after + 1 < len(pop_series) else None)
-    pop_after_second = (pop_series[second_pass_after + 1]
-                        if second_pass_after is not None and second_pass_after + 1 < len(pop_series) else None)
-    third_pass_after = after_shift[2] if len(after_shift) > 2 else None
-    # The crowd table's taste for the season's topic after each post-shift pass.
+    # One row per pass after the shift. A pass labelled day d runs after day d's
+    # browsing, so its table serves days d+1 onward (series index d, since the
+    # series is indexed from day 0), until the next pass. Each row: the table's
+    # taste for the new topic, the share of the crowd's top ten the topic then
+    # gets, and the crowd line's level over those days.
     season = {e["day"]: e["taste"] for e in (shifted.get("offline") or {}).get("season_taste", [])}
-    st = [season.get(d) for d in (first_pass_after, second_pass_after, third_pass_after)]
-    taste_txt = [f"{v:+.2f}" if v is not None else "n/a" for v in st]
+    share_series = (adapt.get("exposure") or {}).get("population") or []
+
+    def _window(series, start, stop):
+        vals = [v for v in series[start:stop] if v is not None]
+        return sum(vals) / len(vals) if vals else None
+
+    pass_rows = []
+    if shift_day is not None and after_shift:
+        edges = after_shift + [len(pop_series)]
+        pass_rows.append(("shift", None, _window(share_series, shift_day, after_shift[0]),
+                          _window(pop_series, shift_day, after_shift[0])))
+        for d, nxt in zip(after_shift, edges[1:]):
+            pass_rows.append((d, season.get(d), _window(share_series, d, nxt), _window(pop_series, d, nxt)))
+    # The crowd line's level in each window, for the sentences below the table.
+    pop_windows = [r[3] for r in pass_rows[1:] if r[3] is not None]
+    share_windows = [r[2] for r in pass_rows[1:] if r[2] is not None]
+    pop_before = pass_rows[0][3] if pass_rows else None
+    share_before = pass_rows[0][2] if pass_rows else None
+    rises = sum(1 for a, b in zip([pop_before] + pop_windows, pop_windows) if a is not None and b > a)
 
     lines = [
         "# What the simulated users show",
@@ -357,32 +373,50 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         f"something the feed has not shown. It is back ahead of the crowd line {back_text}"
         + (f", back within a fifth of its old level in {adapt['recovered']} days,"
            if adapt.get('recovered') is not None else ","),
-        f"and ends the window at {_fmt(pers_end, pct=True)}. The crowd ranking has no per-person",
-        "learning at all. It changes only when an offline pass rebuilds the crowd",
-        "table from what everyone did, and a table built from evidence needs time to",
-        "see new behaviour. And a ranking is a sort. The table's taste for the new",
-        "topic rises a little at every pass, but the shared top ten only changes once",
-        "that taste outranks the campus-wide favourites, free dinners and evening",
-        f"slots. The first pass after the shift (day {first_pass_after}) comes two days later. The",
-        f"table's taste for the new topic reads {taste_txt[0]} after it, and the crowd line stays",
-        f"at {_fmt(pop_after_first, pct=True)}, because the shifted users have barely seen their new topic",
-        f"yet, let alone acted on it. By the next pass (day {second_pass_after}) a week of new behaviour",
-        f"has piled up and the taste reads {taste_txt[1]}, still trailing the favourites, so the",
-        f"crowd line sits at {_fmt(pop_after_second, pct=True)}. At the pass after that (day {third_pass_after}) it reads",
-        f"{taste_txt[2]}, the new topic overtakes, and the shared top ten turns in one step, to",
-        f"{_fmt(pop_end, pct=True)} for these users. The spread keeps any one topic to about a quarter",
-        "of the ten, so the crowd feed stays a crowd feed even then. That is the crowd",
-        "mechanism in one picture. Its table learns gradually, its feed moves in steps,",
-        "and nothing moves at all until a pass rebuilds the table. In the meantime only",
-        "the personal feed moved, and the personal feed also gains from each rebuilt",
-        "table, through the prior it shrinks toward.",
+        f"and settles at {_fmt(pers_end, pct=True)} over the last third of the window. The crowd",
+        "ranking has no per-person learning at all. It changes only when an offline",
+        "pass rebuilds the crowd table from what everyone did, and a table built from",
+        "evidence needs time to see new behaviour. Each pass moves it. The table's",
+        "taste for the new topic rises, the shared feed gives the topic a bigger share",
+        "once that taste clears the crowd's favourites, and the crowd line climbs a",
+        "step. One row per pass.",
+        "",
+        "| pass | the table's taste for the new topic | the new topic's share of the crowd's top ten | crowd line until the next pass |",
+        "|---|---|---|---|",
+    ]
+    for day, taste, share, level in pass_rows:
+        label = "just after the shift" if day == "shift" else f"day {day}"
+        taste_s = "not rebuilt yet" if taste is None else f"{taste:+.2f}"
+        lines.append(f"| {label} | {taste_s} | {_fmt(share, pct=True)} | {_fmt(level, pct=True)} |")
+    lines += [
+        "",
+        f"The first pass after the shift (day {first_pass_after}) comes only two days later. The table",
+        "has seen two days of new behaviour against weeks of old, so it moves least.",
+        "Each later pass has a week more of evidence behind it and moves further.",
+        "The first two passes lift the table's taste for the new topic from disliked",
+        "to merely ignored, and an ignored topic earns one card in ten, the same one",
+        "card a disliked topic gets from the floor share. A ten-card feed moves in",
+        "whole cards, so the share column holds still there. The crowd line still",
+        "edges up at those passes, because the same table cools on the old",
+        "favourites these users have gone off, and those cards give way to ones the",
+        "users like at their usual rate. Once the new topic's taste clears the",
+        "favourites, its share jumps and the crowd line climbs with it.",
+        f"The crowd line rises at {rises} of the {len(pop_windows)} passes after the shift, and the share",
+        f"of the new topic in its top ten goes from {_fmt(share_before, pct=True)} just after the shift to",
+        f"{_fmt(share_windows[-1] if share_windows else None, pct=True)} at the end. The feed stays a",
+        "mix even then, because a crowd feed serves the whole campus and the share",
+        "follows the crowd's taste rather than any one person's. That is the crowd",
+        "mechanism in one picture. Its table learns gradually, its feed follows the",
+        "table at every pass, and nothing moves at all between passes. In the",
+        "meantime only the personal feed moved, and the personal feed also gains from",
+        "each rebuilt table, through the prior it shrinks toward.",
     ]
     if pop_end is not None and pers_end is not None and pop_end > pers_end + 0.03:
         lines += [
             "",
-            "At the very end the crowd line even passes the personal one. The flipped",
-            "table hands those users a feed that is almost all their new favourite, while",
-            "the personal feed is still unlearning the old one. Production runs the pass",
+            "At the very end the crowd line even passes the personal one. The rebuilt",
+            "table hands those users a feed full of their new favourite, while the",
+            "personal feed is still unlearning the old one. Production runs the pass",
             "nightly, so in practice the two move together instead of the crowd arriving",
             "in one jump.",
         ]
@@ -441,5 +475,5 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         "",
     ]
     (out / "report.md").write_text("\n".join(line for line in lines if line is not None),
-                                   encoding="utf-8")
+                                   encoding="utf-8", newline="\n")
     return head

@@ -133,15 +133,16 @@ def test_engagement_rate_lifts(sim):
 
 def test_adapts_to_interest_shift(shift_sim):
     """The adaptation chart's shape: high before the shift, a hard drop at it,
-    then the personalized feed recovers within a school week while the crowd
-    ranking moves only at the next offline pass, and only a little."""
+    then the personalized feed recovers within about ten days, while the crowd
+    ranking moves only at the offline passes, a step at a time."""
     adapt = shift_sim["adaptation"]
     shift_day = adapt["shift_day"]
     pers = adapt["hit10"]["personalized"]
     rand = adapt["hit10"]["random"]
     assert adapt["pre_shift"] is not None and adapt["floor"] is not None
     assert adapt["floor"] < adapt["pre_shift"] - 0.1      # the shift really drops it
-    assert adapt["back_ahead"] is not None and adapt["back_ahead"] <= 6
+    assert adapt["back_ahead"] is not None and adapt["back_ahead"] <= 10
+    assert adapt["recovered"] is not None and adapt["recovered"] <= 12
     # The climb is real but the old devotion is slow to unlearn (ninety-day
     # memory, ten days of goings): the end of the window is well off the floor.
     assert pers[-1] >= adapt["floor"] + 0.1
@@ -233,7 +234,7 @@ def test_the_charts_agree_with_each_other(sim, shift_sim):
     pers = shift_sim["adaptation"]["hit10"]["personalized"]
     orc = shift_sim["adaptation"]["hit10"]["oracle"]
     assert final_third_mean(pop) < final_third_mean(sim["policies"]["population"]["hit10"]) + 0.1
-    assert pers[-1] >= pop[-1] - 0.03
+    assert final_third_mean(pers) > final_third_mean(pop) + 0.05   # settled, the personal feed leads
     assert abs(_mean(orc[shift_day:]) - _mean(orc[:shift_day])) < 0.08
     # The crowd table is built from evidence, so it lags: its taste for the
     # season's topic rises across the passes after the shift. The crowd FEED is
@@ -246,5 +247,18 @@ def test_the_charts_agree_with_each_other(sim, shift_sim):
     season = {e["day"]: e["taste"] for e in shift_sim["offline"]["season_taste"]}
     tastes = [season[d] for d in passes if d in season]
     assert len(tastes) >= 2 and tastes[-1] > tastes[0] + 0.1      # the table learns, gradually
-    assert pop[-1] > _mean(pop[shift_day:passes[-1]]) + 0.05        # the feed turns, eventually
-    assert pop[-1] < final_third_mean(sim["policies"]["personalized"]["hit10"])  # and stays a crowd feed
+    # The crowd feed follows its table at EVERY pass: the new topic's share of
+    # the shifted users' top ten never falls from one pass window to the next,
+    # and the crowd line's level over the windows climbs overall and never drops
+    # by more than noise. (A pass labelled day d serves days d onward, 0-based.)
+    share = shift_sim["adaptation"]["exposure"]["population"]
+    edges = [shift_day] + passes + [len(pop)]
+    share_windows = [_mean(share[a:b]) for a, b in zip(edges, edges[1:])]
+    level_windows = [_mean(pop[a:b]) for a, b in zip(edges, edges[1:])]
+    for earlier, later in zip(share_windows, share_windows[1:]):
+        assert later >= earlier - 0.005
+    for earlier, later in zip(level_windows, level_windows[1:]):
+        assert later >= earlier - 0.02
+    assert level_windows[-1] > level_windows[0] + 0.08              # the feed turns, visibly
+    assert sum(1 for a, b in zip(level_windows, level_windows[1:]) if b > a + 0.01) >= 3  # at several passes
+    assert final_third_mean(pop) < final_third_mean(sim["policies"]["personalized"]["hit10"])  # and stays a crowd feed

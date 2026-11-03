@@ -89,13 +89,28 @@ def test_familiarity_fades_so_a_judged_category_gets_a_second_look():
     assert fresh.evidence("wellness")[1] > 0.3               # the taste itself still remembers
 
 
-def test_with_no_evidence_the_spread_reaches_the_whole_list():
+def test_spread_allocates_slots_in_proportion_to_the_crowds_taste():
     """A topic that owns the top twenty on its own must not own the feed for a
-    user with no history: the search runs past the lookahead to the end."""
-    others = [ev(20 + i, f) for i, f in enumerate(["social", "arts", "career"] * 3, start=1)]
+    user with no history. With equal crowd weights the categories alternate. The
+    weights are crowd scores on the ladder scale and shares follow the Boltzmann
+    rule at half a ladder step: a half-step lead is e times the share, so a topic
+    the crowd leans to (+0.5) against two it ignores (0) takes about half the
+    slots, and a topic the crowd dislikes (-2) sits at the floor share but is
+    still in the first thirty."""
+    others = [ev(20 + i, f) for i, f in enumerate(["social", "arts", "career"] * 6, start=1)]
     ranked = [ev(i, "wellness") for i in range(1, 21)] + others
-    out = [FACET(e) for e in pecking.diversify(ranked, FACET, strength=1.0)]
-    assert out[:4] == ["wellness", "social", "arts", "career"]
-    assert out[:8].count("wellness") == 2       # one in four, as the window of three allows
+    even = [FACET(e) for e in pecking.spread(ranked, FACET)]
+    assert sorted(even[:4]) == ["arts", "career", "social", "wellness"]
+    keen = {"wellness": 0.5, "social": 0.0, "arts": 0.0, "career": -2.0}
+    out = [FACET(e) for e in pecking.spread(ranked, FACET, weight=keen.get)]
+    top12 = out[:12]
+    assert top12.count("wellness") >= 5 and top12.count("wellness") <= 8   # about half
+    assert "career" in out[:30]                                            # the floor keeps it in
+    # Shares are continuous and absolute, so a disliked topic that becomes less
+    # disliked gains share before the crowd likes it at all.
+    warming = dict(keen, career=-0.5)
+    assert [FACET(e) for e in pecking.spread(ranked, FACET, weight=warming.get)][:30].count("career")         > out[:30].count("career")
+    assert out.index("wellness") == 0                                      # rank order within a category
+    assert sorted(e["id"] for e in pecking.spread(ranked, FACET)) == sorted(e["id"] for e in ranked)
     light = [FACET(e) for e in pecking.diversify(ranked, FACET, strength=0.2)]
     assert light[:8].count("wellness") == 8     # an established user keeps the light touch

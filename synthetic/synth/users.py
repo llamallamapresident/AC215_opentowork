@@ -121,7 +121,7 @@ def population(n: int, days: int, seed: int,
     learning story can be read without the shift's discontinuity on top."""
     users = []
     names = list(ARCHETYPES)
-    shift_day = days // 2  # one fixed shift day makes time-to-adapt measurable
+    shift_day = min(10, days // 2)  # one fixed shift day makes time-to-adapt measurable
     # The shift is seasonal, not private: the users who shift mostly pick up the
     # SAME new topic (career-fair season, election week), the way a campus moves.
     # That is what gives the crowd's offline pass something to notice; a scatter

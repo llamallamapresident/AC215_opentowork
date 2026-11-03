@@ -62,17 +62,24 @@ it every four days so each pass lands as a visible step, and never on the day
 the tastes shift.
 
 Current headline numbers live in [results/report.md](results/report.md), with
-seed 7, 200 users, 600 events and 21 days, about a minute of pure Python for
-all scenarios. Personalized settles near 48 percent against 33 percent for the
-best single feed, 24 percent for random order and 55 percent for the ceiling.
-With learning on, a right start settles at 48 percent and a wrong start at 47,
-while the fixed rankings that never learn settle at 33 percent (started right) and
-22 percent (started wrong). After the mid-run shift, most of the campus taking
-up the same new topic at once, the personal feed falls to 10 percent, below
-random, then is back ahead of the crowd ranking in 6 days and within a fifth of its
-old level in 10, ending at 41 percent. The crowd ranking moves only when
-an offline pass rebuilds its table, and turns in one step to 36 percent on the
-last day.
+seed 7, 200 users, 600 events and 30 days, a few minutes of pure Python for
+all scenarios. `uv run python -m synth report` rewrites the report and the
+charts from the saved `results.json` in a second, for prose or chart changes.
+The tests rerun the same four scenarios. After a `simulate` run,
+`SYNTH_RESULTS=results/results.json uv run pytest` lets them load those runs
+instead of repeating them, which is what to do locally. CI leaves it unset. Personalized settles near 49 percent against 35 percent for the
+best single feed, 25 percent for random order and 56 percent for the ceiling.
+With learning on, a right start settles at 48 percent and a wrong start at 50,
+while the fixed rankings that never learn settle at 35 percent (started right) and
+21 percent (started wrong). After the mid-run shift, most of the campus taking
+up the same new topic at once, the personal feed falls to 13 percent, below random, then is back
+ahead of the crowd ranking in 9 days and within a fifth of its old level in
+10, and settles near 49 percent over the last ten days. The crowd
+ranking moves only when an offline pass rebuilds its table. It climbs at each
+pass as the table warms to the new topic, a little at the first two passes and
+in bigger steps once the topic clears the crowd's old favourites, from 23 percent
+just after the shift to 36 percent over the last ten days, still well under the
+personal feed.
 
 ## What this cannot prove
 

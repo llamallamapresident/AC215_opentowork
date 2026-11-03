@@ -36,6 +36,7 @@ __all__ = [
     "LADDER", "Knobs", "DEFAULT", "Totals", "TagTotals", "Tastes",
     "resolve", "decay_factor", "decay", "update", "retract", "rebuild", "centre", "score", "rank",
     "update_value", "retract_value", "rebuild_values", "explore_strength", "diversify", "explore_slots",
+    "spread",
 ]
 
 # The ladder (2.1). Values, never changed by decay.
@@ -496,16 +497,13 @@ def diversify(events: list[Mapping], facet: Callable[[Mapping], str | None],
     Walk the ranked order; at each position prefer the highest-ranked remaining
     event whose facet has not appeared among the last `window` picks, looking at
     most `strength * lookahead` places down before giving up and taking the top
-    one anyway. With no evidence at all (strength 1: a brand-new user, or the
-    crowd ranking everyone sees before they have a history) variety is the whole
-    point, so the search runs through the entire list and no category can take
-    more than one card in `window + 1`; with a lookahead of twelve, a topic that
-    happens to fill the top twenty on its own would otherwise fill the feed.
-    An event with facet None is never penalised (and never counts as a repeat),
-    so a list with no facets comes back untouched. At strength 0 this is the
-    identity; it never drops an event, only delays some.
+    one anyway. A light touch for users with evidence; a user with none at all
+    gets `spread` instead, which allocates by the crowd's tastes. An event with
+    facet None is never penalised (and never counts as a repeat), so a list with
+    no facets comes back untouched. At strength 0 this is the identity; it never
+    drops an event, only delays some.
     """
-    depth = len(events) if strength >= 1.0 else int(round(strength * lookahead))
+    depth = int(round(strength * lookahead))
     if depth <= 0 or len(events) <= 1:
         return list(events)
     remaining = list(events)
@@ -589,3 +587,65 @@ def explore_slots(events: list[Mapping], facet: Callable[[Mapping], str | None],
         if f is not None:
             seen.add(f)
     return picks
+
+
+def spread(events: list[Mapping], facet: Callable[[Mapping], str | None],
+           weight: Callable[[str], float] | None = None, floor: float = 0.08,
+           temperature: float = 0.5) -> list[Mapping]:
+    """The feed for someone with no evidence (a brand-new user, or the crowd
+    ranking everyone starts on): slots go to categories in PROPORTION to how much
+    the crowd likes them, each category contributing its own events in rank order.
+
+    `weight(facet)` is the crowd's score for the category: the crowd's mean
+    score over the category's events, on the ladder scale (interested +1,
+    ignored 0, disliked -2), negatives included. A category's share is
+    exp(score / temperature), the Boltzmann rule, so shares are continuous and
+    absolute: a topic the crowd dislikes less than before gains share before
+    the crowd likes it at all, and the mapping does not depend on which other
+    categories happen to be present. The default temperature, half a ladder
+    step, gives a category the crowd is interested in about seven times the
+    slots of one it ignores, and one it dislikes falls to the floor. Every
+    category with events present keeps at least `floor` of the top share, so
+    breadth survives however cold the crowd is on a topic. Without `weight` every category gets an equal share.
+    Smooth weighted round robin (each step every category earns its weight,
+    the richest spends the total), so the mix is steady along the list, not
+    front-loaded.
+
+    Proportional rather than capped: as the crowd's taste for a topic rises
+    across offline passes, its share of the shared feed rises with it at every
+    pass, instead of jumping from one slot to a quota the day its score
+    overtakes a neighbour's. Events with facet None keep their rank positions.
+    O(n * categories).
+    """
+    queues: dict[str, list[Mapping]] = {}
+    slots: list[str | None] = []
+    for e in events:
+        f = facet(e)
+        slots.append(f)
+        if f is not None:
+            queues.setdefault(f, []).append(e)
+    if len(queues) <= 1:
+        return list(events)
+    if weight is None:
+        weights = {f: 1.0 for f in queues}
+    else:
+        hi = max(weight(f) for f in queues)
+        shares = {f: math.exp((weight(f) - hi) / temperature) for f in queues}  # the top share is 1
+        weights = {f: max(floor, s) for f, s in shares.items()}
+    credit = {f: 0.0 for f in queues}
+    total = sum(weights.values())
+    out: list[Mapping] = []
+    unfaceted = [e for e in events if facet(e) is None]
+    u = 0
+    for slot_facet in slots:
+        if slot_facet is None:
+            out.append(unfaceted[u])
+            u += 1
+            continue
+        live = [f for f in queues if queues[f]]
+        for f in live:
+            credit[f] += weights[f]
+        chosen = max(live, key=lambda f: (credit[f], -len(out)))
+        credit[chosen] -= sum(weights[f] for f in live)
+        out.append(queues[chosen].pop(0))
+    return out

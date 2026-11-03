@@ -218,6 +218,20 @@ def tastes_for(conn, user_id: int, now: datetime | None = None) -> pecking.Taste
     return pecking.Tastes(totals, population=population(conn))
 
 
+def _typical_by_category(rows: list[dict], scores: dict[int, float]) -> dict[str, float]:
+    """The crowd's mean score over each category's rows: how the crowd rates the
+    category itself, which the spread turns into its share. (The best row's
+    score would say more about that row's other tags than about the category.)"""
+    total: dict[str, float] = {}
+    count: dict[str, int] = {}
+    for r in rows:
+        cat = _category_of_row(r)
+        if cat is not None:
+            total[cat] = total.get(cat, 0.0) + scores.get(r["id"], 0.0)
+            count[cat] = count.get(cat, 0) + 1
+    return {cat: total[cat] / count[cat] for cat in total}
+
+
 def _category_of_row(row: dict) -> str | None:
     """The row's primary category slug, the facet the exploration pass spreads."""
     for tag in row.get("tags_json") or []:
@@ -253,19 +267,30 @@ def ranked(conn, user_id: int, rows: list[dict], now: datetime | None = None) ->
     else:
         ordered = rows
     before = {row["id"]: i for i, row in enumerate(ordered)}
-    strength = pecking.explore_strength(totals)
-    if strength > 0:
-        ordered = pecking.diversify(ordered, _category_of_row, strength)
-    # And every fifth card near the top is a newcomer, alternating something the
-    # feed has not shown with the crowd's best remaining pick: the way a changed
-    # taste, or a campus-wide shift the user has no evidence for yet, gets on screen.
-    crowd = None
+    # The crowd's score for every row, once: what the spread, the crowd-pick slot
+    # and the provenance mark read.
+    crowd_scores: dict[int, float] = {}
     if tastes.population:
         crowd_tastes = pecking.Tastes(pecking.Totals(), population=tastes.population)
-        bags = {r["id"]: bag_of_row(r) for r in ordered}
-        crowd = lambda row: pecking.score(bags[row["id"]], crowd_tastes)  # noqa: E731
-    known = lambda category: tastes.familiarity(category, now)  # noqa: E731  evidence, faded by its age
-    ordered = pecking.explore_slots(ordered, _category_of_row, crowd=crowd, known=known)
+        crowd_scores = {r["id"]: pecking.score(bag_of_row(r), crowd_tastes) for r in ordered}
+    strength = pecking.explore_strength(totals)
+    if strength >= 1.0:
+        # No evidence at all: slots go to categories by the crowd's typical score
+        # for the category's events (equal shares when there is no crowd table
+        # yet). The spread IS this feed's exploration: every category keeps a
+        # floor share, so the newcomer slot below would only duplicate it and
+        # hide how the shares move as the crowd's table moves.
+        typical = _typical_by_category(ordered, crowd_scores) if crowd_scores else {}
+        ordered = pecking.spread(ordered, _category_of_row, weight=(lambda c: typical.get(c, 0.0)) if typical else None)
+    else:
+        ordered = pecking.diversify(ordered, _category_of_row, strength)
+        # And every fifth card near the top is a newcomer, alternating a category
+        # the ranker knows least about with the crowd's best remaining pick: the
+        # way a changed taste, or a campus-wide shift the user has no evidence
+        # for yet, gets on screen.
+        crowd = (lambda row: crowd_scores.get(row["id"], 0.0)) if crowd_scores else None  # noqa: E731
+        known = lambda category: tastes.familiarity(category, now)  # noqa: E731  evidence, faded by its age
+        ordered = pecking.explore_slots(ordered, _category_of_row, crowd=crowd, known=known)
     for i, row in enumerate(ordered):
         reason = reasons.get(row["id"])
         # Explore marks diversify's own picks: a category-carrying card pulled up

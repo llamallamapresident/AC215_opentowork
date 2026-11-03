@@ -1,10 +1,10 @@
 # What the simulated users show
 
-Rerun it with `python -m synth simulate --users 200 --events 600 --days 21 --seed 7`. The same seed reproduces every number.
+Rerun it with `python -m synth simulate --users 200 --events 600 --days 30 --seed 7`. The same seed reproduces every number.
 
 We cannot measure the recommender on real users yet, so we measure it on
 simulated ones. Each simulated user is given tastes we chose, so we always know
-what they truly want. For 21 days they browse a made-up calendar of campus
+what they truly want. For 30 days they browse a made-up calendar of campus
 events while the real recommender code learns from what they do. Because the
 truth is known, every ranking method can be scored exactly. The report asks
 three questions and gives each one a chart.
@@ -30,7 +30,7 @@ lines are caused by the ordering and nothing else.
 | starts wrong, fixed | the same fixed ranking seeded with the wrong guess. It never learns either, so the mistake never heals. |
 
 On day 0 the two wrong-start lines serve the same academic-heavy feed and
-score about 19.8%, clearly under both right-start lines. The
+score about 19.9%, clearly under both right-start lines. The
 mistake has a real cost. The two fixed lines then hold their level for the
 whole run, one right and one wrong, because nothing in them ever changes.
 
@@ -40,9 +40,9 @@ seeded guess in their personal feed, click by click, from the first
 session. And at each offline pass the system recomputes its picture of the
 crowd from what people actually did, which simply replaces the wrong table. By day 5
 the wrong start has caught the right start, and from there the two learning
-lines run together, settling at 47.0% and 47.9%. Both end well
-above the fixed lines, 33.3% for the one that started right and
-21.9% for the one that started wrong, because a feed tuned to each
+lines run together, settling at 49.6% and 48.3%. Both end well
+above the fixed lines, 35.0% for the one that started right and
+20.8% for the one that started wrong, because a feed tuned to each
 person beats even the best single feed.
 
 The lesson is simple. A wrong guess is survivable when the system keeps
@@ -68,36 +68,54 @@ same measure as the first chart, the share of their top ten they went on to
 act on, and the same two bounds.
 
 Read the shape left to right. Before the shift the personalized line climbs
-to about 47.8% as it learns each person's favourite, well above the
+to about 45.6% as it learns each person's favourite, well above the
 crowd line, which only knows what the campus as a whole likes. At the shift
 both lines drop, and for a while both sit below the random line. A feed full
 of a topic its reader has gone off does worse than chance. The personalized
-line falls furthest, to 9.5%, because it is the one confidently
+line falls furthest, to 12.7%, because it is the one confidently
 serving the old favourite. Neither falls to zero, because some cards still
 suit these users for other reasons, a free dinner, an evening slot.
 
 Then the two lines part ways. The personalized feed learns from each user's
 new clicks, helped by the exploration slot, which keeps one card in five for
-something the feed has not shown. It is back ahead of the crowd line in 6 day(s), back within a fifth of its old level in 10 days,
-and ends the window at 41.1%. The crowd ranking has no per-person
-learning at all. It changes only when an offline pass rebuilds the crowd
-table from what everyone did, and a table built from evidence needs time to
-see new behaviour. And a ranking is a sort. The table's taste for the new
-topic rises a little at every pass, but the shared top ten only changes once
-that taste outranks the campus-wide favourites, free dinners and evening
-slots. The first pass after the shift (day 12) comes two days later. The
-table's taste for the new topic reads -0.14 after it, and the crowd line stays
-at 21.3%, because the shifted users have barely seen their new topic
-yet, let alone acted on it. By the next pass (day 16) a week of new behaviour
-has piled up and the taste reads +0.03, still trailing the favourites, so the
-crowd line sits at 22.1%. At the pass after that (day 20) it reads
-+0.24, the new topic overtakes, and the shared top ten turns in one step, to
-35.5% for these users. The spread keeps any one topic to about a quarter
-of the ten, so the crowd feed stays a crowd feed even then. That is the crowd
-mechanism in one picture. Its table learns gradually, its feed moves in steps,
-and nothing moves at all until a pass rebuilds the table. In the meantime only
-the personal feed moved, and the personal feed also gains from each rebuilt
-table, through the prior it shrinks toward.
+something the feed has not shown. It is back ahead of the crowd line in 9 day(s), back within a fifth of its old level in 10 days,
+and settles at 48.5% over the last third of the window. The crowd
+ranking has no per-person learning at all. It changes only when an offline
+pass rebuilds the crowd table from what everyone did, and a table built from
+evidence needs time to see new behaviour. Each pass moves it. The table's
+taste for the new topic rises, the shared feed gives the topic a bigger share
+once that taste clears the crowd's favourites, and the crowd line climbs a
+step. One row per pass.
+
+| pass | the table's taste for the new topic | the new topic's share of the crowd's top ten | crowd line until the next pass |
+|---|---|---|---|
+| just after the shift | not rebuilt yet | 11.0% | 23.4% |
+| day 12 | -0.18 | 10.9% | 25.2% |
+| day 16 | +0.01 | 11.2% | 26.5% |
+| day 20 | +0.23 | 27.9% | 32.7% |
+| day 24 | +0.39 | 36.3% | 38.3% |
+| day 28 | +0.40 | 37.1% | 36.7% |
+
+The first pass after the shift (day 12) comes only two days later. The table
+has seen two days of new behaviour against weeks of old, so it moves least.
+Each later pass has a week more of evidence behind it and moves further.
+The first two passes lift the table's taste for the new topic from disliked
+to merely ignored, and an ignored topic earns one card in ten, the same one
+card a disliked topic gets from the floor share. A ten-card feed moves in
+whole cards, so the share column holds still there. The crowd line still
+edges up at those passes, because the same table cools on the old
+favourites these users have gone off, and those cards give way to ones the
+users like at their usual rate. Once the new topic's taste clears the
+favourites, its share jumps and the crowd line climbs with it.
+The crowd line rises at 4 of the 5 passes after the shift, and the share
+of the new topic in its top ten goes from 11.0% just after the shift to
+37.1% at the end. The feed stays a
+mix even then, because a crowd feed serves the whole campus and the share
+follows the crowd's taste rather than any one person's. That is the crowd
+mechanism in one picture. Its table learns gradually, its feed follows the
+table at every pass, and nothing moves at all between passes. In the
+meantime only the personal feed moved, and the personal feed also gains from
+each rebuilt table, through the prior it shrinks toward.
 
 One honest caveat belongs here. Getting back ahead of the crowd is quick.
 Getting all the way back is slower. The system remembers about three weeks of
@@ -113,21 +131,21 @@ having to learn the change from behaviour.
 
 ## The engagement weights, in numbers
 
-The last refit of the no-shift run happened on day 20. It read
-1500 shown event-and-user pairs, of which 729 ended in a
+The last refit of the no-shift run happened on day 28. It read
+1500 shown event-and-user pairs, of which 723 ended in a
 like or a save. The refit barely moved the hand-set starting weights, which
 is the quiet good news of this report. The guesses were close to what the
 data says.
 
 | signal | starting weight | refit weight |
 |---|---|---|
-| bias | -1.40 | -1.66 |
-| dwell | +1.60 | +1.42 |
-| detail | +1.30 | +1.20 |
-| link | +2.00 | +1.77 |
+| bias | -1.40 | -1.65 |
+| dwell | +1.60 | +1.46 |
+| detail | +1.30 | +1.22 |
+| link | +2.00 | +1.80 |
 | pass_ | -2.20 | -2.18 |
-| seen_unmoved | -0.80 | -0.74 |
-| rank | -0.35 | -0.47 |
+| seen_unmoved | -0.80 | -0.72 |
+| rank | -0.35 | -0.48 |
 
 ## What this cannot prove
 
