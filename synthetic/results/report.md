@@ -6,6 +6,9 @@ Five ranking policies over the identical simulated population (same users, same
 session schedule, same reaction dice): the gap between **personalized** and
 **population** is the gain from personalization over the best uniform treatment;
 **oracle** (true tastes) is the ceiling; **chronological** is the app before this work.
+The chart shows four: chronological tracks population so closely here (see the
+limitations) that drawing it only buried the baselines; the table keeps it. Dashed
+lines are the bounds (the random floor, the oracle ceiling), solid the contenders.
 
 ![Learning curves](learning_curve.svg)
 

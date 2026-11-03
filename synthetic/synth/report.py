@@ -9,19 +9,28 @@ from pathlib import Path
 
 from .metrics import headline
 
-# One colour per policy, mid-lightness so they read on light and dark themes.
+# One colour per policy, one hex serving GitHub's light and dark page alike.
+# The chromatic three pass every check of the dataviz validator on both surfaces
+# (CVD ΔE >= 25 on the worst pair, >= 3:1 contrast); the two reference bounds
+# (random floor, oracle ceiling) are additionally dashed, so identity never
+# rides on hue alone. Chronological is left off the chart deliberately: it sits
+# on top of population here (see the report's limitations) and a third line in
+# the same band was what made the curves unreadable.
+PLOTTED = ("random", "population", "personalized", "oracle")
 COLOURS = {
-    "random": "#9ca3af", "chronological": "#e8a33d", "population": "#4e8fd9",
-    "personalized": "#2eaf7d", "oracle": "#a06cd5",
+    "random": "#898781", "population": "#e25f2b",
+    "personalized": "#2a78d6", "oracle": "#7c6ce0",
 }
+DASHED = {"random", "oracle"}  # bounds, not contenders
+MUTED = "#898781"  # axis/label ink, legible on both themes
 
 
 def svg_learning_curve(results: dict, metric: str = "hit10",
                        width: int = 720, height: int = 360) -> str:
     days = results["config"]["days"]
-    pad_l, pad_r, pad_t, pad_b = 48, 150, 24, 36
+    pad_l, pad_r, pad_t, pad_b = 48, 128, 24, 36
     plot_w, plot_h = width - pad_l - pad_r, height - pad_t - pad_b
-    series = {p: m[metric] for p, m in results["policies"].items()}
+    series = {p: results["policies"][p][metric] for p in PLOTTED if p in results["policies"]}
     top = max((v for s in series.values() for v in s if v is not None), default=1.0)
     top = max(0.2, min(1.0, top * 1.15))
 
@@ -38,30 +47,45 @@ def svg_learning_curve(results: dict, metric: str = "hit10",
         grid.append(f'<line x1="{pad_l}" y1="{y(v):.1f}" x2="{pad_l + plot_w}" y2="{y(v):.1f}" '
                     f'stroke="#88888833" stroke-width="1"/>')
         labels.append(f'<text x="{pad_l - 6}" y="{y(v) + 4:.1f}" text-anchor="end" '
-                      f'font-size="11" fill="#888888">{v:.1f}</text>')
+                      f'font-size="11" fill="{MUTED}">{v:.1f}</text>')
         v += step
     for d in range(0, days, 2):
         labels.append(f'<text x="{x(d):.1f}" y="{height - 14}" text-anchor="middle" '
-                      f'font-size="11" fill="#888888">{d}</text>')
+                      f'font-size="11" fill="{MUTED}">{d}</text>')
+
+    # Direct labels at each line's end, nudged apart when two lines finish close.
+    ends = {}
+    for policy, s in series.items():
+        last = next((v for v in reversed(s) if v is not None), None)
+        ends[policy] = y(last) if last is not None else pad_t + plot_h
+    order = sorted(series, key=lambda p: ends[p])
+    label_y = dict.fromkeys(order, 0.0)
+    prev = -1e9
+    for policy in order:
+        label_y[policy] = max(ends[policy], prev + 16.0)
+        prev = label_y[policy]
 
     lines, legend = [], []
-    for i, (policy, s) in enumerate(series.items()):
+    for policy, s in series.items():
         pts = " ".join(f"{x(d):.1f},{y(v):.1f}" for d, v in enumerate(s) if v is not None)
+        dash = ' stroke-dasharray="6 5"' if policy in DASHED else ""
+        wide = 3 if policy == "personalized" else 2.5
         lines.append(f'<polyline points="{pts}" fill="none" stroke="{COLOURS[policy]}" '
-                     f'stroke-width="2.5" stroke-linejoin="round"/>')
-        ly = pad_t + 16 + i * 20
-        legend.append(f'<line x1="{pad_l + plot_w + 12}" y1="{ly - 4}" x2="{pad_l + plot_w + 34}" '
-                      f'y2="{ly - 4}" stroke="{COLOURS[policy]}" stroke-width="3"/>')
-        legend.append(f'<text x="{pad_l + plot_w + 40}" y="{ly}" font-size="12" '
-                      f'fill="#888888">{policy}</text>')
+                     f'stroke-width="{wide}" stroke-linejoin="round"{dash}/>')
+        ly = label_y[policy]
+        legend.append(f'<line x1="{pad_l + plot_w + 8}" y1="{ly:.1f}" x2="{pad_l + plot_w + 28}" '
+                      f'y2="{ly:.1f}" stroke="{COLOURS[policy]}" stroke-width="{wide}"{dash}/>')
+        legend.append(f'<text x="{pad_l + plot_w + 34}" y="{ly + 4:.1f}" font-size="12" '
+                      f'fill="{MUTED}">{policy}</text>')
 
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
         f'font-family="system-ui, sans-serif">\n'
-        f'<text x="{pad_l}" y="{pad_t - 8}" font-size="12" fill="#888888">'
-        f'hit-rate@10 by day (positives per top-10 card shown)</text>\n'
+        f'<text x="{pad_l}" y="{pad_t - 8}" font-size="12" fill="{MUTED}">'
+        f'hit-rate@10 by day (positives per top-10 card shown); dashed = bounds, '
+        f'chronological &#8776; population, left off for legibility</text>\n'
         f'<text x="{(pad_l + plot_w) / 2:.0f}" y="{height - 2}" text-anchor="middle" '
-        f'font-size="11" fill="#888888">day</text>\n'
+        f'font-size="11" fill="{MUTED}">day</text>\n'
         + "\n".join(grid + labels + lines + legend) + "\n</svg>\n"
     )
 
@@ -98,6 +122,9 @@ def write(results: dict, out_dir: str | Path) -> dict:
         "session schedule, same reaction dice): the gap between **personalized** and",
         "**population** is the gain from personalization over the best uniform treatment;",
         "**oracle** (true tastes) is the ceiling; **chronological** is the app before this work.",
+        "The chart shows four: chronological tracks population so closely here (see the",
+        "limitations) that drawing it only buried the baselines; the table keeps it. Dashed",
+        "lines are the bounds (the random floor, the oracle ceiling), solid the contenders.",
         "",
         "![Learning curves](learning_curve.svg)",
         "",
