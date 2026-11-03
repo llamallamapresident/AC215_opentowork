@@ -1,38 +1,48 @@
-"""Write the results: report.md (the story), results.json (the numbers),
-learning_curve.svg (the picture; a separate file because GitHub strips inline
-SVG from Markdown, and hand-rolled because a plotting dependency buys nothing
-a few polylines don't)."""
+"""Write the results: report.md (the story), results.json (the numbers), and the
+three charts (separate SVG files because GitHub strips inline SVG from Markdown,
+hand-rolled because a plotting dependency buys nothing a few polylines don't).
+
+One chart per question, so no chart answers two:
+
+    learning_curve.svg  does personalization learn? (the no-shift run)
+    refit_rescue.svg    does the weight refit matter? (shipped vs naive priors)
+    adaptation.svg      does it follow a taste that changes? (the shift run)
+"""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from .metrics import headline
+from .metrics import final_third_mean, headline
 
 # One colour per policy, one hex serving GitHub's light and dark page alike.
 # The chromatic three pass every check of the dataviz validator on both surfaces
-# (CVD ΔE >= 25 on the worst pair, >= 3:1 contrast); the two reference bounds
+# (CVD ΔE >= 25 on the worst pair, >= 3:1 contrast); the reference bounds
 # (random floor, oracle ceiling) are additionally dashed, so identity never
-# rides on hue alone. Chronological is left off the chart deliberately: it sits
-# on top of population here (see the report's limitations) and a third line in
-# the same band was what made the curves unreadable.
-PLOTTED = ("random", "population", "personalized", "oracle")
+# rides on hue alone. Chronological is left off the charts deliberately: it sits
+# in the same band as random and only crowded the baselines; the table keeps it.
 COLOURS = {
     "random": "#898781", "population": "#e25f2b",
     "personalized": "#2a78d6", "oracle": "#7c6ce0",
+    # The wrong-priors chart has no population/random lines, so it reuses the
+    # orange for its contender and the gray-dashed convention for its bound.
+    "naive priors": "#e25f2b", "naive, never refit": "#898781",
 }
-DASHED = {"random", "oracle"}  # bounds, not contenders
-MUTED = "#898781"  # axis/label ink, legible on both themes
+MUTED = "#898781"  # axis/label/marker ink, legible on both themes
 
 
-def svg_learning_curve(results: dict, metric: str = "hit10",
-                       width: int = 720, height: int = 360) -> str:
-    days = results["config"]["days"]
-    pad_l, pad_r, pad_t, pad_b = 48, 128, 24, 36
+def _chart(series: list[tuple[str, list, float, bool]], days: int, *, title: str,
+           markers: list[tuple[int, str | None]] = (), y_top: float | None = None,
+           width: int = 720, height: int = 360) -> str:
+    """One line chart. `series` is (label, values-by-day, stroke-width, dashed)
+    in draw order; colours come from the label. `markers` are dotted verticals,
+    all identical; a marker's label is drawn only when given (one concept gets
+    one name — repeated markers of the same kind are named once, in the title).
+    """
+    pad_l, pad_r, pad_t, pad_b = 48, 128, 30, 36
     plot_w, plot_h = width - pad_l - pad_r, height - pad_t - pad_b
-    series = {p: results["policies"][p][metric] for p in PLOTTED if p in results["policies"]}
-    top = max((v for s in series.values() for v in s if v is not None), default=1.0)
-    top = max(0.2, min(1.0, top * 1.15))
+    top = y_top or max((v for _, s, _, _ in series for v in s if v is not None), default=1.0) * 1.15
+    top = max(0.2, min(1.0, top))
 
     def x(day: float) -> float:
         return pad_l + plot_w * day / max(1, days - 1)
@@ -53,61 +63,87 @@ def svg_learning_curve(results: dict, metric: str = "hit10",
         labels.append(f'<text x="{x(d):.1f}" y="{height - 14}" text-anchor="middle" '
                       f'font-size="11" fill="{MUTED}">{d}</text>')
 
-    # When the offline passes kick in, as dotted verticals behind the series:
-    # each engagement-weight refit (labelled on the first that actually learned)
-    # and the interest-shift day. Population tastes recompute nightly, so that
-    # pass gets a note in the prose rather than fourteen identical lines here.
-    def marker(day_i: int, text: str, row: int) -> None:
+    for day_i, text in markers:
         mx = x(day_i)
         grid.append(f'<line x1="{mx:.1f}" y1="{pad_t + 2}" x2="{mx:.1f}" y2="{pad_t + plot_h}" '
                     f'stroke="{MUTED}" stroke-width="1" stroke-dasharray="2 4"/>')
         if text:
-            labels.append(f'<text x="{mx + 4:.1f}" y="{pad_t + 12 + row * 13}" font-size="10" '
+            labels.append(f'<text x="{mx + 4:.1f}" y="{pad_t + 12}" font-size="10" '
                           f'fill="{MUTED}">{text}</text>')
 
-    refits = (results.get("offline") or {}).get("refits") or []
-    first_learned = next((r["day"] for r in refits if r.get("learned")), None)
-    for r in refits:
-        marker(r["day"], "weights refit" if r["day"] == first_learned else "refit", 0)
-    shift_day = (results.get("adaptation") or {}).get("shift_day")
-    if shift_day is not None:
-        marker(shift_day, "interest shift", 1)
-
     # Direct labels at each line's end, nudged apart when two lines finish close.
-    ends = {}
-    for policy, s in series.items():
-        last = next((v for v in reversed(s) if v is not None), None)
-        ends[policy] = y(last) if last is not None else pad_t + plot_h
-    order = sorted(series, key=lambda p: ends[p])
-    label_y = dict.fromkeys(order, 0.0)
-    prev = -1e9
-    for policy in order:
-        label_y[policy] = max(ends[policy], prev + 16.0)
-        prev = label_y[policy]
+    ends = {label: next((y(v) for v in reversed(s) if v is not None), pad_t + plot_h)
+            for label, s, _, _ in series}
+    label_y, prev = {}, -1e9
+    for label in sorted(ends, key=lambda p: ends[p]):
+        label_y[label] = max(ends[label], prev + 16.0)
+        prev = label_y[label]
 
     lines, legend = [], []
-    for policy, s in series.items():
+    for label, s, wide, dashed in series:
         pts = " ".join(f"{x(d):.1f},{y(v):.1f}" for d, v in enumerate(s) if v is not None)
-        dash = ' stroke-dasharray="6 5"' if policy in DASHED else ""
-        wide = 3 if policy == "personalized" else 2.5
-        lines.append(f'<polyline points="{pts}" fill="none" stroke="{COLOURS[policy]}" '
+        dash = ' stroke-dasharray="6 5"' if dashed else ""
+        lines.append(f'<polyline points="{pts}" fill="none" stroke="{COLOURS[label]}" '
                      f'stroke-width="{wide}" stroke-linejoin="round"{dash}/>')
-        ly = label_y[policy]
+        ly = label_y[label]
         legend.append(f'<line x1="{pad_l + plot_w + 8}" y1="{ly:.1f}" x2="{pad_l + plot_w + 28}" '
-                      f'y2="{ly:.1f}" stroke="{COLOURS[policy]}" stroke-width="{wide}"{dash}/>')
+                      f'y2="{ly:.1f}" stroke="{COLOURS[label]}" stroke-width="{wide}"{dash}/>')
         legend.append(f'<text x="{pad_l + plot_w + 34}" y="{ly + 4:.1f}" font-size="12" '
-                      f'fill="{MUTED}">{policy}</text>')
+                      f'fill="{MUTED}">{label}</text>')
 
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
         f'font-family="system-ui, sans-serif">\n'
-        f'<text x="{pad_l}" y="{pad_t - 8}" font-size="12" fill="{MUTED}">'
-        f'hit-rate@10 by day (positives per top-10 card shown); dashed = bounds; '
-        f'dotted = offline passes</text>\n'
+        f'<text x="{pad_l}" y="16" font-size="12" fill="{MUTED}">{title}</text>\n'
         f'<text x="{(pad_l + plot_w) / 2:.0f}" y="{height - 2}" text-anchor="middle" '
         f'font-size="11" fill="{MUTED}">day</text>\n'
         + "\n".join(grid + labels + lines + legend) + "\n</svg>\n"
     )
+
+
+def _refit_days(results: dict) -> list[int]:
+    return [r["day"] for r in (results.get("offline") or {}).get("refits") or []]
+
+
+def svg_learning_curve(learning: dict) -> str:
+    days = learning["config"]["days"]
+    refits = _refit_days(learning)
+    series = [
+        ("random", learning["policies"]["random"]["hit10"], 2.5, True),
+        ("population", learning["policies"]["population"]["hit10"], 2.5, False),
+        ("personalized", learning["policies"]["personalized"]["hit10"], 3, False),
+        ("oracle", learning["policies"]["oracle"]["hit10"], 2.5, True),
+    ]
+    title = (f'hit-rate@10 by day, no interest shift; dashed = bounds; dotted verticals = '
+             f'engagement-weight refits (days {", ".join(map(str, refits))})')
+    return _chart(series, days, title=title, markers=[(d, None) for d in refits])
+
+
+def svg_refit_rescue(learning: dict, rescue: dict, rescue_norefit: dict) -> str:
+    days = learning["config"]["days"]
+    refits = _refit_days(rescue)
+    series = [
+        ("naive, never refit", rescue_norefit["policies"]["personalized"]["hit10"], 2.5, True),
+        ("naive priors", rescue["policies"]["personalized"]["hit10"], 2.5, False),
+        ("personalized", learning["policies"]["personalized"]["hit10"], 3, False),
+    ]
+    title = (f'personalized hit-rate@10 under a deliberately wrong engagement ladder; '
+             f'dotted verticals = weight refits (days {", ".join(map(str, refits))})')
+    return _chart(series, days, title=title, markers=[(d, None) for d in refits])
+
+
+def svg_adaptation(shifted: dict) -> str:
+    days = shifted["config"]["days"]
+    exposure = shifted["adaptation"]["exposure"]
+    series = [
+        ("population", exposure["population"], 2.5, False),
+        ("personalized", exposure["personalized"], 3, False),
+    ]
+    if "oracle" in exposure:
+        series.append(("oracle", exposure["oracle"], 2.5, True))
+    title = "share of shifted users' top-10 given to their NEW topic, by day"
+    return _chart(series, days, title=title,
+                  markers=[(shifted["adaptation"]["shift_day"], "interest shift")])
 
 
 def _fmt(v, pct: bool = False) -> str:
@@ -116,52 +152,65 @@ def _fmt(v, pct: bool = False) -> str:
     return f"{100 * v:.1f}%" if pct else f"{v}"
 
 
-def _exposure_sentence(adapt: dict) -> str:
-    """How far past the crowd the personalized ranker ends up on the new topic."""
-    pers = [v for v in adapt["exposure"]["personalized"] if v is not None]
-    pop = [v for v in adapt["exposure"]["population"] if v is not None]
-    if not pers or not pop:
-        return ""
-    return (f" By the last day it gives the new topic **{pers[-1]:.0%}** of the shifted"
-            f" users' top-10 against the crowd ranking's **{pop[-1]:.0%}**: it does not"
-            " just notice the shift, it overtakes the uniform treatment within the week.")
+def _mean(xs: list) -> float | None:
+    xs = [x for x in xs if x is not None]
+    return sum(xs) / len(xs) if xs else None
 
 
-def write(results: dict, out_dir: str | Path) -> dict:
+def write(learning: dict, shifted: dict, rescue: dict, rescue_norefit: dict,
+          out_dir: str | Path) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    head = headline(results)
-    results["headline"] = head
+    head = headline(learning)
+    learning["headline"] = head
 
-    (out / "results.json").write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
-    (out / "learning_curve.svg").write_text(svg_learning_curve(results), encoding="utf-8")
+    (out / "results.json").write_text(
+        json.dumps({"learning": learning, "shift": shifted, "rescue": rescue,
+                    "rescue_no_refit": rescue_norefit}, indent=2, default=str), encoding="utf-8")
+    (out / "learning_curve.svg").write_text(svg_learning_curve(learning), encoding="utf-8")
+    (out / "refit_rescue.svg").write_text(
+        svg_refit_rescue(learning, rescue, rescue_norefit), encoding="utf-8")
+    (out / "adaptation.svg").write_text(svg_adaptation(shifted), encoding="utf-8")
 
-    cfg = results["config"]
-    adapt = results["adaptation"]
-    fit = results.get("fit") or {}
+    cfg = learning["config"]
+    adapt = shifted["adaptation"]
+    fit = learning.get("fit") or {}
     info = fit.get("info") or {}
     lift = (head["personalized"]["hit10"] / head["population"]["hit10"] - 1
             if head["population"]["hit10"] else None)
+    slots = _mean(learning["policies"]["personalized"]["top10_slots"]) or 0
+    noise = (head["personalized"]["hit10"] * (1 - head["personalized"]["hit10"]) / slots) ** 0.5 if slots else 0
+    refit_days = ", ".join(map(str, _refit_days(learning))) or "—"
+    max_delta = max((abs(fit["weights"][k] - fit["priors"].get(k, 0.0)) for k in fit.get("weights") or {}),
+                    default=None)
+
+    r_fit = rescue.get("fit") or {}
+    r_first = min(_refit_days(rescue), default=None)
+    r_hit = rescue["policies"]["personalized"]["hit10"]
+    r_before = _mean(r_hit[:r_first]) if r_first else None
+    r_after = final_third_mean(r_hit)
+    s_before = _mean(learning["policies"]["personalized"]["hit10"][:r_first]) if r_first else None
 
     lines = [
         "# Synthetic-population results",
         "",
         f"`python -m synth simulate --users {cfg['users']} --events {cfg['events']} "
-        f"--days {cfg['days']} --seed {cfg['seed']}` — regenerate with the same seed to reproduce.",
+        f"--days {cfg['days']} --seed {cfg['seed']}` — regenerate with the same seed to",
+        "reproduce. One command runs three scenarios on the same population: the learning",
+        "story (no interest shift), the refit rescue (naive engagement priors), and the",
+        "adaptation story (30% of users shift tastes mid-sim). One chart per question.",
         "",
-        "Five ranking policies over the identical simulated population (same users, same",
-        "session schedule, same reaction dice): the gap between **personalized** and",
-        "**population** is the gain from personalization over the best uniform treatment;",
-        "**oracle** (true tastes) is the ceiling; **chronological** is the app before this work.",
-        "The chart shows four: chronological sits in the same band as random and only",
-        "crowded the baselines; the table keeps it. Dashed lines are the bounds (the",
-        "random floor, the oracle ceiling), solid the contenders. Dotted verticals mark",
-        "the offline passes — each engagement-weight refit and the interest-shift day;",
-        "the population tastes recompute every night, so that pass has no marker of its own.",
+        "## 1. Does personalization learn? (no-shift run)",
         "",
         "![Learning curves](learning_curve.svg)",
         "",
-        "## Settled performance (mean over the final third of days)",
+        "Policies over the identical population (same users, same session schedule, same",
+        "reaction dice): **personalized** against **population** (the best uniform",
+        "treatment — the gap between them is the gain personalization has to prove),",
+        "**random** (floor) and **oracle** (true tastes, ceiling) as dashed bounds.",
+        "Chronological sits in random's band and is kept to the table. Each day scores",
+        f"about {slots:.0f} top-10 cards, so day-to-day wiggle of ±{noise:.1%} is sampling",
+        "noise, not signal; read the settled means:",
         "",
         "| policy | hit-rate@10 | engagement rate | pairwise accuracy | cumulative positives |",
         "|---|---|---|---|---|",
@@ -172,37 +221,90 @@ def write(results: dict, out_dir: str | Path) -> dict:
                      f"| {_fmt(h['pairwise'], pct=True)} | {h['cum_positives']} |")
     lines += [
         "",
-        f"Personalized beats the best uniform treatment by "
-        f"**{_fmt(lift, pct=True)}** relative hit-rate@10; the remaining gap to the",
-        "oracle is what better signals and the similarity discount (v2) still have to earn.",
+        f"Personalized beats the best uniform treatment by **{_fmt(lift, pct=True)}**",
+        "relative hit-rate@10; the remaining gap to the oracle is what better signals and",
+        "the similarity discount (v2) still have to earn.",
         "",
-        "## Adapting to an interest shift (intra-user heterogeneity)",
+        f"The dotted verticals are the offline pass's engagement-weight refits (days {refit_days};",
+        "population tastes recompute nightly and get no marker). **No step change is visible",
+        "at them, and none should be**: the shipped priors are already near-optimal on this",
+        f"simulator — the last refit moved no weight by more than {max_delta:+.2f}" if max_delta is not None else "",
+        f"(in-sample AUC {info.get('auc')} fitted vs {info.get('prior_auc')} for the priors),"
+        if info.get("auc") else "",
+        "so the refit is insurance, not a correction. The test suite pins this down: a",
+        "paired same-seed run with refits disabled lands within noise of this one",
+        "(`test_refit_is_neutral_with_shipped_priors`). What a wrong ladder would do —",
+        "and why it cannot do much — is the next section.",
         "",
-        f"{adapt['shifted_users']} of {cfg['users']} users swap their taste to a new topic on",
-        f"day {adapt['shift_day']} (the old one starts to grate). Days until the personalized",
-        f"ranker **surfaces** the new topic (≥5% of its top-10): "
-        f"**{adapt['surfaced'] if adapt['surfaced'] is not None else 'not in-window'}**; days until it",
-        f"**matches** the crowd ranking's exposure of it: "
-        f"**{adapt['matched'] if adapt['matched'] is not None else 'not in-window'}**."
-        + _exposure_sentence(adapt),
-        "A ranker that learns only from what it already shows can lag a shifted taste",
-        "(this run's population shares universal tags, which keep cross-topic events in",
-        "every top-10 and give the ranker evidence channels; a more siloed population",
-        "showed a multi-day match lag). DESIGN.md's planned exploration slot stays the",
-        "insurance for the siloed case.",
+        "## 2. What if the engagement priors are wrong? (the robustness scenario)",
         "",
-        "## The engagement fit (offline pass)",
+        "![Wrong priors](refit_rescue.svg)",
+        "",
+        "Same population, same days, but the orange runs ship a deliberately miscalibrated",
+        "ladder (`simulate.NAIVE_PRIORS`): the plausible rookie mistake that **all engagement",
+        "is interest** — dwell overweighted, an active swipe-away scored as fascination",
+        "(+1.2 instead of −2.2), repeated ignored impressions scored as nothing. We expected",
+        "a refit-rescue story; the simulation told a better one, in two parts:",
+    ]
+    if r_before is not None and r_after is not None:
+        w = r_fit.get("weights") or {}
+        nr_after = final_third_mean(rescue_norefit["policies"]["personalized"]["hit10"])
+        lines += [
+            "",
+            f"**The damage is real but bounded.** Before the first refit (day {r_first}) the wrong",
+            f"ladder averages **{r_before:.1%}** against the shipped priors' **{s_before:.1%}** — misread",
+            "implicit signals really do promote what users flick away. But it settles at",
+            f"**{r_after:.1%}**, within a couple of points of the shipped run's "
+            f"{head['personalized']['hit10']:.1%}.",
+            "",
+            f"**The healer is the architecture more than the refit.** The gray dashed twin never",
+            f"refits and still settles at **{nr_after:.1%}** — the refit's own contribution is the",
+            f"orange-minus-gray gap, {(r_after - nr_after):+.1%}, within noise. What actually heals the",
+            "run: explicit outcomes enter the totals at confidence 1.0 and **replace** a pair's",
+            "implicit entry outright, so a wrong ladder's influence shrinks as real history",
+            "accumulates. Implicit evidence is junior by design; this scenario is that design",
+            "surviving its own worst case.",
+            "",
+            f"The refit still learns the right directions from the data — `pass_` moves",
+            f"{w.get('pass_', 0) - 1.2:+.2f} off its wrong prior to {w.get('pass_', 0):+.2f}, `seen_unmoved` is learned",
+            f"back below zero ({w.get('seen_unmoved', 0):+.2f}) — and a loose-shrink diagnostic fit puts the",
+            "data's own `pass_` near 0: on this simulator a pass is weakly informative,",
+            "because lurkers routinely pass events they later RSVP to. So the shipped −2.2",
+            "survives by shrinkage where the data is agnostic, and the honest takeaway is",
+            "that implicit-ladder calibration is not load-bearing here. The refit machinery",
+            "stays: a lurker-heavy real population leaves implicit signals in charge of far",
+            "more of the feed than this simulator does, and there the correction has teeth.",
+        ]
+    else:
+        lines += ["(the rescue run produced no refit on this configuration — see results.json)"]
+    lines += [
+        "",
+        "## 3. Does it follow a taste that changes? (the shift run)",
+        "",
+        "![Adaptation](adaptation.svg)",
+        "",
+        f"{adapt['shifted_users']} of {cfg['users']} users swap to a new topic on day",
+        f"{adapt['shift_day']} (the old one starts to grate). The chart shows the share of",
+        "their top-10 each ranker gives the NEW topic: the crowd ranking cannot react at",
+        "all (orange, flat), the oracle jumps instantly to the ideal share (violet,",
+        "dashed), and the personalized ranker climbs from the crowd's level toward the",
+        f"oracle's: it **surfaces** the topic in {_fmt(adapt['surfaced'])} day(s), **matches** the crowd in",
+        f"{_fmt(adapt['matched'])} day(s), and ends the window at "
+        f"{_fmt((adapt['exposure']['personalized'] or [None])[-1], pct=True)} against the crowd's "
+        f"{_fmt((adapt['exposure']['population'] or [None])[-1], pct=True)}"
+        + (f" (oracle: {_fmt((adapt['exposure'].get('oracle') or [None])[-1], pct=True)})"
+           if adapt["exposure"].get("oracle") else "") + ".",
+        "A ranker that learns only from what it already shows can lag a shifted taste in",
+        "a more siloed population than this one; DESIGN.md's planned exploration slot",
+        "stays the insurance for that case.",
+        "",
+        "## The engagement fit, in numbers",
         "",
     ]
-    refits = (results.get("offline") or {}).get("refits") or []
-    refit_days = ", ".join(str(r["day"]) for r in refits) or "—"
     if fit.get("weights"):
         lines += [
-            f"The offline pass refit the weights on day(s) {refit_days} (population tastes",
-            f"recompute nightly). Last refit, day {info.get('day')}: {info.get('n')} shown pairs "
-            f"({info.get('positives')} converted); in-sample AUC **{info.get('auc')}** "
-            f"against **{info.get('prior_auc')}** for the hand-set priors on the same pairs "
-            "(the priors are already close; the fit is there for when real users are not).",
+            f"Last refit of the no-shift run (day {info.get('day')}): {info.get('n')} shown pairs, "
+            f"{info.get('positives')} converted.",
             "",
             "| feature | prior | fitted |",
             "|---|---|---|",
@@ -236,9 +338,10 @@ def write(results: dict, out_dir: str | Path) -> dict:
         "  cancelled to ~0 and the population policy degenerated to chronological —",
         "  a knife-edge case that flattered nothing but measured nothing either.)",
         "- `rebuild` vs incremental totals agreed to "
-        f"{results.get('rebuild_max_difference', 0):.2e} at the end of the run (the",
-        "  `--check` invariant, exercised in-process).",
+        f"{learning.get('rebuild_max_difference', 0):.2e} at the end of the no-shift run",
+        "  (the `--check` invariant, exercised in-process).",
         "",
     ]
-    (out / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    (out / "report.md").write_text("\n".join(line for line in lines if line is not None),
+                                   encoding="utf-8")
     return head

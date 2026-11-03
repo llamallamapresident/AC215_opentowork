@@ -36,7 +36,7 @@ from recommender import engagement, pecking
 from . import behave
 from .events import Event, corpus
 from .seeds import rng as seeded
-from .users import SynthUser, affinity, population
+from .users import SHIFT_FRACTION, SynthUser, affinity, population
 
 POLICIES = ("random", "chronological", "population", "personalized", "oracle")
 # Policies that maintain totals: the two whose rankings read them. The other
@@ -45,6 +45,19 @@ LEARNING = {"population", "personalized"}
 FIT_EVERY_DAYS = 4          # the offline pass refits twice a week
 FIT_SAMPLE = 1500           # pairs per refit; keeps the pure-python fit quick
 FIT_ITERS = 250
+
+# The "refit rescue" scenario's deliberately miscalibrated engagement priors:
+# the naive "all engagement is interest" mistake a first draft would ship.
+# Dwell is overweighted, an active dismissal reads as fascination (a pass IS
+# engagement, naively), and being shown again and again without a touch counts
+# for nothing. bias, detail, link and rank keep their shipped values, so the
+# error is believable, not a strawman. The scenario exists to show the offline
+# refit CORRECTING a wrong ladder from real outcomes; the shipped priors stay
+# what they are.
+NAIVE_PRIORS: dict[str, float] = {
+    "bias": -1.4, "dwell": 2.8, "detail": 1.3, "link": 2.0,
+    "pass_": 1.2, "seen_unmoved": 0.0, "rank": -0.35,
+}
 
 
 @dataclass
@@ -108,6 +121,20 @@ class History:
                 label = pair.explicit is not None and pair.explicit[0] in ("going", "interested")
                 yield self._agg(pair), label
 
+    def reweight(self, events: dict[int, Event]) -> None:
+        """What the backend's nightly rebuild does after a weight refit: every
+        pair still owned by its implicit entry gets that entry recomputed under
+        the CURRENT weights, replacing the old one in the totals (same
+        timestamp, so decay is untouched). Without this, values computed under
+        superseded weights would linger until the pair was next touched."""
+        for eid, pair in self.pairs.items():
+            if pair.explicit is None and pair.implicit is not None:
+                at = pair.implicit[1]
+                value, confidence = engagement.implicit(self._agg(pair), self.weights_ref["w"])
+                pecking.update_value(self.totals, value, at, events[eid].bag,
+                                     confidence=confidence, previous=pair.implicit)
+                pair.implicit = (value, at, confidence)
+
     def rebuild(self, now: datetime, events: dict[int, Event]) -> pecking.Totals:
         """The --check invariant: the totals, recomputed from the pair states."""
         rows = []
@@ -144,20 +171,38 @@ def _rank(policy: str, user: SynthUser, upcoming: list[Event], day: int, now: da
     return [by_id[r["id"]] for r in ranked]
 
 
-def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7) -> dict:
-    """Simulate every policy over the same population; return the raw results."""
+def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *,
+        shift: bool = True, refit: bool = True,
+        engagement_priors: dict[str, float] | None = None,
+        fit_shrink_pairs: float | None = None,
+        policies: tuple[str, ...] = POLICIES) -> dict:
+    """Simulate the chosen policies over the same population; return raw results.
+
+    Scenario knobs: `shift=False` runs the identical population with no mid-sim
+    interest shift (the clean learning story); `refit=False` keeps the starting
+    weights for the whole run (the refit-neutrality check); `engagement_priors`
+    starts the personalized policy from a different ladder (the refit-rescue
+    scenario starts it from NAIVE_PRIORS) and is also what the refit shrinks
+    toward  the system believes its priors, wrong or not. `fit_shrink_pairs`
+    overrides engagement.fit's prior pull for that scenario.
+    """
     t0 = datetime(2026, 11, 2, tzinfo=timezone.utc)
     events = corpus(events_n, days, seed, t0=t0)
     by_id = {e.id: e for e in events}
-    people = population(users_n, days, seed)
+    people = population(users_n, days, seed,
+                        shift_fraction=SHIFT_FRACTION if shift else 0.0)
     shifted = [u for u in people if u.shift_day is not None]
+    exposure_policies = [p for p in ("personalized", "population", "oracle") if p in policies]
 
     out: dict = {
-        "config": {"users": users_n, "events": events_n, "days": days, "seed": seed},
-        "policies": {p: {"hit10": [], "engagement": [], "pairwise": [], "cum_positives": []} for p in POLICIES},
+        "config": {"users": users_n, "events": events_n, "days": days, "seed": seed,
+                   "shift": shift, "refit": refit, "policies": list(policies),
+                   "priors": "naive" if engagement_priors else "shipped"},
+        "policies": {p: {"hit10": [], "engagement": [], "pairwise": [], "cum_positives": [],
+                         "top10_slots": []} for p in policies},
         "adaptation": {"shift_day": shifted[0].shift_day if shifted else None,
                        "shifted_users": len(shifted),
-                       "exposure": {"personalized": [], "population": []}},
+                       "exposure": {p: [] for p in exposure_policies}},
         "fit": {},
         # The offline cadence, for the chart's markers: population tastes are
         # recomputed every night; the weight refits are listed as they happen.
@@ -165,8 +210,8 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7) -
                     "refits": []},
     }
 
-    for policy in POLICIES:
-        weights_ref = {"w": None}  # None -> engagement.implicit uses the priors
+    for policy in policies:
+        weights_ref = {"w": dict(engagement_priors) if engagement_priors else None}
         histories = {u.id: History(weights_ref) for u in people} if policy in LEARNING else {}
         pop_tastes: dict[str, float] = {}
         fit_log: list[dict] = []
@@ -183,7 +228,7 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7) -
                 sched = seeded(seed, "sched", user.id, day)
                 if sched.random() >= user.traits["sessions_per_week"] / 7.0:
                     continue
-                surface = "flit" if sched.random() < user.traits["flit_pref"] else "discover"
+                surface = "deck" if sched.random() < user.traits["flit_pref"] else "discover"
                 budget = user.traits["cards_per_session"]
                 leave_open = sched.random() < user.traits["leave_open_prob"]
                 now = t0 + timedelta(days=day, hours=12)
@@ -196,7 +241,7 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7) -
                 # Adaptation telemetry: how much of the top-10 the ranker gives
                 # to a shifted user's NEW topic (measured on what was RANKED,
                 # not what happened to be seen, so it isolates the policy).
-                if policy in ("personalized", "population") and user.new_topic and day >= user.shift_day:
+                if policy in exposure_policies and user.new_topic and day >= user.shift_day:
                     top = ranked[:10]
                     exposure_slots += len(top)
                     exposure_hits += sum(1 for e in top if e.topic == user.new_topic)
@@ -240,26 +285,33 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7) -
                 all_tastes = (histories[u.id].tastes(t0 + timedelta(days=day + 1), None)
                               for u in people)
                 pop_tastes = pecking.population_tastes(all_tastes)
-                if policy == "personalized" and day and day % FIT_EVERY_DAYS == 0:
+                if policy == "personalized" and refit and day and day % FIT_EVERY_DAYS == 0:
                     rows = [row for u in people for row in histories[u.id].fit_rows()]
                     sample = seeded(seed, "fit", day).sample(rows, min(len(rows), FIT_SAMPLE))
-                    fitted, info = engagement.fit(sample, iters=FIT_ITERS)
+                    start = engagement_priors or engagement.PRIORS
+                    fitted, info = engagement.fit(
+                        sample, priors=start, iters=FIT_ITERS,
+                        **({"shrink_pairs": fit_shrink_pairs} if fit_shrink_pairs else {}))
                     out["offline"]["refits"].append(
                         {"day": day, "learned": fitted is not None, "n": info.get("n")})
                     if fitted is not None:
                         from .metrics import weights_auc  # no cycle: metrics is leaf
                         weights_ref["w"] = fitted
                         info["day"] = day
-                        info["prior_auc"] = round(weights_auc(sample, None) or 0.0, 4)
-                        out["fit"] = {"weights": fitted, "info": info,
-                                      "priors": dict(engagement.PRIORS)}
+                        info["prior_auc"] = round(weights_auc(sample, start) or 0.0, 4)
+                        out["fit"] = {"weights": fitted, "info": info, "priors": dict(start)}
+                        # The backend's nightly rebuild recomputes every pair's
+                        # implicit value under the new weights; mirror it.
+                        for u in people:
+                            histories[u.id].reweight(by_id)
 
             m = out["policies"][policy]
             m["hit10"].append(day_hits / day_top10 if day_top10 else None)
             m["engagement"].append(day_pos / day_imp if day_imp else None)
             m["pairwise"].append(day_pairs_right / day_pairs if day_pairs else None)
             m["cum_positives"].append(cum_positives)
-            if policy in ("personalized", "population"):
+            m["top10_slots"].append(day_top10)
+            if policy in exposure_policies:
                 out["adaptation"]["exposure"][policy].append(
                     exposure_hits / exposure_slots if exposure_slots else None)
 
@@ -292,9 +344,10 @@ def _days_to_adapt(adaptation: dict) -> dict:
     a taste it has no reason to serve (DESIGN.md lists an exploration slot as
     future work; this measures why it is needed)."""
     shift_day = adaptation["shift_day"]
-    if shift_day is None:
+    exposure = adaptation["exposure"]
+    if shift_day is None or "personalized" not in exposure or "population" not in exposure:
         return {"surfaced": None, "matched": None}
-    pers, pop = adaptation["exposure"]["personalized"], adaptation["exposure"]["population"]
+    pers, pop = exposure["personalized"], exposure["population"]
     surfaced = matched = None
     for i, (a, b) in enumerate(zip(pers, pop)):
         if a is None:

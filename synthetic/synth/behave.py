@@ -9,13 +9,13 @@ the policy comparison paired rather than noisy.
 
 Position bias is deliberate and differs by surface, as it will in production:
 on the discover grid the chance of even SEEING a card decays with its rank
-(scanners skim), on the flit deck cards are consumed strictly in order up to
+(scanners skim), on the deck deck cards are consumed strictly in order up to
 the session's appetite (swipers see everything they reach, full screen). This
 is why the signals log `position` and why the engagement fit uses it as a
 covariate: engagement that position explains must not be credited to the event.
 
 Friction also differs by surface: a swipe is cheaper than a click, so explicit
-actions fire more readily on flit. That asymmetry is the page's reason to exist.
+actions fire more readily on deck. That asymmetry is the page's reason to exist.
 """
 from __future__ import annotations
 
@@ -38,9 +38,9 @@ def _sigmoid(z: float) -> float:
 
 
 def sees(rng: random.Random, surface: str, position: int) -> bool:
-    """Does the card at this rank even get looked at? Flit: yes (one card fills
+    """Does the card at this rank even get looked at? the deck: yes (one card fills
     the screen). Discover: skimming decays with depth in the grid."""
-    if surface == "flit":
+    if surface == "deck":
         return True
     return rng.random() < max(0.08, 1.0 / (1.0 + 0.12 * position))
 
@@ -63,8 +63,8 @@ def react(rng: random.Random, affinity: float, traits: dict, surface: str) -> Re
     if r.detail:
         r.link = rng.random() < _sigmoid(0.8 * affinity - 1.6)
 
-    # Explicit: cheaper on flit (a flick) than on discover (find the button).
-    threshold = 1.0 if surface == "flit" else 1.7
+    # Explicit: cheaper on deck (a flick) than on discover (find the button).
+    threshold = 1.0 if surface == "deck" else 1.7
     expl = traits["explicitness"]
     if rng.random() < expl * _sigmoid(1.1 * affinity - threshold - 1.2):
         r.explicit = "going"  # the strongest step: an RSVP
@@ -72,7 +72,7 @@ def react(rng: random.Random, affinity: float, traits: dict, surface: str) -> Re
         r.explicit = "interested"  # the heart / right swipe
     elif rng.random() < traits["dislike_propensity"] * _sigmoid(-1.2 * affinity - threshold):
         r.explicit = "disliked"  # Not for me / left swipe
-    elif surface == "flit":
+    elif surface == "deck":
         # Moving on without touching a full-screen card is itself a statement;
         # scrolling past a tile in a grid is not, so discover emits no pass.
         r.passed = True

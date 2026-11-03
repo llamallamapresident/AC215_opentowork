@@ -108,7 +108,11 @@ class SynthUser:
         return self.taste_by_day[min(day, len(self.taste_by_day) - 1)]
 
 
-def population(n: int, days: int, seed: int) -> list[SynthUser]:
+def population(n: int, days: int, seed: int,
+               shift_fraction: float = SHIFT_FRACTION) -> list[SynthUser]:
+    """`shift_fraction=0` is the no-shift scenario: the SAME users (the RNG draws
+    stay aligned), none of whom undergoes the mid-sim interest shift, so the
+    learning story can be read without the shift's discontinuity on top."""
     users = []
     names = list(ARCHETYPES)
     shift_day = days // 2  # one fixed shift day makes time-to-adapt measurable
@@ -122,12 +126,12 @@ def population(n: int, days: int, seed: int) -> list[SynthUser]:
         for tag, mean in SHARED.items():
             taste[tag] = taste.get(tag, 0.0) + mean + rng.gauss(0, 0.15)
         old_topic = max(TOPICS, key=lambda t: taste.get(TOPICS[t][0], 0.0))
-        shifts = rng.random() < SHIFT_FRACTION
+        shifts = rng.random() < shift_fraction
         new_topic = None
         if shifts:
             new_topic = rng.choice([t for t in TOPICS if taste.get(TOPICS[t][0], 0.0) <= 0.3])
         traits = {
-            # swiper or scanner: P(a session happens on the flit deck)
+            # swiper or scanner: P(a session happens on the deck deck)
             "flit_pref": rng.betavariate(2, 2),
             # slow readers dwell long on everything (lognormal, median 1)
             "read_speed": rng.lognormvariate(0, 0.4),

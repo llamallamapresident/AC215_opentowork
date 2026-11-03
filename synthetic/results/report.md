@@ -1,58 +1,105 @@
 # Synthetic-population results
 
-`python -m synth simulate --users 60 --events 400 --days 14 --seed 7` — regenerate with the same seed to reproduce.
+`python -m synth simulate --users 200 --events 600 --days 14 --seed 7` — regenerate with the same seed to
+reproduce. One command runs three scenarios on the same population: the learning
+story (no interest shift), the refit rescue (naive engagement priors), and the
+adaptation story (30% of users shift tastes mid-sim). One chart per question.
 
-Five ranking policies over the identical simulated population (same users, same
-session schedule, same reaction dice): the gap between **personalized** and
-**population** is the gain from personalization over the best uniform treatment;
-**oracle** (true tastes) is the ceiling; **chronological** is the app before this work.
-The chart shows four: chronological sits in the same band as random and only
-crowded the baselines; the table keeps it. Dashed lines are the bounds (the
-random floor, the oracle ceiling), solid the contenders. Dotted verticals mark
-the offline passes — each engagement-weight refit and the interest-shift day;
-the population tastes recompute every night, so that pass has no marker of its own.
+## 1. Does personalization learn? (no-shift run)
 
 ![Learning curves](learning_curve.svg)
 
-## Settled performance (mean over the final third of days)
+Policies over the identical population (same users, same session schedule, same
+reaction dice): **personalized** against **population** (the best uniform
+treatment — the gap between them is the gain personalization has to prove),
+**random** (floor) and **oracle** (true tastes, ceiling) as dashed bounds.
+Chronological sits in random's band and is kept to the table. Each day scores
+about 969 top-10 cards, so day-to-day wiggle of ±1.6% is sampling
+noise, not signal; read the settled means:
 
 | policy | hit-rate@10 | engagement rate | pairwise accuracy | cumulative positives |
 |---|---|---|---|---|
-| random | 22.5% | 23.4% | 53.3% | 1492 |
-| chronological | 21.1% | 21.9% | 51.7% | 1484 |
-| population | 27.0% | 28.1% | 41.6% | 1860 |
-| personalized | 38.7% | 38.1% | 39.4% | 2439 |
-| oracle | 53.1% | 52.4% | 83.3% | 3510 |
+| random | 23.5% | 22.9% | 50.8% | 5197 |
+| chronological | 25.2% | 23.9% | 53.2% | 5249 |
+| population | 29.8% | 29.3% | 41.2% | 6638 |
+| personalized | 46.5% | 45.2% | 59.0% | 9350 |
+| oracle | 55.7% | 53.2% | 89.0% | 12234 |
 
-Personalized beats the best uniform treatment by **43.4%** relative hit-rate@10; the remaining gap to the
-oracle is what better signals and the similarity discount (v2) still have to earn.
+Personalized beats the best uniform treatment by **55.7%**
+relative hit-rate@10; the remaining gap to the oracle is what better signals and
+the similarity discount (v2) still have to earn.
 
-## Adapting to an interest shift (intra-user heterogeneity)
+The dotted verticals are the offline pass's engagement-weight refits (days 4, 8, 12;
+population tastes recompute nightly and get no marker). **No step change is visible
+at them, and none should be**: the shipped priors are already near-optimal on this
+simulator — the last refit moved no weight by more than +0.21
+(in-sample AUC 0.7883 fitted vs 0.7854 for the priors),
+so the refit is insurance, not a correction. The test suite pins this down: a
+paired same-seed run with refits disabled lands within noise of this one
+(`test_refit_is_neutral_with_shipped_priors`). What a wrong ladder would do —
+and why it cannot do much — is the next section.
 
-22 of 60 users swap their taste to a new topic on
-day 7 (the old one starts to grate). Days until the personalized
-ranker **surfaces** the new topic (≥5% of its top-10): **0**; days until it
-**matches** the crowd ranking's exposure of it: **0**. By the last day it gives the new topic **46%** of the shifted users' top-10 against the crowd ranking's **22%**: it does not just notice the shift, it overtakes the uniform treatment within the week.
-A ranker that learns only from what it already shows can lag a shifted taste
-(this run's population shares universal tags, which keep cross-topic events in
-every top-10 and give the ranker evidence channels; a more siloed population
-showed a multi-day match lag). DESIGN.md's planned exploration slot stays the
-insurance for the siloed case.
+## 2. What if the engagement priors are wrong? (the robustness scenario)
 
-## The engagement fit (offline pass)
+![Wrong priors](refit_rescue.svg)
 
-The offline pass refit the weights on day(s) 4, 8, 12 (population tastes
-recompute nightly). Last refit, day 12: 1500 shown pairs (621 converted); in-sample AUC **0.8232** against **0.8209** for the hand-set priors on the same pairs (the priors are already close; the fit is there for when real users are not).
+Same population, same days, but the orange runs ship a deliberately miscalibrated
+ladder (`simulate.NAIVE_PRIORS`): the plausible rookie mistake that **all engagement
+is interest** — dwell overweighted, an active swipe-away scored as fascination
+(+1.2 instead of −2.2), repeated ignored impressions scored as nothing. We expected
+a refit-rescue story; the simulation told a better one, in two parts:
+
+**The damage is real but bounded.** Before the first refit (day 4) the wrong
+ladder averages **30.9%** against the shipped priors' **33.7%** — misread
+implicit signals really do promote what users flick away. But it settles at
+**45.1%**, within a couple of points of the shipped run's 46.5%.
+
+**The healer is the architecture more than the refit.** The gray dashed twin never
+refits and still settles at **44.7%** — the refit's own contribution is the
+orange-minus-gray gap, +0.4%, within noise. What actually heals the
+run: explicit outcomes enter the totals at confidence 1.0 and **replace** a pair's
+implicit entry outright, so a wrong ladder's influence shrinks as real history
+accumulates. Implicit evidence is junior by design; this scenario is that design
+surviving its own worst case.
+
+The refit still learns the right directions from the data — `pass_` moves
+-0.30 off its wrong prior to +0.90, `seen_unmoved` is learned
+back below zero (-0.08) — and a loose-shrink diagnostic fit puts the
+data's own `pass_` near 0: on this simulator a pass is weakly informative,
+because lurkers routinely pass events they later RSVP to. So the shipped −2.2
+survives by shrinkage where the data is agnostic, and the honest takeaway is
+that implicit-ladder calibration is not load-bearing here. The refit machinery
+stays: a lurker-heavy real population leaves implicit signals in charge of far
+more of the feed than this simulator does, and there the correction has teeth.
+
+## 3. Does it follow a taste that changes? (the shift run)
+
+![Adaptation](adaptation.svg)
+
+65 of 200 users swap to a new topic on day
+7 (the old one starts to grate). The chart shows the share of
+their top-10 each ranker gives the NEW topic: the crowd ranking cannot react at
+all (orange, flat), the oracle jumps instantly to the ideal share (violet,
+dashed), and the personalized ranker climbs from the crowd's level toward the
+oracle's: it **surfaces** the topic in 0 day(s), **matches** the crowd in
+2 day(s), and ends the window at 29.7% against the crowd's 14.7% (oracle: 100.0%).
+A ranker that learns only from what it already shows can lag a shifted taste in
+a more siloed population than this one; DESIGN.md's planned exploration slot
+stays the insurance for that case.
+
+## The engagement fit, in numbers
+
+Last refit of the no-shift run (day 12): 1500 shown pairs, 662 converted.
 
 | feature | prior | fitted |
 |---|---|---|
-| bias | -1.40 | -1.62 |
-| dwell | +1.60 | +1.50 |
-| detail | +1.30 | +1.23 |
-| link | +2.00 | +1.82 |
+| bias | -1.40 | -1.58 |
+| dwell | +1.60 | +1.51 |
+| detail | +1.30 | +1.21 |
+| link | +2.00 | +1.79 |
 | pass_ | -2.20 | -2.21 |
-| seen_unmoved | -0.80 | -0.68 |
-| rank | -0.35 | -0.48 |
+| seen_unmoved | -0.80 | -0.67 |
+| rank | -0.35 | -0.45 |
 
 ## Honest limitations
 
@@ -76,5 +123,5 @@ recompute nightly). Last refit, day 12: 1500 shown pairs (621 converted); in-sam
   used perfectly balanced, opposed archetypes; the crowd's per-tag means
   cancelled to ~0 and the population policy degenerated to chronological —
   a knife-edge case that flattered nothing but measured nothing either.)
-- `rebuild` vs incremental totals agreed to 1.14e-13 at the end of the run (the
-  `--check` invariant, exercised in-process).
+- `rebuild` vs incremental totals agreed to 3.55e-14 at the end of the no-shift run
+  (the `--check` invariant, exercised in-process).

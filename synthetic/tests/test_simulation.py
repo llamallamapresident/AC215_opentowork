@@ -19,6 +19,57 @@ def test_deterministic_by_seed():
     assert a["policies"]["personalized"]["cum_positives"] != c["policies"]["personalized"]["cum_positives"]
 
 
+def test_scenarios_have_their_shapes(sim, shift_sim, rescue_sim):
+    # learning: same population, nobody shifts; shift: the same seed does shift;
+    # rescue: personalized only, started from the naive priors.
+    assert sim["adaptation"]["shift_day"] is None and sim["config"]["shift"] is False
+    assert shift_sim["adaptation"]["shift_day"] is not None
+    assert set(shift_sim["adaptation"]["exposure"]) == {"personalized", "population", "oracle"}
+    assert list(rescue_sim["policies"]) == ["personalized"]
+    assert rescue_sim["config"]["priors"] == "naive"
+
+
+def test_refit_is_neutral_with_shipped_priors():
+    """The learning chart shows no step at the refit markers, and should not:
+    the shipped priors are near-optimal here, so a paired same-seed run that
+    never refits lands within noise of one that does."""
+    size = dict(users_n=16, events_n=120, days=9, seed=5, shift=False)
+    with_refit = simulate.run(refit=True, **size)
+    without = simulate.run(refit=False, **size)
+    assert with_refit["fit"], "the refit never ran, so this compares nothing"
+    a = final_third_mean(with_refit["policies"]["personalized"]["hit10"])
+    b = final_third_mean(without["policies"]["personalized"]["hit10"])
+    assert abs(a - b) < 0.05
+
+
+def test_wrong_priors_hurt_early_and_the_system_heals(sim, rescue_sim, rescue_norefit_sim):
+    """Started from the 'all engagement is interest' ladder, the personalized run
+    is visibly hurt before the first refit, then settles near the shipped run.
+    The honest part (measured, not assumed): the healer is the architecture more
+    than the refit — explicit outcomes enter at confidence 1.0 and replace the
+    pair's implicit entry, so the never-refit twin heals too. The fit still
+    learns the right DIRECTIONS from the data, even where the effect on
+    hit-rate is within noise."""
+    first = min(r["day"] for r in rescue_sim["offline"]["refits"])
+    naive = rescue_sim["policies"]["personalized"]["hit10"]
+    shipped = sim["policies"]["personalized"]["hit10"]
+
+    def mean(xs):
+        xs = [x for x in xs if x is not None]
+        return sum(xs) / len(xs)
+
+    assert mean(naive[1:first]) < mean(shipped[1:first]) - 0.02   # wrong priors hurt early
+    assert final_third_mean(naive) > mean(naive[1:first]) + 0.03  # and the run heals
+    assert final_third_mean(naive) > final_third_mean(sim["policies"]["population"]["hit10"])
+    # The refit's own contribution is small: the never-refit twin lands nearby.
+    assert abs(final_third_mean(naive)
+               - final_third_mean(rescue_norefit_sim["policies"]["personalized"]["hit10"])) < 0.05
+    # But the data does pull the wrong weights in the right direction.
+    weights = rescue_sim["fit"]["weights"]
+    assert weights["pass_"] < simulate.NAIVE_PRIORS["pass_"] - 0.15
+    assert weights["seen_unmoved"] < 0
+
+
 def test_policies_separate(sim):
     settled = {p: final_third_mean(m["hit10"]) for p, m in sim["policies"].items()}
     # The ordering that justifies the system: personalization clearly beats the
@@ -41,11 +92,11 @@ def test_engagement_rate_lifts(sim):
     assert settled["personalized"] > settled["population"] + 0.05
 
 
-def test_adapts_to_interest_shift(sim):
+def test_adapts_to_interest_shift(shift_sim):
     # After the mid-sim taste shift the personalized ranker matches the crowd
     # ranking's exposure of the new topic within a school week.
-    assert sim["adaptation"]["matched"] is not None
-    assert sim["adaptation"]["matched"] <= 6
+    assert shift_sim["adaptation"]["matched"] is not None
+    assert shift_sim["adaptation"]["matched"] <= 6
 
 
 def test_fit_runs_and_beats_priors_in_sample(sim):
