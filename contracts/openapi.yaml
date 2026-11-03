@@ -310,6 +310,41 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /signals:
+    post:
+      tags: [feed]
+      operationId: recordSignals
+      summary: Record a batch of implicit signals
+      description: |
+        Stores what the user did short of an explicit action: which cards they
+        actually saw, how long they looked at each, which they opened, which
+        links they followed, which they actively passed over. The frontend
+        batches these (a flush every few seconds and on page hide) rather than
+        posting one at a time. The recommender reads them as weak evidence of
+        interest; an explicit like, dislike or RSVP on the same event always
+        outweighs them.
+
+        `ms` is required for `dwell` and is the time the card was genuinely on
+        screen: the client pauses the clock when the tab is hidden or the user
+        has been idle, and the server caps what it will believe, so a page left
+        open overnight does not read as fascination. `position` is the card's
+        rank in the list as shown, recorded so that learning from these signals
+        can control for position bias. Unknown event ids are skipped, not an
+        error: the feed may have changed under the client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignalBatch"
+      responses:
+        "204":
+          description: Recorded (events that no longer exist are skipped).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
   /me/rsvps:
     get:
       tags: [rsvp]
@@ -1072,6 +1107,47 @@ components:
         action:
           type: string
           enum: [like, dislike, skip]
+
+    Signal:
+      type: object
+      required: [event_id, kind, surface]
+      properties:
+        event_id:
+          type: integer
+        kind:
+          type: string
+          enum: [impression, dwell, detail, link, pass]
+          description: |
+            `impression`: the card was actually rendered in the viewport.
+            `dwell`: the card held the user's attention for `ms` milliseconds
+            (sent when it leaves the screen). `detail`: the user opened the
+            event's panel or expanded its card. `link`: the user followed the
+            event's source or map link. `pass`: the user actively dismissed it
+            without a dislike (a swipe away, or scrolling straight past on a
+            one-card-at-a-time surface).
+        ms:
+          type: integer
+          minimum: 0
+          description: Attention time in milliseconds. Required for `dwell`, ignored otherwise.
+        surface:
+          type: string
+          enum: [flit, discover, multiday, panel, list]
+          description: Which part of the app the signal came from.
+        position:
+          type: integer
+          minimum: 0
+          description: The card's zero-based rank in the list as shown, for position-bias correction.
+
+    SignalBatch:
+      type: object
+      required: [signals]
+      properties:
+        signals:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/Signal"
 
     User:
       type: object

@@ -33,6 +33,7 @@ from datetime import datetime
 __all__ = [
     "LADDER", "Knobs", "DEFAULT", "Totals", "TagTotals", "Tastes",
     "resolve", "decay_factor", "decay", "update", "retract", "rebuild", "centre", "score", "rank",
+    "update_value", "retract_value", "rebuild_values",
 ]
 
 # The ladder (2.1). Values, never changed by decay.
@@ -162,6 +163,43 @@ def retract(totals: Totals, previous: tuple[str, datetime], at: datetime, tags: 
     return _apply(totals, 0.0, 0.0, wo, ro, tags)
 
 
+# Implicit (engagement-derived) pseudo-outcomes: a raw value in [-1, 1] from
+# recommender/engagement.py, counted with less than a full outcome's confidence.
+# Same totals, same decay; only the entry weight is w = confidence * decay.
+
+def update_value(totals: Totals, value: float, at: datetime, tags: Iterable[str],
+                 confidence: float = 1.0, previous: tuple[float, datetime, float] | None = None,
+                 knobs: Knobs = DEFAULT) -> Totals:
+    """One pseudo-outcome of raw `value`, counted as `confidence` of a real one.
+
+    `previous` is the (value, at, confidence) this replaces on the same pair, so a
+    pair's implicit contribution is always its latest estimate, never a pile-up.
+    Explicit outcomes keep using `update`; when one lands on a pair, retract the
+    pair's implicit contribution with `retract_value` (the explicit supersedes it).
+    """
+    to = _forward(totals, at, knobs)
+    w = confidence * decay_factor(_days(at, to), knobs)
+    wo, ro = _old_value(previous, to, knobs)
+    return _apply(totals, w, value, wo, ro, tags)
+
+
+def retract_value(totals: Totals, previous: tuple[float, datetime, float], at: datetime,
+                  tags: Iterable[str], knobs: Knobs = DEFAULT) -> Totals:
+    """Remove a pair's implicit contribution with nothing in its place."""
+    to = _forward(totals, at, knobs)
+    wo, ro = _old_value(previous, to, knobs)
+    return _apply(totals, 0.0, 0.0, wo, ro, tags)
+
+
+def _old_value(previous: tuple[float, datetime, float] | None, to: datetime,
+               knobs: Knobs) -> tuple[float, float]:
+    """(weight, value) of the implicit entry being replaced, as of `to`."""
+    if previous is None:
+        return 0.0, 0.0
+    value, at, confidence = previous
+    return confidence * decay_factor(_days(at, to), knobs), value
+
+
 def _forward(totals: Totals, at: datetime, knobs: Knobs) -> datetime:
     """Decay the totals to `at` or to their own `as_of`, whichever is later; return it."""
     to = at if totals.as_of is None or at > totals.as_of else totals.as_of
@@ -192,10 +230,17 @@ def rebuild(outcomes: Iterable[tuple[str, datetime, Iterable[str]]], now: dateti
     """Totals at `now` from the history: one (outcome, when, tags) per (user, event),
     the latest action only. Computed directly from the sums, not by replaying
     `update`, so the two implementations check each other."""
+    return rebuild_values(
+        ((_value(outcome), at, 1.0, tags) for outcome, at, tags in outcomes), now, knobs)
+
+
+def rebuild_values(rows: Iterable[tuple[float, datetime, float, Iterable[str]]], now: datetime,
+                   knobs: Knobs = DEFAULT) -> Totals:
+    """The same, from raw (value, when, confidence, tags) rows: explicit outcomes at
+    confidence 1 and implicit pseudo-outcomes below it, one row per (user, event)."""
     totals = Totals(as_of=now)
-    for outcome, at, tags in outcomes:
-        r = _value(outcome)
-        w = decay_factor(_days(at, now), knobs)
+    for r, at, confidence, tags in rows:
+        w = confidence * decay_factor(_days(at, now), knobs)
         totals.W += w
         totals.R += w * r
         totals.Q += w * r * r
@@ -231,12 +276,21 @@ class Tastes:
 
     `tastes(tag)` is a_ut: confidence times what the data says plus the rest times the
     prior. With `similarity`, a tag the user has never met inherits the similarity-
-    weighted average of the tastes they are confident in; without it, the prior is 0.
+    weighted average of the tastes they are confident in. With `population` (the
+    crowd's taste per tag, computed by the nightly offline pass), a tag the user has
+    no opinion of starts from everyone else's: hierarchical shrinkage toward the
+    population mean instead of toward zero, so a brand-new user gets the
+    population-ranked feed rather than the chronological one, and their own clicks
+    take over exactly as fast as the confidence curve says. The user's own
+    neighbour prior wins over the population when both exist (it is personal);
+    without either, the prior is 0.
     """
 
-    def __init__(self, totals: Totals, similarity: Similarity | None = None, knobs: Knobs = DEFAULT):
+    def __init__(self, totals: Totals, similarity: Similarity | None = None, knobs: Knobs = DEFAULT,
+                 population: Mapping[str, float] | None = None):
         self.knobs = knobs
         self.similarity = similarity
+        self.population = population or {}
         self.mu, self.sigma = centre(totals, knobs)
         # tag -> (data mean of the centred signal, confidence)
         self._evidence: dict[str, tuple[float, float]] = {}
@@ -253,19 +307,21 @@ class Tastes:
 
     def prior(self, tag: str) -> float:
         """pi_ut: what the user's confident tastes in similar tags suggest (zero-prior
-        tastes, so priors never feed on each other). 0 without similarity or neighbours."""
-        if not self.similarity:
-            return 0.0
-        num = den = 0.0
-        for other, (bar, c) in self._evidence.items():
-            if other == tag:
-                continue
-            m = similarity_of(self.similarity, tag, other)
-            if m <= 0.0:
-                continue
-            num += m * c * (c * bar)
-            den += m * c
-        return num / den if den > _EPS else 0.0
+        tastes, so priors never feed on each other); the population's taste for the
+        tag when the user's neighbours have nothing to say; 0 without either."""
+        if self.similarity:
+            num = den = 0.0
+            for other, (bar, c) in self._evidence.items():
+                if other == tag:
+                    continue
+                m = similarity_of(self.similarity, tag, other)
+                if m <= 0.0:
+                    continue
+                num += m * c * (c * bar)
+                den += m * c
+            if den > _EPS:
+                return num / den
+        return self.population.get(tag, 0.0)
 
     def __call__(self, tag: str) -> float:
         a = self._cache.get(tag)
@@ -278,6 +334,21 @@ class Tastes:
     def known(self) -> dict[str, float]:
         """Every tag the user has evidence for, with its taste."""
         return {tag: self(tag) for tag in self._evidence}
+
+
+def population_tastes(users: Iterable[Tastes], k_pop: float = 3.0) -> dict[str, float]:
+    """The crowd's taste per tag: the confidence-weighted mean of every user's
+    zero-prior taste, shrunk by `k_pop` imaginary indifferent users so one
+    enthusiast cannot define what everyone likes. Feed the result back into
+    `Tastes(..., population=...)`; zero-prior tastes go in, so the population
+    never feeds on itself. Computed by the nightly offline pass."""
+    num: dict[str, float] = {}
+    den: dict[str, float] = {}
+    for tastes in users:
+        for tag, (bar, c) in tastes._evidence.items():
+            num[tag] = num.get(tag, 0.0) + c * (c * bar)
+            den[tag] = den.get(tag, 0.0) + c
+    return {tag: num[tag] / (den[tag] + k_pop) for tag in num}
 
 
 # -- 2.5 score, 2.6 rank ------------------------------------------------------------------
