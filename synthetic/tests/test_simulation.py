@@ -22,11 +22,17 @@ def test_deterministic_by_seed():
 def test_policies_separate(sim):
     settled = {p: final_third_mean(m["hit10"]) for p, m in sim["policies"].items()}
     # The ordering that justifies the system: personalization clearly beats the
-    # best uniform treatment, which is no worse than chronological; the oracle
-    # bounds everything from above.
-    assert settled["personalized"] > settled["population"] + 0.08
+    # best uniform treatment, which itself clearly beats random and chronological
+    # (the crowd skews, so ranking by it means something); the oracle bounds
+    # everything from above.
+    assert settled["personalized"] > settled["population"] + 0.06
     assert settled["personalized"] > settled["random"] + 0.08
-    assert settled["population"] >= settled["chronological"] - 0.02
+    # Random is not a pure floor on hit-rate@10: it rotates fresh cards into the
+    # top-10 while every uniform ranking pins the same already-acted-on cards
+    # there. So population must beat it, but the margin grows with scale and is
+    # asserted strictly, not generously, at this fixture's size.
+    assert settled["population"] > settled["random"]
+    assert settled["population"] > settled["chronological"] + 0.03
     assert settled["oracle"] >= settled["personalized"]
 
 

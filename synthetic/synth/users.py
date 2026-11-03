@@ -70,6 +70,26 @@ ARCHETYPES: dict[str, dict[str, float]] = {
     },
 }
 
+# What EVERYONE shares, scene aside (each entry gets per-user noise): free food
+# and evening slots suit almost any student; sign-up paperwork and virtual-only
+# events put almost anyone off a little. This is the population mean mu that the
+# hierarchical-Bayes view shrinks individuals toward. Without it the opposed
+# archetype vectors cancel per tag and the crowd baseline degenerates to
+# chronological — a knife-edge case no real campus sits on.
+SHARED: dict[str, float] = {
+    "free-food": 0.5, "evening": 0.3, "weekend": 0.2,
+    "registration-required": -0.4, "virtual": -0.3,
+}
+
+# Scenes skew, they do not split evenly: career pressure and free dinners are
+# campus-wide, the niche scenes are small. Drawn per user (seeded), so sizes
+# are proportions, not quotas. The skew is the other half of what makes the
+# population baseline mean something for the crowd's plurality.
+ARCHETYPE_WEIGHTS: dict[str, float] = {
+    "career-grinder": 1.6, "free-food-social": 1.5, "generalist": 1.3,
+    "academic": 1.2, "tech-head": 1.0, "arts-goer": 0.8, "wellness-outdoors": 0.6,
+}
+
 SHIFT_FRACTION = 0.3   # of users undergo a mid-sim interest shift
 DAILY_DRIFT = 0.015    # sd of the per-tag random walk, per day
 
@@ -94,10 +114,13 @@ def population(n: int, days: int, seed: int) -> list[SynthUser]:
     shift_day = days // 2  # one fixed shift day makes time-to-adapt measurable
     for uid in range(1, n + 1):
         rng = seeded(seed, "user", uid)  # population RNG: shared by every policy
-        archetype = names[(uid - 1) % len(names)]  # balanced mix
+        archetype = rng.choices(names, weights=[ARCHETYPE_WEIGHTS[a] for a in names])[0]
         taste = dict(ARCHETYPES[archetype])
         for tag in list(taste):
             taste[tag] += rng.gauss(0, 0.25)
+        # The universal layer, on top of the scene: shared mean, personal noise.
+        for tag, mean in SHARED.items():
+            taste[tag] = taste.get(tag, 0.0) + mean + rng.gauss(0, 0.15)
         old_topic = max(TOPICS, key=lambda t: taste.get(TOPICS[t][0], 0.0))
         shifts = rng.random() < SHIFT_FRACTION
         new_topic = None

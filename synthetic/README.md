@@ -21,6 +21,7 @@ On Windows keep the venv short: `UV_PROJECT_ENVIRONMENT=C:\venvs\yb-synthetic uv
 
 | Thing | Why it is there |
 |---|---|
+| A shared taste layer (`users.SHARED`: everyone mildly likes free food and evenings, mildly minds sign-up forms) plus skewed archetype sizes (`users.ARCHETYPE_WEIGHTS`) | The population mean μ the hierarchical view shrinks toward. Without it the opposed archetypes cancel per tag and the crowd baseline degenerates to chronological — a knife-edge no real campus sits on, which made `population` look no better than `random`. |
 | Keyword clusters that co-occur (`ai`+`machine-learning`+`tech-talk`) | Multicollinearity: per-tag attribution is confounded, as with the real classifier's open keywords. The p-norm scoring (and the v2 similarity discount) must cope. |
 | `free-food`/`evening`/`weekend` leaning on some topics | Confounders: a model can credit the garnish for the meal. The eval would show it as population beating personalized. |
 | A per-event quality scalar, not in the tag bag | A lurking common cause of engagement across users; one more reason per-tag evidence is shrunk. |
@@ -44,11 +45,12 @@ engagement fit's AUC against the priors', and the rebuild-vs-incremental totals
 invariant.
 
 **Current headline** (seed 7, 60 users, 400 events, 14 days — see
-[results/report.md](results/report.md)): hit-rate@10 random 17.8% /
-chronological 18.4% / population 18.5% / **personalized 40.5%** / oracle 54.2%;
-the ranker surfaces a shifted user's new topic immediately and matches the
-crowd's exposure of it in 4 days; the engagement fit's in-sample AUC 0.84 vs
-0.82 for the hand-set priors.
+[results/report.md](results/report.md)): hit-rate@10 random 22.5% /
+chronological 21.1% / population 27.0% / **personalized 38.7%** / oracle 53.1%;
+the ranker surfaces a shifted user's new topic immediately and ends the week
+giving it about twice the crowd ranking's exposure; the engagement fit at least
+matches the hand-set priors in-sample and recovers every sign. The learning
+curve marks when each offline weight refit ran and when the interest shift hit.
 
 ## Honest limitations
 

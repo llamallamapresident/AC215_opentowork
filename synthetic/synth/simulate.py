@@ -159,6 +159,10 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7) -
                        "shifted_users": len(shifted),
                        "exposure": {"personalized": [], "population": []}},
         "fit": {},
+        # The offline cadence, for the chart's markers: population tastes are
+        # recomputed every night; the weight refits are listed as they happen.
+        "offline": {"population_recompute": "nightly", "fit_every_days": FIT_EVERY_DAYS,
+                    "refits": []},
     }
 
     for policy in POLICIES:
@@ -240,6 +244,8 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7) -
                     rows = [row for u in people for row in histories[u.id].fit_rows()]
                     sample = seeded(seed, "fit", day).sample(rows, min(len(rows), FIT_SAMPLE))
                     fitted, info = engagement.fit(sample, iters=FIT_ITERS)
+                    out["offline"]["refits"].append(
+                        {"day": day, "learned": fitted is not None, "n": info.get("n")})
                     if fitted is not None:
                         from .metrics import weights_auc  # no cycle: metrics is leaf
                         weights_ref["w"] = fitted

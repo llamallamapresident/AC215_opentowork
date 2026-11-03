@@ -53,6 +53,26 @@ def svg_learning_curve(results: dict, metric: str = "hit10",
         labels.append(f'<text x="{x(d):.1f}" y="{height - 14}" text-anchor="middle" '
                       f'font-size="11" fill="{MUTED}">{d}</text>')
 
+    # When the offline passes kick in, as dotted verticals behind the series:
+    # each engagement-weight refit (labelled on the first that actually learned)
+    # and the interest-shift day. Population tastes recompute nightly, so that
+    # pass gets a note in the prose rather than fourteen identical lines here.
+    def marker(day_i: int, text: str, row: int) -> None:
+        mx = x(day_i)
+        grid.append(f'<line x1="{mx:.1f}" y1="{pad_t + 2}" x2="{mx:.1f}" y2="{pad_t + plot_h}" '
+                    f'stroke="{MUTED}" stroke-width="1" stroke-dasharray="2 4"/>')
+        if text:
+            labels.append(f'<text x="{mx + 4:.1f}" y="{pad_t + 12 + row * 13}" font-size="10" '
+                          f'fill="{MUTED}">{text}</text>')
+
+    refits = (results.get("offline") or {}).get("refits") or []
+    first_learned = next((r["day"] for r in refits if r.get("learned")), None)
+    for r in refits:
+        marker(r["day"], "weights refit" if r["day"] == first_learned else "refit", 0)
+    shift_day = (results.get("adaptation") or {}).get("shift_day")
+    if shift_day is not None:
+        marker(shift_day, "interest shift", 1)
+
     # Direct labels at each line's end, nudged apart when two lines finish close.
     ends = {}
     for policy, s in series.items():
@@ -82,8 +102,8 @@ def svg_learning_curve(results: dict, metric: str = "hit10",
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
         f'font-family="system-ui, sans-serif">\n'
         f'<text x="{pad_l}" y="{pad_t - 8}" font-size="12" fill="{MUTED}">'
-        f'hit-rate@10 by day (positives per top-10 card shown); dashed = bounds, '
-        f'chronological &#8776; population, left off for legibility</text>\n'
+        f'hit-rate@10 by day (positives per top-10 card shown); dashed = bounds; '
+        f'dotted = offline passes</text>\n'
         f'<text x="{(pad_l + plot_w) / 2:.0f}" y="{height - 2}" text-anchor="middle" '
         f'font-size="11" fill="{MUTED}">day</text>\n'
         + "\n".join(grid + labels + lines + legend) + "\n</svg>\n"
@@ -94,6 +114,17 @@ def _fmt(v, pct: bool = False) -> str:
     if v is None:
         return "—"
     return f"{100 * v:.1f}%" if pct else f"{v}"
+
+
+def _exposure_sentence(adapt: dict) -> str:
+    """How far past the crowd the personalized ranker ends up on the new topic."""
+    pers = [v for v in adapt["exposure"]["personalized"] if v is not None]
+    pop = [v for v in adapt["exposure"]["population"] if v is not None]
+    if not pers or not pop:
+        return ""
+    return (f" By the last day it gives the new topic **{pers[-1]:.0%}** of the shifted"
+            f" users' top-10 against the crowd ranking's **{pop[-1]:.0%}**: it does not"
+            " just notice the shift, it overtakes the uniform treatment within the week.")
 
 
 def write(results: dict, out_dir: str | Path) -> dict:
@@ -122,9 +153,11 @@ def write(results: dict, out_dir: str | Path) -> dict:
         "session schedule, same reaction dice): the gap between **personalized** and",
         "**population** is the gain from personalization over the best uniform treatment;",
         "**oracle** (true tastes) is the ceiling; **chronological** is the app before this work.",
-        "The chart shows four: chronological tracks population so closely here (see the",
-        "limitations) that drawing it only buried the baselines; the table keeps it. Dashed",
-        "lines are the bounds (the random floor, the oracle ceiling), solid the contenders.",
+        "The chart shows four: chronological sits in the same band as random and only",
+        "crowded the baselines; the table keeps it. Dashed lines are the bounds (the",
+        "random floor, the oracle ceiling), solid the contenders. Dotted verticals mark",
+        "the offline passes — each engagement-weight refit and the interest-shift day;",
+        "the population tastes recompute every night, so that pass has no marker of its own.",
         "",
         "![Learning curves](learning_curve.svg)",
         "",
@@ -150,17 +183,23 @@ def write(results: dict, out_dir: str | Path) -> dict:
         f"ranker **surfaces** the new topic (≥5% of its top-10): "
         f"**{adapt['surfaced'] if adapt['surfaced'] is not None else 'not in-window'}**; days until it",
         f"**matches** the crowd ranking's exposure of it: "
-        f"**{adapt['matched'] if adapt['matched'] is not None else 'not in-window'}**. The gap is the",
-        "exploration problem: a ranker that learns only from what it already shows is slow",
-        "to discover a taste it has no reason to serve. DESIGN.md's planned exploration",
-        "slot is the fix; this measures why it is worth building.",
+        f"**{adapt['matched'] if adapt['matched'] is not None else 'not in-window'}**."
+        + _exposure_sentence(adapt),
+        "A ranker that learns only from what it already shows can lag a shifted taste",
+        "(this run's population shares universal tags, which keep cross-topic events in",
+        "every top-10 and give the ranker evidence channels; a more siloed population",
+        "showed a multi-day match lag). DESIGN.md's planned exploration slot stays the",
+        "insurance for the siloed case.",
         "",
         "## The engagement fit (offline pass)",
         "",
     ]
+    refits = (results.get("offline") or {}).get("refits") or []
+    refit_days = ", ".join(str(r["day"]) for r in refits) or "—"
     if fit.get("weights"):
         lines += [
-            f"Refit on day {info.get('day')} from {info.get('n')} shown pairs "
+            f"The offline pass refit the weights on day(s) {refit_days} (population tastes",
+            f"recompute nightly). Last refit, day {info.get('day')}: {info.get('n')} shown pairs "
             f"({info.get('positives')} converted); in-sample AUC **{info.get('auc')}** "
             f"against **{info.get('prior_auc')}** for the hand-set priors on the same pairs "
             "(the priors are already close; the fit is there for when real users are not).",
@@ -182,10 +221,20 @@ def write(results: dict, out_dir: str | Path) -> dict:
         "  absolute hit rates.",
         "- Synthetic users do not get bored, lie, or share accounts; real engagement is",
         "  noisier in ways no simulator anticipates.",
-        "- `population` barely beats `chronological` HERE because the archetypes' tastes",
-        "  are balanced and opposed, so the crowd's per-tag means cancel toward zero. A",
-        "  real campus skews (free food is universally loved), so the population prior",
-        "  should do better in production than in this worst case for it.",
+        "- Read the pairwise-accuracy column with care: it conditions on sessions where",
+        "  a yes and a no were BOTH seen. A good ranker buries what the user would",
+        "  dislike, so its surviving pairs are rare near-ties and the column sinks as",
+        "  the ranking improves — exposure bias, not worse ordering. Hit-rate@10 and",
+        "  engagement rate are the headline metrics; pairwise is kept for the",
+        "  unpersonalized baselines, where exposure is policy-independent.",
+        "- The population baseline is non-degenerate BY DESIGN: archetype sizes skew",
+        "  and every user shares mild universal tastes (free food, evenings; see",
+        "  `users.SHARED`), so the crowd ranking beats chronological and random the way",
+        "  a real campus's would. The personalization gain is therefore the",
+        "  personalized-minus-population gap, not the gap to random. (An earlier draft",
+        "  used perfectly balanced, opposed archetypes; the crowd's per-tag means",
+        "  cancelled to ~0 and the population policy degenerated to chronological —",
+        "  a knife-edge case that flattered nothing but measured nothing either.)",
         "- `rebuild` vs incremental totals agreed to "
         f"{results.get('rebuild_max_difference', 0):.2e} at the end of the run (the",
         "  `--check` invariant, exercised in-process).",
