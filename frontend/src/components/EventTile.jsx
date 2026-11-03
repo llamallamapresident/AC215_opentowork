@@ -23,6 +23,7 @@ import { CheckIcon, HeartIcon, StarIcon } from './icons.jsx'
 import { mustGo, removeFromList, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import { tileTransitionName, useNearViewport } from '../motion.js'
 import { celebrate } from '../celebrate.js'
+import { useCardSignals } from '../signals.js'
 
 // Said by the date line or the badge already.
 const TAGS_SHOWN_ELSEWHERE = new Set(['multi-day', 'all-day'])
@@ -44,12 +45,14 @@ export function StatusIcon({ status }) {
   )
 }
 
-export default function EventTile({ event, onChange, mode = 'discover', active = false }) {
+export default function EventTile({ event, onChange, mode = 'discover', active = false, surface = 'discover', position }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const location = useLocation()
   const ref = useRef(null)
   const near = useNearViewport(ref)
+  // Implicit signals: which tiles were actually seen, and for how long (signals.js).
+  useCardSignals(ref, { eventId: event.id, surface, position })
 
   const organizer = event.organizer ?? prettySourceId(event.source_id)
   const place = eventPlace(event)

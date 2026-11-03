@@ -14,6 +14,9 @@
 #   embedder     one-shot job after the enricher: chunks and embeds events whose text
 #                changed into event_chunks (pgvector), which POST /ask searches. Does
 #                nothing while llm-service is in stub mode.
+#   ranker       one-shot job after the embedder: the recommender's offline pass
+#                (refit engagement weights, rebuild every user's totals, recompute
+#                the population tastes). Needs no model and no key.
 #
 # GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up --build   bakes the commit
 # into the images; the run reports and the backend log carry it (docs/data-versioning.md).
@@ -208,6 +211,27 @@ services:
         condition: service_completed_successfully
       llm-service:
         condition: service_healthy
+    restart: "no"
+
+  ranker:
+    # The recommender's offline pass (backend/app/ranking.py --offline), same image as
+    # the backend. Runs once the embedder has finished: refits the engagement weights
+    # against the explicit outcomes (keeps the hand-set priors until there are enough
+    # pairs), rebuilds every user's totals under them, recomputes the population
+    # tastes new users are ranked by. No model call, so stub mode changes nothing.
+    # Re-run by hand: `docker compose run --rm --no-deps ranker`.
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    command: ["python", "-m", "app.ranking", "--offline"]
+    environment:
+      DATABASE_URL: postgresql://yardbird:yardbird@postgres:5432/yardbird
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    depends_on:
+      embedder:
+        condition: service_completed_successfully
     restart: "no"
 
   frontend:

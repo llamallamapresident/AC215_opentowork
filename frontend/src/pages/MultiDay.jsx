@@ -83,12 +83,14 @@ export default function MultiDay() {
                       {section.events.length} {section.events.length === 1 ? 'event' : 'events'}
                     </span>
                   </header>,
-                  ...section.events.map((event) => (
+                  ...section.events.map((event, i) => (
                     <EventTile
                       key={event.id}
                       event={event}
                       active={panel.event?.id === event.id}
                       onChange={(next) => replaceEvent(event.id, next)}
+                      surface="multiday"
+                      position={i}
                     />
                   )),
                 ])}

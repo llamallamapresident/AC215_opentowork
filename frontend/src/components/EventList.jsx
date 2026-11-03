@@ -44,7 +44,10 @@ export function SortToggle({ byDate, onChange, defaultLabel }) {
 }
 
 /** `multiDay`: multi-day events to offer on each day's header, in the By date view. */
-export default function EventList({ events, byDate, mode, activeId, onChange, multiDay = [] }) {
+export default function EventList({ events, byDate, mode, activeId, onChange, multiDay = [], surface }) {
+  // The tile's rank in the page's own order, sent with its implicit signals so the
+  // recommender can correct for position bias. Stable across the By date regrouping.
+  const positions = new Map(events.map((e, i) => [e.id, i]))
   const tile = (event) => (
     <EventTile
       key={event.id}
@@ -52,6 +55,8 @@ export default function EventList({ events, byDate, mode, activeId, onChange, mu
       mode={mode}
       active={activeId === event.id}
       onChange={(next) => onChange(event.id, next)}
+      surface={surface ?? (mode === 'mine' ? 'list' : 'discover')}
+      position={positions.get(event.id)}
     />
   )
 

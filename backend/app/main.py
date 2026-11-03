@@ -56,7 +56,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 load_dotenv()
 
-from . import db, enrich, keywords, llm, rag, ranking, security, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
+from . import db, enrich, keywords, llm, rag, ranking, security, signals, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
 
 CONTRACTS_DIR = Path(os.environ.get("CONTRACTS_DIR", Path(__file__).resolve().parents[2] / "contracts"))
 EVENT_SCHEMA = json.loads((CONTRACTS_DIR / "event.schema.json").read_text(encoding="utf-8"))
@@ -116,6 +116,18 @@ class Interaction(BaseModel):
 class RsvpRequest(BaseModel):
     # Must go is "going", Might go is "interested". No body at all means "going".
     status: Literal["going", "interested"] = "going"
+
+
+class Signal(BaseModel):
+    event_id: int
+    kind: Literal["impression", "dwell", "detail", "link", "pass"]
+    ms: int | None = Field(default=None, ge=0)
+    surface: Literal["flit", "discover", "multiday", "panel", "list"]
+    position: int | None = Field(default=None, ge=0)
+
+
+class SignalBatch(BaseModel):
+    signals: list[Signal] = Field(min_length=1, max_length=200)
 
 
 class Credentials(BaseModel):
@@ -491,6 +503,22 @@ def record_interaction(event_id: int, body: Interaction, user: dict = Depends(ge
             (user["id"], event_id, body.action),
         )
         _totals_follow(conn, user["id"], event_id, before)
+    return Response(status_code=204)
+
+
+@app.post("/signals", status_code=204)
+def record_signals(body: SignalBatch, user: dict = Depends(get_current_user)):
+    # The raw log and the aggregates always land; moving the totals runs in a
+    # savepoint like _totals_follow, so a ranking bug can never lose the signals.
+    with db.connect() as conn:
+        summary = signals.record_batch(conn, user["id"], [s.model_dump() for s in body.signals], apply=False)
+        if summary["pair_ids"]:
+            try:
+                with conn.transaction():
+                    signals.apply_pairs(conn, user["id"], summary["pair_ids"])
+            except Exception:
+                logger.exception("signal totals not updated for user %s; run python -m app.ranking --rebuild",
+                                 user["id"])
     return Response(status_code=204)
 
 

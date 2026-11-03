@@ -13,6 +13,7 @@ import Thumbnail from './Thumbnail.jsx'
 import { celebrate } from '../celebrate.js'
 import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon, ThumbDownIcon } from './icons.jsx'
 import { mustGo, mightGo, notForMe, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
+import { recordSignal } from '../signals.js'
 import {
   eventPlace,
   eventSpan,
@@ -58,6 +59,13 @@ export default function EventPanel({ event, onChange, onClose }) {
   const [busy, setBusy] = useState(null) // which decision is in flight
   const [error, setError] = useState(null)
   const [copied, setCopied] = useState(false)
+
+  // Implicit signals: opening the panel is a `detail`, following the event's own page
+  // or its map is a `link` (signals.js). Once per event while the panel stays open.
+  useEffect(() => {
+    if (event) recordSignal({ event_id: event.id, kind: 'detail', surface: 'panel' })
+  }, [event?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const linkSignal = () => event && recordSignal({ event_id: event.id, kind: 'link', surface: 'panel' })
 
   // Escape closes. On phones the panel covers the list, so the page behind stops
   // scrolling; on wide screens the list stays usable beside it.
@@ -133,7 +141,7 @@ export default function EventPanel({ event, onChange, onClose }) {
             </button>
           )}
           {event?.source_url && (
-            <a className="btn btn-small" href={event.source_url} target="_blank" rel="noopener noreferrer">
+            <a className="btn btn-small" href={event.source_url} target="_blank" rel="noopener noreferrer" onClick={linkSignal}>
               Event page ↗
             </a>
           )}
@@ -199,14 +207,14 @@ export default function EventPanel({ event, onChange, onClose }) {
           {/* The place is a link: a venue to Google Maps, an online event to its page. */}
           <div>
             {place.href ? (
-              <a className="fact-main" href={place.href} target="_blank" rel="noopener noreferrer">
+              <a className="fact-main" href={place.href} target="_blank" rel="noopener noreferrer" onClick={linkSignal}>
                 {place.name} ↗
               </a>
             ) : (
               <div className="fact-main">{place.name}</div>
             )}
             {place.address && (
-              <a className="fact-sub" href={place.href} target="_blank" rel="noopener noreferrer">
+              <a className="fact-sub" href={place.href} target="_blank" rel="noopener noreferrer" onClick={linkSignal}>
                 {place.address}
               </a>
             )}
@@ -292,7 +300,7 @@ export default function EventPanel({ event, onChange, onClose }) {
       )}
 
       {event.source_url && (
-        <a className="source-link" href={event.source_url} target="_blank" rel="noopener noreferrer">
+        <a className="source-link" href={event.source_url} target="_blank" rel="noopener noreferrer" onClick={linkSignal}>
           <span className="source-label">Original listing</span>
           <span>
             <strong>{prettySourceId(event.source_id)}</strong>

@@ -1,0 +1,54 @@
+# 0006 — Engagement signals, the learned ladder, and the population prior
+
+- **Status:** Accepted
+- **Date:** 2026-11-02
+- **Owner:** Russell (building on Austin's Pecking Order, PRs from `austin/recommender-contracts`)
+- **Affects:** `contracts/openapi.yaml` (`POST /signals`), `recommender/` (`engagement.py`, `pecking.py`), `backend/` (`app/signals.py`, `app/ranking.py`, migration 0012), `frontend/` (`src/signals.js`, the Flit page, instrumented tiles and panel), `docker-compose.yml` (`ranker`), `k8s/58-ranker.yaml`, `synthetic/`
+- **Amends:** the 2026-10-29 decision that kept taxonomy tags out of the ranking bag, and PLAN.md's v4 ("impressions later") — both reversed here, with reasons
+
+## Context
+
+Pecking Order v1 learns only from explicit outcomes (going +2, interested +1,
+disliked −2). Three problems followed. The signals are positive-only in practice
+(users rarely press Not for me), so the per-user centring has almost nothing to
+centre against. One outcome per acted-on event is maybe two observations per
+session, while the session actually contains dozens of decisions (every card
+scrolled past was a quiet choice). And any hand-set value for an implicit signal
+("a panel open is worth +0.5") is arbitrary — there is no ground truth that makes
+it 0.5 rather than 0.3.
+
+The 1.205 material pointed at the fixes: treat every shown card as a choice
+situation (far more observations per user), split estimation into a heavy offline
+pass and a cheap online update, shrink individual estimates toward the population
+rather than toward zero, and validate on a synthetic population before real users
+exist.
+
+## Decisions
+
+| | Decision |
+|---|---|
+| Signals | `POST /signals`, batched: `impression`, `dwell` (ms, continuous), `detail`, `link`, `pass`, each with the surface and the list `position` it happened at. Raw log in `event_signals`, lifetime aggregates per (user, event) in `pair_signals` |
+| The ladder is learned, not hand-set | A logistic model (`recommender/engagement.py`) maps a pair's aggregates to the probability it ends in an explicit positive; `value = 2p − 1` is the pair's implicit pseudo-outcome, entering the same totals at 0.4 of a real outcome's confidence. **Hard-set priors** (each with its stated reason) are the model until `fit` has ≥300 real pairs; then the weights are re-estimated nightly, shrinking toward the priors |
+| Explicit owns the pair | An RSVP/like/dislike retracts the pair's implicit contribution from the totals (the raw log keeps everything for the fit); withdrawing it (skip, RSVP deleted) puts the engagement evidence back |
+| Position bias | `position` is a covariate during `fit` and excluded from the value at serve time: we learn what rank alone buys, and refuse to credit it to the event |
+| Left-open pages | Three independent defences: the client pauses the dwell clock on hidden tabs and ≥30 s idle and caps one look at 120 s; the server clamps any single dwell report to 120 s; the model's dwell feature saturates just above two minutes |
+| Population prior | `Tastes` shrinks toward `population_tastes` (the confidence-weighted mean of everyone's zero-prior tastes, shrunk by 3 imaginary indifferent users) instead of toward zero. A brand-new user gets the population-ranked feed, not the chronological one; their own clicks take over on the existing confidence curve |
+| Offline/online split | Online (request path, unchanged shape): one user's totals move in the same transaction as their write. Offline (`python -m app.ranking --offline`; compose one-shot `ranker` after the embedder; k8s CronJob 07:55 UTC): refit weights → rebuild all totals → recompute population tastes |
+| Taxonomy slugs join the bag | The ranking bag is now keywords **plus** `event_effective_tags` slugs. Reversed from 2026-10-29 because keywords are empty in stub mode and the rule tags are all an event has then; without this the recommender does nothing in every keyless demo |
+| The Flit page | A one-card-at-a-time swipe/scroll surface (`/flit`) whose whole point is signal density: swipe right = like, left = dislike, scroll past = `pass` + dwell — low-friction explicit negatives, which the centring needs |
+| Synthetic validation | `synthetic/` simulates archetype users (with read-speed, surface preference, left-open and taste-drift behaviours) against the real recommender code, TRIPOD-style, and commits the measured lift of personalized over population/chronological/random. The population baseline is the bar: heterogeneity is only actionable if personalization beats the best uniform treatment |
+
+## Consequences
+
+- The feed reacts within a session: one like moves a taste a quarter of the way
+  (k = 3), and implicit signals move it between clicks. The demo is a few hearts
+  on Flit, then Discover re-ranked.
+- `--check` is exact only between a weight refit and the next rebuild, which is
+  why `--offline` refits first and rebuilds second. A failed in-request totals
+  update still never loses the write (savepoints), and the nightly rebuild
+  repairs any drift.
+- `event_signals` grows with use and is append-only; prune it by age if it ever
+  matters (the aggregates and the totals do not need it at serve time).
+- The implicit values are honest predictions only as long as the explicit
+  outcomes keep arriving; if explicit actions died out entirely, the fit would
+  have nothing to anchor on. Flit's low-friction actions are the mitigation.

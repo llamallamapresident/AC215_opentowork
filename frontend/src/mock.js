@@ -90,6 +90,7 @@ function load() {
   const data = saved?.users && saved?.lists ? saved : { users: {}, lists: {} }
   // Blobs saved before the admin area existed lack these.
   data.roles ??= {}
+  data.signals ??= [] // implicit signals (POST /signals), newest last, capped
   data.admin ??= {}
   for (const [key, empty] of Object.entries({ overrides: {}, hidden: [], duplicates: {}, updated: {}, manual: [] })) {
     data.admin[key] ??= empty
@@ -356,6 +357,19 @@ export async function recordInteraction(id, action) {
   else delete list.liked[id]
   list.hidden = list.hidden.filter((h) => h !== Number(id))
   if (action === 'dislike') list.hidden.push(Number(id))
+  persist()
+  return null
+}
+
+/** POST /signals with body {signals: [...]}. The real backend aggregates these into the
+ *  recommender's totals; the mock just keeps the raw rows (capped) so the pipeline can
+ *  be inspected in localStorage and asserted in tests. Never throws: best-effort. */
+export async function postSignals(signals) {
+  const email = getToken() && getEmail()
+  if (!email || !Array.isArray(signals)) return null
+  const at = new Date().toISOString()
+  db.signals.push(...signals.map((s) => ({ ...s, email, at })))
+  db.signals = db.signals.slice(-500)
   persist()
   return null
 }

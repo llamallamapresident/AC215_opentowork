@@ -176,3 +176,34 @@ export function ArrowUpIcon({ size = 18 }) {
     </svg>
   )
 }
+
+/** Open the event's own page. */
+export function ExternalLinkIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <path d="M14 4h6v6M20 4l-9 9" />
+      <path d="M19 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4.5" />
+    </svg>
+  )
+}
+
+/** Take a swipe back. */
+export function UndoIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <path d="M8.5 5L4 9.5 8.5 14" />
+      <path d="M4 9.5h10a6 6 0 0 1 0 12h-3" />
+    </svg>
+  )
+}
+
+/** The Flit deck: a small bird on the wing. */
+export function BirdIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size} strokeWidth={1.8}>
+      <path d="M21 7.5c-1 .4-2 .5-3 .4A4.2 4.2 0 0 0 10.6 10L4 16.8c2.8 1.5 6.3 1.6 9.2.1l1.4-.8a9.5 9.5 0 0 0 4.6-5.6l1.8-2.6z" />
+      <path d="M10.6 10l2.3 2.2M3 20.5l3-3" />
+      <circle cx="16.4" cy="8.6" r="0.4" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}

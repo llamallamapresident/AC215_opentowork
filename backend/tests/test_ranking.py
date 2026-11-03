@@ -2,8 +2,10 @@
 the totals.
 
 Needs Postgres like the rest of the suite. Events get their keywords written straight
-into event_keywords, where the classifier would have put them. The taxonomy tags play
-no part in the ranking, by decision.
+into event_keywords, where the classifier would have put them. Taxonomy slugs share
+the bag since the engagement work (docs/decisions/0006-engagement-signals.md), but the
+events here are inserted directly, skipping the tagger, so they carry none and the
+keyword assertions stay exact.
 """
 import math
 import uuid

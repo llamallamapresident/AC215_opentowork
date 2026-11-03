@@ -19,6 +19,25 @@ that branch's PR.
 | 10-14 | Display fields, later items | Not started. Nothing breaks without them. |
 | `/ask` | RAG question box | **Done** 2026-10-19 on `milestone2`: `POST /ask` returns `{answer, events}`, the frontend page is `/chat`. |
 
+## Implicit signals: what the frontend now sends to `POST /signals` (2026-11-02)
+
+Added with the Flit deck (`/flit`) and the engagement model. `src/signals.js` batches
+and posts `{signals: [{event_id, kind, ms?, surface, position?}]}`:
+
+- **Flush timing**: every 5 s while anything is queued, and immediately (with fetch
+  `keepalive: true`) when the tab hides or the page unloads. Batches are capped at 200.
+- **Coalescing**: several `dwell` rows for the same (event, surface) inside one batch
+  arrive summed as one row. Across batches the backend must sum them per pair itself.
+- **Kinds**: `impression` once per (event, surface) per page load at ≥50% visible;
+  `dwell` in genuine-attention ms (clock paused on hidden tab, ≥30 s idle, off-screen;
+  one continuous look capped at 120 s client-side — cap again server-side); `detail`
+  on panel open or Flit expand; `link` on source/map clicks; `pass` when a Flit card
+  was watched ≥1 s and flicked past with no action.
+- **`position`** is the card's zero-based rank as rendered, for position-bias
+  correction. **`surface`** is one of `flit, discover, multiday, panel, list`.
+- Best-effort: the frontend swallows every error and never retries a batch. Unknown
+  event ids must be skipped by the backend (the feed may have changed), per the contract.
+
 ## Before any deployment
 
 Both sides agreed to track these here. Tick them in the PR that does each one.

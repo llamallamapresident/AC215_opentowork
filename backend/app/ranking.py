@@ -14,22 +14,29 @@ is everything around it that does:
 
     python -m app.ranking --check [--user N]     compare stored totals with a rebuild; exit 1 on a mismatch
     python -m app.ranking --rebuild [--user N]   recompute the totals from the history and store them
-    python -m app.ranking --show --user N        one user's keyword tastes, strongest first
+    python -m app.ranking --show --user N        one user's tag tastes, strongest first
+    python -m app.ranking --offline              the nightly pass: refit the engagement
+                                                 weights, rebuild every user's totals,
+                                                 recompute the population tastes
 
-Vocabulary: the classifier's keywords (event_keywords) and nothing else. The taxonomy
-tags are a separate, user-facing set and stay out of the ranking by decision
-(2026-10-29), so a database the classifier has not run on ranks soonest-first.
+Vocabulary: one flat bag per event, the classifier's keywords (event_keywords) plus
+the taxonomy slugs (event_effective_tags). The taxonomy slugs were originally kept out
+(2026-10-29); they were poured in with the engagement work because keywords are empty
+while llm-service is in stub mode, and the rule tags are all an event has then — see
+docs/decisions/0006-engagement-signals.md. Implicit engagement enters the same totals
+as pseudo-outcomes (app/signals.py); rebuild and check cover both.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import logging
+import os
 import sys
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from recommender import pecking
+from recommender import engagement, pecking
 
 from . import db
 
@@ -63,8 +70,18 @@ FROM (SELECT user_id, event_id FROM rsvps UNION SELECT user_id, event_id FROM in
 WHERE %(user_id)s::int IS NULL OR p.user_id = %(user_id)s
 ORDER BY p.user_id, p.event_id
 """
-BAG_SQL = "SELECT keyword_slug FROM event_keywords WHERE event_id = %(event_id)s ORDER BY keyword_slug"
-BAGS_SQL = "SELECT event_id, keyword_slug FROM event_keywords WHERE event_id = ANY(%(ids)s)"
+# The flat bag: keywords and taxonomy slugs together (see the module docstring).
+BAG_SQL = """
+SELECT keyword_slug AS slug FROM event_keywords WHERE event_id = %(event_id)s
+UNION
+SELECT tag_slug FROM event_effective_tags WHERE event_id = %(event_id)s
+ORDER BY slug
+"""
+BAGS_SQL = """
+SELECT event_id, keyword_slug AS slug FROM event_keywords WHERE event_id = ANY(%(ids)s)
+UNION
+SELECT event_id, tag_slug FROM event_effective_tags WHERE event_id = ANY(%(ids)s)
+"""
 
 
 def _resolve(row: dict) -> tuple[str, datetime] | None:
@@ -81,13 +98,24 @@ def current_outcome(conn, user_id: int, event_id: int) -> tuple[str, datetime] |
 
 
 def event_bag(conn, event_id: int) -> list[str]:
-    """The event's keywords, the tags Pecking Order scores on."""
-    return [r["keyword_slug"] for r in conn.execute(BAG_SQL, {"event_id": event_id})]
+    """The event's flat bag: keywords plus taxonomy slugs, what Pecking Order scores on."""
+    return [r["slug"] for r in conn.execute(BAG_SQL, {"event_id": event_id})]
+
+
+def event_bags(conn, event_ids: list[int]) -> dict[int, list[str]]:
+    """The same for several events at once, {event_id: [slug, ...]}."""
+    bags: dict[int, list[str]] = defaultdict(list)
+    if event_ids:
+        for r in conn.execute(BAGS_SQL, {"ids": sorted(set(event_ids))}):
+            bags[r["event_id"]].append(r["slug"])
+    return bags
 
 
 def bag_of_row(row: dict) -> list[str]:
-    """The same, from a feed row (`keywords_json`, assembled by db.CARD_TAGS_JOIN)."""
-    return list(row.get("keywords_json") or [])
+    """The same, from a feed row (`keywords_json` and `tags_json`, db.CARD_TAGS_JOIN)."""
+    keywords = list(row.get("keywords_json") or [])
+    slugs = [t["slug"] for t in (row.get("tags_json") or [])]
+    return sorted(set(keywords) | set(slugs))
 
 
 # -- the stored totals -----------------------------------------------------------------------
@@ -145,9 +173,14 @@ def record_change(conn, user_id: int, event_id: int, before: tuple[str, datetime
     deleted, the heart taken back) has its old contribution retracted. Returns
     whether anything moved.
     """
+    from . import signals  # late: signals imports this module
+
     after = current_outcome(conn, user_id, event_id)
     if after == before:
         return False
+    if after is not None:
+        # An explicit outcome now owns the pair: its implicit contribution leaves first.
+        signals.retract_applied(conn, user_id, event_id, now)
     totals = load_totals(conn, user_id, lock=True)
     bag = event_bag(conn, event_id)
     if after is None:
@@ -155,25 +188,36 @@ def record_change(conn, user_id: int, event_id: int, before: tuple[str, datetime
     else:
         pecking.update(totals, after[0], after[1], bag, previous=before)
     save_totals(conn, user_id, totals)
+    if after is None:
+        # The explicit outcome was withdrawn: the engagement evidence speaks again.
+        signals.apply_implicit(conn, user_id, event_id, now)
     return True
 
 
 # -- the ranked feed -------------------------------------------------------------------------
 
+def population(conn) -> dict[str, float]:
+    """The crowd's taste per tag, as the offline pass last computed it. The prior a
+    user's own evidence shrinks toward; empty until the first offline run."""
+    return {r["tag_slug"]: r["taste"] for r in conn.execute("SELECT tag_slug, taste FROM population_tastes")}
+
+
 def tastes_for(conn, user_id: int, now: datetime | None = None) -> pecking.Tastes:
-    """The user's tastes right now, from the stored totals decayed to the moment."""
+    """The user's tastes right now, from the stored totals decayed to the moment,
+    shrunk toward the population's tastes where their own evidence is thin."""
     totals = load_totals(conn, user_id)
     now = _now(now)
     if totals.as_of is not None and now > totals.as_of:
         pecking.decay(totals, now)
-    return pecking.Tastes(totals)
+    return pecking.Tastes(totals, population=population(conn))
 
 
 def ranked(conn, user_id: int, rows: list[dict], now: datetime | None = None) -> list[dict]:
-    """The feed rows in Pecking Order. A user with no tastes gets the rows unchanged,
-    which is soonest first (db.feed_rows orders by start time)."""
+    """The feed rows in Pecking Order. A user with no tastes and no population to
+    borrow from gets the rows unchanged, which is soonest first (db.feed_rows
+    orders by start time)."""
     tastes = tastes_for(conn, user_id, now)
-    if not tastes.known():
+    if not tastes.known() and not tastes.population:
         return rows
     events = [{"id": r["id"], "start_time": r["start_time"], "tags": bag_of_row(r), "row": r} for r in rows]
     return [e["row"] for e in pecking.rank(events, tastes)]
@@ -181,21 +225,51 @@ def ranked(conn, user_id: int, rows: list[dict], now: datetime | None = None) ->
 
 # -- rebuild and check -----------------------------------------------------------------------
 
-def history(conn, user_id: int | None = None) -> dict[int, list[tuple[str, datetime, list[str]]]]:
-    """Every outcome in the history tables, {user_id: [(outcome, when, keywords), ...]},
-    one per (user, event) pair, the latest action only."""
-    rows = conn.execute(HISTORY_SQL, {"user_id": user_id}).fetchall()
-    bags: dict[int, list[str]] = defaultdict(list)
-    ids = sorted({r["event_id"] for r in rows})
-    if ids:
-        for b in conn.execute(BAGS_SQL, {"ids": ids}):
-            bags[b["event_id"]].append(b["keyword_slug"])
+# Every pair with implicit signals, with its explicit outcome (if any) joined on, so
+# one query says both what the engagement was and whether an explicit action owns it.
+IMPLICIT_SQL = f"""
+SELECT {_PAIR_COLUMNS}, ps.impressions, ps.dwell_ms, ps.details, ps.links, ps.passes,
+       ps.rank_sum, ps.rank_n, ps.last_at
+FROM (SELECT user_id, event_id FROM pair_signals) p
+{_PAIR_JOINS}
+JOIN pair_signals ps ON ps.user_id = p.user_id AND ps.event_id = p.event_id
+WHERE %(user_id)s::int IS NULL OR p.user_id = %(user_id)s
+ORDER BY p.user_id, p.event_id
+"""
+
+
+def value_history(conn, user_id: int | None = None, weights: dict | None = None):
+    """Everything the totals are made of, {user_id: [(value, when, confidence, bag)]}:
+    the explicit outcomes (latest action per pair, confidence 1) and, for pairs no
+    explicit outcome owns, the implicit pseudo-outcome from the pair's aggregates
+    under the current engagement weights. Also returns, for every pair with
+    signals, what its applied_* columns should say ({(user, event): (v, conf, at)
+    or None}), so a rebuild can leave them in sync."""
+    from . import signals  # late: signals imports this module
+
+    weights = weights or signals.load_weights(conn)
+    explicit_rows = conn.execute(HISTORY_SQL, {"user_id": user_id}).fetchall()
+    implicit_rows = conn.execute(IMPLICIT_SQL, {"user_id": user_id}).fetchall()
+    bags = event_bags(conn, [r["event_id"] for r in explicit_rows + implicit_rows])
     out: dict[int, list] = defaultdict(list)
-    for r in rows:
+    for r in explicit_rows:
         outcome = _resolve(r)
         if outcome is not None:
-            out[r["user_id"]].append((outcome[0], outcome[1], bags.get(r["event_id"], [])))
-    return out
+            out[r["user_id"]].append(
+                (pecking.LADDER[outcome[0]], outcome[1], 1.0, bags.get(r["event_id"], [])))
+    applied: dict[tuple[int, int], tuple | None] = {}
+    for r in implicit_rows:
+        pair = (r["user_id"], r["event_id"])
+        if _resolve(r) is not None:
+            applied[pair] = None
+            continue
+        value, confidence = engagement.implicit(signals.aggregates_of(r), weights)
+        if confidence > 0.0:
+            out[r["user_id"]].append((value, r["last_at"], confidence, bags.get(r["event_id"], [])))
+            applied[pair] = (value, confidence, r["last_at"])
+        else:
+            applied[pair] = None
+    return out, applied
 
 
 def _users_with_totals(conn, user_id: int | None) -> set[int]:
@@ -204,15 +278,23 @@ def _users_with_totals(conn, user_id: int | None) -> set[int]:
 
 
 def rebuild(conn, user_id: int | None = None, now: datetime | None = None) -> dict:
-    """Recompute and store the totals from the history, for one user or for everyone.
-    A user who has totals but no outcomes left gets empty ones."""
+    """Recompute and store the totals from the history tables and the signal
+    aggregates, for one user or for everyone, and bring every pair's applied_*
+    columns in line. A user who has totals but no outcomes left gets empty ones."""
     now = _now(now)
-    outcomes = history(conn, user_id)
-    targets = set(outcomes) | _users_with_totals(conn, user_id) | ({user_id} if user_id is not None else set())
+    rows, applied = value_history(conn, user_id)
+    targets = set(rows) | _users_with_totals(conn, user_id) | ({user_id} if user_id is not None else set())
     for uid in sorted(targets):
-        save_totals(conn, uid, pecking.rebuild(outcomes.get(uid, []), now), replace=True)
-    log.info("rebuilt totals for %d user(s) from %d outcome(s)", len(targets), sum(map(len, outcomes.values())))
-    return {"users": len(targets), "outcomes": sum(map(len, outcomes.values())), "as_of": now.isoformat()}
+        save_totals(conn, uid, pecking.rebuild_values(rows.get(uid, []), now), replace=True)
+    if applied:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "UPDATE pair_signals SET applied_value = %s, applied_confidence = %s, applied_at = %s"
+                " WHERE user_id = %s AND event_id = %s",
+                [((*entry, uid, eid) if entry else (None, None, None, uid, eid))
+                 for (uid, eid), entry in applied.items()])
+    log.info("rebuilt totals for %d user(s) from %d outcome(s)", len(targets), sum(map(len, rows.values())))
+    return {"users": len(targets), "outcomes": sum(map(len, rows.values())), "as_of": now.isoformat()}
 
 
 def _difference(a: pecking.Totals, b: pecking.Totals) -> float:
@@ -225,19 +307,75 @@ def _difference(a: pecking.Totals, b: pecking.Totals) -> float:
 
 def check(conn, user_id: int | None = None, now: datetime | None = None, tolerance: float = 1e-6) -> dict:
     """Compare the stored totals with a fresh rebuild, user by user, writing nothing.
-    The design's own test (DESIGN.md 2.10), run against the real database."""
+    The design's own test (DESIGN.md 2.10), run against the real database. Exact
+    right after a rebuild; a weight refit in between shows up here until the next
+    one, which is why the offline pass refits first and rebuilds second."""
     now = _now(now)
-    outcomes = history(conn, user_id)
-    targets = set(outcomes) | _users_with_totals(conn, user_id)
+    rows, _ = value_history(conn, user_id)
+    targets = set(rows) | _users_with_totals(conn, user_id)
     worst, worst_user = 0.0, None
     for uid in sorted(targets):
         stored = load_totals(conn, uid)
         if stored.as_of is not None and now > stored.as_of:
             pecking.decay(stored, now)
-        diff = _difference(stored, pecking.rebuild(outcomes.get(uid, []), now))
+        diff = _difference(stored, pecking.rebuild_values(rows.get(uid, []), now))
         if diff > worst:
             worst, worst_user = diff, uid
     return {"users": len(targets), "max_difference": worst, "worst_user": worst_user, "ok": worst <= tolerance}
+
+
+def offline(conn, now: datetime | None = None) -> dict:
+    """The nightly pass (compose one-shot `ranker`; k8s CronJob 07:55 UTC), the slow
+    half of the offline/online split: everything a single click must not wait for.
+
+    1. Refit the engagement weights against the explicit outcomes, if enough pairs
+       exist (engagement.fit keeps the hand-set priors otherwise).
+    2. Rebuild every user's totals under those weights (also repairs any drift from
+       re-tagged events or failed in-transaction updates).
+    3. Recompute the population tastes from the rebuilt totals: the prior new and
+       thin users are ranked by.
+
+    The online half stays in the request path: record_change and record_batch move
+    one user's totals in the same transaction as their write.
+    """
+    from . import signals  # late: signals imports this module
+
+    now = _now(now)
+    rows = conn.execute(IMPLICIT_SQL, {"user_id": None}).fetchall()
+    fit_rows = [(signals.aggregates_of(r), (_resolve(r) or ("", None))[0] in ("going", "interested"))
+                for r in rows]
+    weights, fit_info = engagement.fit(fit_rows)
+    if weights is not None:
+        with conn.cursor() as cur:
+            cur.executemany(
+                """
+                INSERT INTO signal_weights (feature, weight, source, n_pairs, auc, updated_at)
+                VALUES (%s, %s, 'learned', %s, %s, %s)
+                ON CONFLICT (feature) DO UPDATE SET weight = EXCLUDED.weight, source = 'learned',
+                    n_pairs = EXCLUDED.n_pairs, auc = EXCLUDED.auc, updated_at = EXCLUDED.updated_at
+                """,
+                [(k, v, fit_info["n"], fit_info.get("auc"), now) for k, v in weights.items()])
+
+    rebuilt = rebuild(conn, now=now)
+
+    users = sorted(_users_with_totals(conn, None))
+    pop = pecking.population_tastes(pecking.Tastes(load_totals(conn, uid)) for uid in users)
+    conn.execute("DELETE FROM population_tastes")
+    if pop:
+        with conn.cursor() as cur:
+            cur.executemany("INSERT INTO population_tastes (tag_slug, taste, as_of) VALUES (%s, %s, %s)",
+                            [(slug, taste, now) for slug, taste in pop.items()])
+
+    summary = {
+        "commit": os.environ.get("GIT_COMMIT", "unknown"),
+        "engagement_fit": fit_info,
+        "weights": "learned" if weights is not None else "priors",
+        "rebuild": rebuilt,
+        "population_tags": len(pop),
+        "as_of": now.isoformat(),
+    }
+    log.info("offline pass: %s", json.dumps(summary, default=str))
+    return summary
 
 
 def show(conn, user_id: int, now: datetime | None = None) -> dict:
@@ -261,6 +399,8 @@ def main(argv: list[str] | None = None) -> int:
     what.add_argument("--check", action="store_true", help="compare the stored totals with a rebuild; writes nothing")
     what.add_argument("--rebuild", action="store_true", help="recompute the totals from the history and store them")
     what.add_argument("--show", action="store_true", help="print a user's tastes, strongest first (needs --user)")
+    what.add_argument("--offline", action="store_true",
+                      help="the nightly pass: refit engagement weights, rebuild, population tastes")
     parser.add_argument("--user", type=int, default=None, help="one user id; every user otherwise")
     args = parser.parse_args(argv)
     if args.show and args.user is None:
@@ -272,6 +412,8 @@ def main(argv: list[str] | None = None) -> int:
             result = show(conn, args.user)
         elif args.rebuild:
             result = rebuild(conn, args.user)
+        elif args.offline:
+            result = offline(conn)
         else:
             result = check(conn, args.user)
     print(json.dumps(result, indent=2, default=str))

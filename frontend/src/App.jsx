@@ -8,6 +8,7 @@ import RequireAdmin from './components/RequireAdmin.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
 import Discover from './pages/Discover.jsx'
+import Flit from './pages/Flit.jsx'
 import MultiDay from './pages/MultiDay.jsx'
 import MyList from './pages/MyList.jsx'
 import Ask from './pages/Ask.jsx'
@@ -39,6 +40,8 @@ export const routes = createRoutesFromElements(
     <Route element={<RequireAuth />}>
       <Route element={<Layout />}>
         <Route path="/" element={<Discover />} />
+        {/* The swipe deck. Planned to become the default landing page once the ranking has history. */}
+        <Route path="/flit" element={<Flit />} />
         <Route path="/multi-day" element={<MultiDay />} />
         <Route path="/mine" element={<MyList />} />
         {/* /chat, not /ask: the Ingress gives /ask to the backend (k8s/60-ingress.yaml). */}
