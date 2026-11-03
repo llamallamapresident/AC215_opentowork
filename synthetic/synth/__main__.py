@@ -2,9 +2,9 @@
 
 One command, three scenarios on the same population and seed, three charts:
 
-    learning   interest shift OFF    learning_curve.svg   does personalization learn?
-    rescue     naive priors, no shift refit_rescue.svg    does the weight refit matter?
-    shift      interest shift ON     adaptation.svg       does it follow a changed taste?
+    learning    interest shift OFF      learning_curve.svg  does personalization learn?
+    robustness  wrong seeded beliefs    robustness.svg      does it correct a wrong start?
+    shift       interest shift ON       adaptation.svg      does it follow a changed taste?
 
 Writes report.md, results.json and the SVGs to --out (default results/ next to
 this package). --quick is the CI size: small enough to run in seconds, big
@@ -26,33 +26,39 @@ def main(argv: list[str] | None = None) -> int:
     sim = sub.add_parser("simulate", help="run the three-scenario simulation and write the report")
     sim.add_argument("--users", type=int, default=200)
     sim.add_argument("--events", type=int, default=600)
-    sim.add_argument("--days", type=int, default=14)
+    sim.add_argument("--days", type=int, default=21)
     sim.add_argument("--seed", type=int, default=7)
     sim.add_argument("--out", default=str(Path(__file__).resolve().parents[1] / "results"))
     sim.add_argument("--quick", action="store_true",
-                     help="the CI size: 24 users, 160 events, 8 days")
+                     help="the CI size: 24 users, 160 events, 10 days")
     args = parser.parse_args(argv)
 
     if args.quick:
-        args.users, args.events, args.days = 24, 160, 8
+        args.users, args.events, args.days = 24, 160, 10
     size = dict(users_n=args.users, events_n=args.events, days=args.days, seed=args.seed)
     learning = simulate.run(shift=False, **size)
-    # The wrong-priors runs need only the personalized policy: the shipped-priors
-    # line on their chart is the learning run's. The never-refit twin isolates
-    # what the refit itself contributes to the recovery.
-    rescue = simulate.run(shift=False, engagement_priors=simulate.NAIVE_PRIORS,
-                          policies=("personalized",), **size)
-    rescue_norefit = simulate.run(shift=False, refit=False,
-                                  engagement_priors=simulate.NAIVE_PRIORS,
-                                  policies=("personalized",), **size)
+    # The robustness scenario, three lines from two extra runs on the same dice:
+    # the system seeded with WRONG crowd beliefs next to a static ranking that
+    # keeps them forever, and a static ranking seeded with the RIGHT beliefs
+    # (the learning run's settled crowd table) as the flat reference.
+    robust = simulate.run(shift=False, initial_population=simulate.WRONG_BELIEFS,
+                          policies=("personalized", "static"), **size)
+    robust_right = simulate.run(shift=False,
+                                initial_population=learning["population_tastes_final"],
+                                policies=("static",), **size)
     shifted = simulate.run(shift=True, **size)
-    head = report.write(learning, shifted, rescue, rescue_norefit, args.out)
+    head = report.write(learning, shifted, robust, robust_right, args.out)
     print(json.dumps({
         "out": str(args.out),
         "headline": head,
-        "adaptation_days": {"surfaced": shifted["adaptation"]["surfaced"],
-                            "matched": shifted["adaptation"]["matched"]},
-        "rescue_recovers_to": report.final_third_mean(rescue["policies"]["personalized"]["hit10"]),
+        "adaptation_days": {"back_ahead": shifted["adaptation"]["back_ahead"],
+                            "recovered": shifted["adaptation"]["recovered"]},
+        "wrong_beliefs_settle_at": report.final_third_mean(
+            robust["policies"]["personalized"]["hit10"]),
+        "static_wrong_settles_at": report.final_third_mean(
+            robust["policies"]["static"]["hit10"]),
+        "static_right_settles_at": report.final_third_mean(
+            robust_right["policies"]["static"]["hit10"]),
     }, indent=2))
     return 0
 

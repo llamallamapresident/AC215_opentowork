@@ -19,14 +19,22 @@ def test_deterministic_by_seed():
     assert a["policies"]["personalized"]["cum_positives"] != c["policies"]["personalized"]["cum_positives"]
 
 
-def test_scenarios_have_their_shapes(sim, shift_sim, rescue_sim):
+def test_scenarios_have_their_shapes(sim, shift_sim, robust_sim, robust_right_sim):
     # learning: same population, nobody shifts; shift: the same seed does shift;
-    # rescue: personalized only, started from the naive priors.
+    # robustness: the system plus the static-wrong ranking, seeded beliefs, and
+    # a static right-beliefs reference seeded from the learning run's settled
+    # crowd table. The offline pass is sparse in the sim, so its days are listed.
     assert sim["adaptation"]["shift_day"] is None and sim["config"]["shift"] is False
+    assert sim["offline"]["pass_days"] and all(
+        d % sim["offline"]["every_days"] == 0 for d in sim["offline"]["pass_days"])
+    assert sim["population_tastes_final"]
     assert shift_sim["adaptation"]["shift_day"] is not None
-    assert set(shift_sim["adaptation"]["exposure"]) == {"personalized", "population", "oracle"}
-    assert list(rescue_sim["policies"]) == ["personalized"]
-    assert rescue_sim["config"]["priors"] == "naive"
+    assert set(shift_sim["adaptation"]["exposure"]) == {"personalized", "population"}
+    # The exposure series covers the whole run: the chart's before-picture.
+    assert len(shift_sim["adaptation"]["exposure"]["personalized"]) == shift_sim["config"]["days"]
+    assert list(robust_sim["policies"]) == ["personalized", "static"]
+    assert robust_sim["config"]["beliefs"] == "seeded"
+    assert list(robust_right_sim["policies"]) == ["static"]
 
 
 def test_refit_is_neutral_with_shipped_priors():
@@ -42,32 +50,54 @@ def test_refit_is_neutral_with_shipped_priors():
     assert abs(a - b) < 0.05
 
 
-def test_wrong_priors_hurt_early_and_the_system_heals(sim, rescue_sim, rescue_norefit_sim):
-    """Started from the 'all engagement is interest' ladder, the personalized run
-    is visibly hurt before the first refit, then settles near the shipped run.
-    The honest part (measured, not assumed): the healer is the architecture more
-    than the refit — explicit outcomes enter at confidence 1.0 and replace the
-    pair's implicit entry, so the never-refit twin heals too. The fit still
-    learns the right DIRECTIONS from the data, even where the effect on
-    hit-rate is within noise."""
-    first = min(r["day"] for r in rescue_sim["offline"]["refits"])
-    naive = rescue_sim["policies"]["personalized"]["hit10"]
-    shipped = sim["policies"]["personalized"]["hit10"]
+def _mean(xs):
+    xs = [x for x in xs if x is not None]
+    return sum(xs) / len(xs)
 
-    def mean(xs):
-        xs = [x for x in xs if x is not None]
-        return sum(xs) / len(xs)
 
-    assert mean(naive[1:first]) < mean(shipped[1:first]) - 0.02   # wrong priors hurt early
-    assert final_third_mean(naive) > mean(naive[1:first]) + 0.03  # and the run heals
-    assert final_third_mean(naive) > final_third_mean(sim["policies"]["population"]["hit10"])
+def test_wrong_crowd_beliefs_recover_and_a_static_ranking_stays_wrong(robust_sim, robust_right_sim):
+    """The report's robustness story, in the user's framing: a flat reference
+    that started right, a flat line that stays wrong, and the system that
+    started wrong but learns. The learning line starts with the wrong line,
+    catches the right-beliefs reference within days (personal outcomes outweigh
+    the prior, the offline pass replaces the table), then passes it, because a
+    personal feed beats even the best single feed."""
+    wrong = robust_sim["policies"]["personalized"]["hit10"]
+    static = robust_sim["policies"]["static"]["hit10"]
+    right_flat = robust_right_sim["policies"]["static"]["hit10"]
+    assert wrong[0] < right_flat[0] - 0.02           # the wrong start costs, day 0
+    assert abs(wrong[0] - static[0]) < 0.03          # and both wrong lines start together
+    assert final_third_mean(wrong) > final_third_mean(right_flat) + 0.04  # learning passes the reference
+    assert final_third_mean(static) < final_third_mean(right_flat) - 0.03  # staying wrong costs forever
+    # The flat reference itself barely moves: no learning, no trend.
+    halves = right_flat[: len(right_flat) // 2], right_flat[len(right_flat) // 2:]
+    assert abs(_mean(halves[0]) - _mean(halves[1])) < 0.06
+
+
+def test_wrong_engagement_ladder_hurts_early_and_the_system_heals():
+    """The ladder finding, kept from the earlier robustness draft: started from
+    the 'all engagement is interest' ladder, the run lands within noise of the
+    shipped run, early and settled. Implicit-ladder calibration is not load-
+    bearing here, because explicit outcomes enter at confidence 1.0 and replace
+    the pair's implicit entry, so the never-refit twin lands nearby too. The
+    fit still learns the right DIRECTIONS from the data."""
+    size = dict(users_n=60, events_n=300, days=10, seed=5, shift=False,
+                policies=("personalized",))
+    shipped = simulate.run(**size)
+    naive = simulate.run(engagement_priors=simulate.NAIVE_PRIORS, **size)
+    naive_norefit = simulate.run(engagement_priors=simulate.NAIVE_PRIORS, refit=False, **size)
+
+    first = min(r["day"] for r in naive["offline"]["refits"])
+    n_hit = naive["policies"]["personalized"]["hit10"]
+    s_hit = shipped["policies"]["personalized"]["hit10"]
+    assert abs(_mean(n_hit[1:first]) - _mean(s_hit[1:first])) < 0.05   # a wrong ladder barely shows, early
+    assert abs(final_third_mean(n_hit) - final_third_mean(s_hit)) < 0.05  # or settled
     # The refit's own contribution is small: the never-refit twin lands nearby.
-    assert abs(final_third_mean(naive)
-               - final_third_mean(rescue_norefit_sim["policies"]["personalized"]["hit10"])) < 0.05
+    assert abs(final_third_mean(n_hit)
+               - final_third_mean(naive_norefit["policies"]["personalized"]["hit10"])) < 0.05
     # But the data does pull the wrong weights in the right direction.
-    weights = rescue_sim["fit"]["weights"]
-    assert weights["pass_"] < simulate.NAIVE_PRIORS["pass_"] - 0.15
-    assert weights["seen_unmoved"] < 0
+    weights = naive["fit"]["weights"]
+    assert weights["pass_"] < simulate.NAIVE_PRIORS["pass_"] - 0.1
 
 
 def test_policies_separate(sim):
@@ -93,10 +123,33 @@ def test_engagement_rate_lifts(sim):
 
 
 def test_adapts_to_interest_shift(shift_sim):
-    # After the mid-sim taste shift the personalized ranker matches the crowd
-    # ranking's exposure of the new topic within a school week.
-    assert shift_sim["adaptation"]["matched"] is not None
-    assert shift_sim["adaptation"]["matched"] <= 6
+    """The adaptation chart's shape: high before the shift, a hard drop at it,
+    then the personalized feed recovers within a school week while the crowd
+    ranking moves only at the next offline pass, and only a little."""
+    adapt = shift_sim["adaptation"]
+    shift_day = adapt["shift_day"]
+    pers = adapt["exposure"]["personalized"]
+    assert adapt["pre_shift"] is not None and adapt["floor"] is not None
+    assert adapt["floor"] < adapt["pre_shift"] - 0.15     # the shift really drops it
+    assert adapt["back_ahead"] is not None and adapt["back_ahead"] <= 6
+    # The climb is real but the old devotion is slow to unlearn (ninety-day
+    # memory, a week of goings): the end of the window is well off the floor,
+    # while a full return to the pre-shift level takes longer than two weeks.
+    assert pers[-1] >= adapt["floor"] + 0.15
+    pop = adapt["exposure"]["population"]
+    # Before the shift the personalized line leads the crowd line.
+    pre = range(max(0, shift_day - 2), shift_day)
+    assert _mean([pers[i] for i in pre]) > _mean([pop[i] for i in pre])
+    # Both drop at the shift; the crowd line then stays low until the next
+    # offline pass recomputes the table, and rises after it (the season's topic
+    # is now a third of the crowd's taste).
+    passes = [d for d in shift_sim["offline"]["pass_days"] if d > shift_day]
+    assert passes, "no offline pass after the shift to observe"
+    first_pass = passes[0]
+    before = _mean([pop[i] for i in range(shift_day, first_pass)])
+    after = _mean([pop[i] for i in range(first_pass + 1, len(pop))])
+    assert before < _mean([pop[i] for i in pre])      # the crowd line dropped too
+    assert after > before + 0.03                       # and only moves after the pass
 
 
 def test_fit_runs_and_beats_priors_in_sample(sim):

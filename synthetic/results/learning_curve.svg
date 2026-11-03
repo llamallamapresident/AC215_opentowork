@@ -1,40 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" font-family="system-ui, sans-serif">
-<text x="48" y="16" font-size="12" fill="#898781">hit-rate@10 by day, no interest shift; dashed = bounds; dotted verticals = engagement-weight refits (days 4, 8, 12)</text>
-<text x="296" y="358" text-anchor="middle" font-size="11" fill="#898781">day</text>
-<line x1="48" y1="324.0" x2="592" y2="324.0" stroke="#88888833" stroke-width="1"/>
-<line x1="48" y1="279.9" x2="592" y2="279.9" stroke="#88888833" stroke-width="1"/>
-<line x1="48" y1="235.8" x2="592" y2="235.8" stroke="#88888833" stroke-width="1"/>
-<line x1="48" y1="191.8" x2="592" y2="191.8" stroke="#88888833" stroke-width="1"/>
-<line x1="48" y1="147.7" x2="592" y2="147.7" stroke="#88888833" stroke-width="1"/>
-<line x1="48" y1="103.6" x2="592" y2="103.6" stroke="#88888833" stroke-width="1"/>
-<line x1="48" y1="59.5" x2="592" y2="59.5" stroke="#88888833" stroke-width="1"/>
-<line x1="215.4" y1="32" x2="215.4" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
-<line x1="382.8" y1="32" x2="382.8" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
-<line x1="550.2" y1="32" x2="550.2" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="48" y="16" font-size="12" fill="#898781">top ten hit rate by day, with no taste shift. Dashed lines are the bounds.</text>
+<text x="48" y="31" font-size="11" fill="#898781">Dotted verticals mark the offline passes (days 5, 10, 15, 20). Production runs the pass nightly.</text>
+<text x="297" y="358" text-anchor="middle" font-size="11" fill="#898781">day</text>
+<line x1="48" y1="324.0" x2="594" y2="324.0" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="282.3" x2="594" y2="282.3" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="240.6" x2="594" y2="240.6" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="198.9" x2="594" y2="198.9" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="157.2" x2="594" y2="157.2" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="115.5" x2="594" y2="115.5" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="73.8" x2="594" y2="73.8" stroke="#88888833" stroke-width="1"/>
+<line x1="184.5" y1="46" x2="184.5" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="321.0" y1="46" x2="321.0" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="457.5" y1="46" x2="457.5" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="594.0" y1="46" x2="594.0" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
 <text x="42" y="328.0" text-anchor="end" font-size="11" fill="#898781">0.0</text>
-<text x="42" y="283.9" text-anchor="end" font-size="11" fill="#898781">0.1</text>
-<text x="42" y="239.8" text-anchor="end" font-size="11" fill="#898781">0.2</text>
-<text x="42" y="195.8" text-anchor="end" font-size="11" fill="#898781">0.3</text>
-<text x="42" y="151.7" text-anchor="end" font-size="11" fill="#898781">0.4</text>
-<text x="42" y="107.6" text-anchor="end" font-size="11" fill="#898781">0.5</text>
-<text x="42" y="63.5" text-anchor="end" font-size="11" fill="#898781">0.6</text>
+<text x="42" y="286.3" text-anchor="end" font-size="11" fill="#898781">0.1</text>
+<text x="42" y="244.6" text-anchor="end" font-size="11" fill="#898781">0.2</text>
+<text x="42" y="202.9" text-anchor="end" font-size="11" fill="#898781">0.3</text>
+<text x="42" y="161.2" text-anchor="end" font-size="11" fill="#898781">0.4</text>
+<text x="42" y="119.5" text-anchor="end" font-size="11" fill="#898781">0.5</text>
+<text x="42" y="77.8" text-anchor="end" font-size="11" fill="#898781">0.6</text>
 <text x="48.0" y="346" text-anchor="middle" font-size="11" fill="#898781">0</text>
-<text x="131.7" y="346" text-anchor="middle" font-size="11" fill="#898781">2</text>
-<text x="215.4" y="346" text-anchor="middle" font-size="11" fill="#898781">4</text>
-<text x="299.1" y="346" text-anchor="middle" font-size="11" fill="#898781">6</text>
-<text x="382.8" y="346" text-anchor="middle" font-size="11" fill="#898781">8</text>
-<text x="466.5" y="346" text-anchor="middle" font-size="11" fill="#898781">10</text>
-<text x="550.2" y="346" text-anchor="middle" font-size="11" fill="#898781">12</text>
-<polyline points="48.0,215.9 89.8,231.3 131.7,226.4 173.5,219.1 215.4,218.6 257.2,209.5 299.1,229.2 340.9,222.5 382.8,221.3 424.6,223.4 466.5,222.8 508.3,217.8 550.2,221.5 592.0,219.6" fill="none" stroke="#898781" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
-<polyline points="48.0,222.6 89.8,186.0 131.7,184.7 173.5,188.6 215.4,186.3 257.2,172.1 299.1,189.3 340.9,190.6 382.8,187.9 424.6,182.7 466.5,195.0 508.3,188.6 550.2,199.8 592.0,186.4" fill="none" stroke="#e25f2b" stroke-width="2.5" stroke-linejoin="round"/>
-<polyline points="48.0,222.6 89.8,175.9 131.7,152.0 173.5,151.3 215.4,150.8 257.2,132.2 299.1,130.7 340.9,126.1 382.8,119.3 424.6,101.4 466.5,131.5 508.3,111.2 550.2,119.0 592.0,115.5" fill="none" stroke="#2a78d6" stroke-width="3" stroke-linejoin="round"/>
-<polyline points="48.0,74.2 89.8,76.3 131.7,89.4 173.5,83.3 215.4,77.8 257.2,70.7 299.1,79.2 340.9,68.3 382.8,83.7 424.6,83.9 466.5,81.4 508.3,70.0 550.2,77.8 592.0,84.6" fill="none" stroke="#7c6ce0" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
-<line x1="600" y1="219.6" x2="620" y2="219.6" stroke="#898781" stroke-width="2.5" stroke-dasharray="6 5"/>
-<text x="626" y="223.6" font-size="12" fill="#898781">random</text>
-<line x1="600" y1="186.4" x2="620" y2="186.4" stroke="#e25f2b" stroke-width="2.5"/>
-<text x="626" y="190.4" font-size="12" fill="#898781">population</text>
-<line x1="600" y1="115.5" x2="620" y2="115.5" stroke="#2a78d6" stroke-width="3"/>
-<text x="626" y="119.5" font-size="12" fill="#898781">personalized</text>
-<line x1="600" y1="84.6" x2="620" y2="84.6" stroke="#7c6ce0" stroke-width="2.5" stroke-dasharray="6 5"/>
-<text x="626" y="88.6" font-size="12" fill="#898781">oracle</text>
+<text x="102.6" y="346" text-anchor="middle" font-size="11" fill="#898781">2</text>
+<text x="157.2" y="346" text-anchor="middle" font-size="11" fill="#898781">4</text>
+<text x="211.8" y="346" text-anchor="middle" font-size="11" fill="#898781">6</text>
+<text x="266.4" y="346" text-anchor="middle" font-size="11" fill="#898781">8</text>
+<text x="321.0" y="346" text-anchor="middle" font-size="11" fill="#898781">10</text>
+<text x="375.6" y="346" text-anchor="middle" font-size="11" fill="#898781">12</text>
+<text x="430.2" y="346" text-anchor="middle" font-size="11" fill="#898781">14</text>
+<text x="484.8" y="346" text-anchor="middle" font-size="11" fill="#898781">16</text>
+<text x="539.4" y="346" text-anchor="middle" font-size="11" fill="#898781">18</text>
+<text x="594.0" y="346" text-anchor="middle" font-size="11" fill="#898781">20</text>
+<polyline points="48.0,217.1 75.3,221.2 102.6,228.8 129.9,220.3 157.2,231.2 184.5,226.2 211.8,232.7 239.1,220.5 266.4,228.7 293.7,225.5 321.0,223.7 348.3,216.7 375.6,221.2 402.9,220.7 430.2,223.8 457.5,224.1 484.8,223.1 512.1,223.9 539.4,220.6 566.7,229.6 594.0,225.2" fill="none" stroke="#898781" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<polyline points="48.0,229.9 75.3,230.1 102.6,228.5 129.9,233.7 157.2,234.2 184.5,165.1 211.8,188.7 239.1,176.0 266.4,187.7 293.7,181.0 321.0,190.5 348.3,200.1 375.6,192.5 402.9,198.6 430.2,177.9 457.5,186.4 484.8,178.3 512.1,185.6 539.4,182.8 566.7,187.4 594.0,184.7" fill="none" stroke="#e25f2b" stroke-width="2.5" stroke-linejoin="round"/>
+<polyline points="48.0,227.9 75.3,177.2 102.6,159.7 129.9,143.3 157.2,136.0 184.5,128.6 211.8,128.7 239.1,119.5 266.4,127.9 293.7,112.4 321.0,132.8 348.3,116.6 375.6,116.9 402.9,103.6 430.2,113.9 457.5,125.1 484.8,130.4 512.1,129.3 539.4,122.7 566.7,120.7 594.0,128.3" fill="none" stroke="#2a78d6" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="48.0,91.9 75.3,83.8 102.6,83.8 129.9,87.3 157.2,83.3 184.5,82.9 211.8,97.1 239.1,84.3 266.4,86.0 293.7,94.4 321.0,99.5 348.3,97.1 375.6,101.4 402.9,80.5 430.2,102.9 457.5,86.5 484.8,86.4 512.1,102.0 539.4,89.8 566.7,99.3 594.0,98.0" fill="none" stroke="#7c6ce0" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<line x1="602" y1="225.2" x2="622" y2="225.2" stroke="#898781" stroke-width="2.5" stroke-dasharray="6 5"/>
+<text x="628" y="229.2" font-size="12" fill="#898781">random</text>
+<line x1="602" y1="184.7" x2="622" y2="184.7" stroke="#e25f2b" stroke-width="2.5"/>
+<text x="628" y="188.7" font-size="12" fill="#898781">population</text>
+<line x1="602" y1="128.3" x2="622" y2="128.3" stroke="#2a78d6" stroke-width="3"/>
+<text x="628" y="132.3" font-size="12" fill="#898781">personalized</text>
+<line x1="602" y1="98.0" x2="622" y2="98.0" stroke="#7c6ce0" stroke-width="2.5" stroke-dasharray="6 5"/>
+<text x="628" y="102.0" font-size="12" fill="#898781">oracle</text>
 </svg>

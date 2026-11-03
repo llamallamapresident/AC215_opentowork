@@ -42,3 +42,18 @@ def test_explore_strength_fades_with_evidence():
         pecking.update(totals, "interested", NOW - timedelta(days=d), [f"t{d}"])
     assert pecking.explore_strength(totals) == 0.2  # the floor: a trickle of variety stays on
     assert pecking.explore_strength(totals, floor=0.0) == 0.0
+
+
+def test_explore_slots_reserve_every_fifth_card_for_something_new():
+    ranked = [ev(i, "arts") for i in range(1, 9)] + [ev(9, "wellness"), ev(10, "career")]
+    out = [e["id"] for e in pecking.explore_slots(ranked, FACET, every=5)]
+    # Slot 5 goes to the best unseen facet (wellness, ranked 9th); slot 10 to career.
+    assert out[4] == 9 and out[9] == 10
+    assert sorted(out) == list(range(1, 11))  # nothing dropped
+
+
+def test_explore_slots_do_nothing_when_every_facet_is_already_up_top():
+    ranked = [ev(1, "arts"), ev(2, "career"), ev(3, "wellness"), ev(4, "arts"), ev(5, "arts"), ev(6, "career")]
+    assert pecking.explore_slots(ranked, FACET, every=5) == ranked
+    bare = [ev(i, None) for i in range(1, 12)]
+    assert pecking.explore_slots(bare, FACET) == bare

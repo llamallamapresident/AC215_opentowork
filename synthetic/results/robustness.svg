@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" font-family="system-ui, sans-serif">
+<text x="48" y="16" font-size="12" fill="#898781">top ten hit rate when the launch guess about the crowd is wrong.</text>
+<text x="48" y="31" font-size="11" fill="#898781">Dotted verticals mark the offline passes. The flat lines never learn.</text>
+<text x="270" y="358" text-anchor="middle" font-size="11" fill="#898781">day</text>
+<line x1="48" y1="324.0" x2="540" y2="324.0" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="274.8" x2="540" y2="274.8" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="225.6" x2="540" y2="225.6" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="176.4" x2="540" y2="176.4" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="127.3" x2="540" y2="127.3" stroke="#88888833" stroke-width="1"/>
+<line x1="48" y1="78.1" x2="540" y2="78.1" stroke="#88888833" stroke-width="1"/>
+<line x1="171.0" y1="46" x2="171.0" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="294.0" y1="46" x2="294.0" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="417.0" y1="46" x2="417.0" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="540.0" y1="46" x2="540.0" y2="324" stroke="#898781" stroke-width="1" stroke-dasharray="2 4"/>
+<text x="42" y="328.0" text-anchor="end" font-size="11" fill="#898781">0.0</text>
+<text x="42" y="278.8" text-anchor="end" font-size="11" fill="#898781">0.1</text>
+<text x="42" y="229.6" text-anchor="end" font-size="11" fill="#898781">0.2</text>
+<text x="42" y="180.4" text-anchor="end" font-size="11" fill="#898781">0.3</text>
+<text x="42" y="131.3" text-anchor="end" font-size="11" fill="#898781">0.4</text>
+<text x="42" y="82.1" text-anchor="end" font-size="11" fill="#898781">0.5</text>
+<text x="48.0" y="346" text-anchor="middle" font-size="11" fill="#898781">0</text>
+<text x="97.2" y="346" text-anchor="middle" font-size="11" fill="#898781">2</text>
+<text x="146.4" y="346" text-anchor="middle" font-size="11" fill="#898781">4</text>
+<text x="195.6" y="346" text-anchor="middle" font-size="11" fill="#898781">6</text>
+<text x="244.8" y="346" text-anchor="middle" font-size="11" fill="#898781">8</text>
+<text x="294.0" y="346" text-anchor="middle" font-size="11" fill="#898781">10</text>
+<text x="343.2" y="346" text-anchor="middle" font-size="11" fill="#898781">12</text>
+<text x="392.4" y="346" text-anchor="middle" font-size="11" fill="#898781">14</text>
+<text x="441.6" y="346" text-anchor="middle" font-size="11" fill="#898781">16</text>
+<text x="490.8" y="346" text-anchor="middle" font-size="11" fill="#898781">18</text>
+<text x="540.0" y="346" text-anchor="middle" font-size="11" fill="#898781">20</text>
+<polyline points="48.0,165.7 72.6,151.0 97.2,163.0 121.8,155.7 146.4,159.2 171.0,152.0 195.6,150.9 220.2,146.8 244.8,163.7 269.4,146.7 294.0,154.9 318.6,159.2 343.2,150.2 367.8,155.1 392.4,139.1 417.0,153.2 441.6,150.5 466.2,156.6 490.8,153.7 515.4,164.8 540.0,162.3" fill="none" stroke="#898781" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<polyline points="48.0,206.9 72.6,214.1 97.2,214.1 121.8,199.2 146.4,210.0 171.0,225.8 195.6,211.5 220.2,194.1 244.8,203.2 269.4,213.4 294.0,222.0 318.6,206.4 343.2,218.0 367.8,201.3 392.4,204.7 417.0,196.9 441.6,204.4 466.2,214.8 490.8,214.4 515.4,213.3 540.0,210.7" fill="none" stroke="#e25f2b" stroke-width="2.5" stroke-linejoin="round"/>
+<polyline points="48.0,208.5 72.6,201.7 97.2,184.1 121.8,164.3 146.4,154.5 171.0,112.6 195.6,107.4 220.2,90.3 244.8,96.8 269.4,82.5 294.0,101.0 318.6,84.9 343.2,92.3 367.8,80.5 392.4,92.2 417.0,92.5 441.6,86.6 466.2,97.9 490.8,89.7 515.4,95.7 540.0,90.2" fill="none" stroke="#2a78d6" stroke-width="3" stroke-linejoin="round"/>
+<line x1="548" y1="162.3" x2="568" y2="162.3" stroke="#898781" stroke-width="2.5" stroke-dasharray="6 5"/>
+<text x="574" y="166.3" font-size="12" fill="#898781">starts right</text>
+<line x1="548" y1="210.7" x2="568" y2="210.7" stroke="#e25f2b" stroke-width="2.5"/>
+<text x="574" y="214.7" font-size="12" fill="#898781">stays wrong</text>
+<line x1="548" y1="90.2" x2="568" y2="90.2" stroke="#2a78d6" stroke-width="3"/>
+<text x="574" y="94.2" font-size="12" fill="#898781">starts wrong, learns</text>
+</svg>

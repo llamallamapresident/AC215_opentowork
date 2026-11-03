@@ -1,127 +1,182 @@
-# Synthetic-population results
+# What the simulated users show
 
-`python -m synth simulate --users 200 --events 600 --days 14 --seed 7` — regenerate with the same seed to
-reproduce. One command runs three scenarios on the same population: the learning
-story (no interest shift), the refit rescue (naive engagement priors), and the
-adaptation story (30% of users shift tastes mid-sim). One chart per question.
+Rerun it with `python -m synth simulate --users 200 --events 600 --days 21 --seed 7`. The same seed reproduces every number.
 
-## 1. Does personalization learn? (no-shift run)
+We cannot measure the recommender on real users yet, so we measure it on
+simulated ones. Each simulated user is given tastes we chose, so we always know
+what they truly want. For 21 days they browse a made-up calendar of campus
+events while the real recommender code learns from what they do. Because the
+truth is known, every ranking method can be scored exactly. The report asks
+three questions and gives each one a chart.
+
+The main measure is the top ten hit rate. Look at the ten events at the top of
+a user's feed. The hit rate is the share of those ten the user went on to like,
+save, or attend. Higher is better. The engagement rate is similar but counts
+every card the user saw, not just the top ten.
+
+## 1. Does the feed learn what each person likes
 
 ![Learning curves](learning_curve.svg)
 
-Policies over the identical population (same users, same session schedule, same
-reaction dice): **personalized** against **population** (the best uniform
-treatment — the gap between them is the gain personalization has to prove),
-**random** (floor) and **oracle** (true tastes, ceiling) as dashed bounds.
-Chronological sits in random's band and is kept to the table. Each day scores
-about 969 top-10 cards, so day-to-day wiggle of ±1.6% is sampling
-noise, not signal; read the settled means:
+Five ranking methods ran over the same population. The same people, the same
+sessions, the same dice. Only the ordering differed, so the gaps between the
+lines are caused by the ordering and nothing else.
 
-| policy | hit-rate@10 | engagement rate | pairwise accuracy | cumulative positives |
-|---|---|---|---|---|
-| random | 23.5% | 22.9% | 50.8% | 5197 |
-| chronological | 25.2% | 23.9% | 53.2% | 5249 |
-| population | 29.8% | 29.3% | 41.2% | 6638 |
-| personalized | 46.5% | 45.2% | 59.0% | 9350 |
-| oracle | 55.7% | 53.2% | 89.0% | 12234 |
+| line | what it is |
+|---|---|
+| random | cards in a shuffled order. The floor. |
+| chronological | soonest events first. What the app shipped before this work. In random's band, so the table keeps it and the chart omits it. |
+| population | one crowd-pleasing order for everyone. The best single feed. |
+| personalized | the real system. One feed per person. |
+| oracle | a feed built from each user's true tastes. The ceiling no learner can pass. |
 
-Personalized beats the best uniform treatment by **55.7%**
-relative hit-rate@10; the remaining gap to the oracle is what better signals and
-the similarity discount (v2) still have to earn.
+Settled results, averaged over the final third of the days.
 
-The dotted verticals are the offline pass's engagement-weight refits (days 4, 8, 12;
-population tastes recompute nightly and get no marker). **No step change is visible
-at them, and none should be**: the shipped priors are already near-optimal on this
-simulator — the last refit moved no weight by more than +0.21
-(in-sample AUC 0.7883 fitted vs 0.7854 for the priors),
-so the refit is insurance, not a correction. The test suite pins this down: a
-paired same-seed run with refits disabled lands within noise of this one
-(`test_refit_is_neutral_with_shipped_priors`). What a wrong ladder would do —
-and why it cannot do much — is the next section.
+| method | top ten hit rate | engagement rate | cumulative positives |
+|---|---|---|---|
+| random | 23.9% | 23.4% | 7826 |
+| chronological | 23.3% | 23.1% | 7708 |
+| population | 33.7% | 31.8% | 9954 |
+| personalized | 47.9% | 45.7% | 14923 |
+| oracle | 54.9% | 52.2% | 18036 |
 
-## 2. What if the engagement priors are wrong? (the robustness scenario)
+The personalized feed reaches 47.9%. The best single
+feed for everyone reaches 33.7%. That gap is the point of
+personalizing at all, a relative gain of 41.9%. The distance still left to
+the oracle is what better signals and smarter tag handling could still earn.
 
-![Wrong priors](refit_rescue.svg)
+Each day scores about 957 top ten slots. At that sample size the daily
+wiggle of a point or two is chance, so read the settled averages, not any one
+day.
 
-Same population, same days, but the orange runs ship a deliberately miscalibrated
-ladder (`simulate.NAIVE_PRIORS`): the plausible rookie mistake that **all engagement
-is interest** — dwell overweighted, an active swipe-away scored as fascination
-(+1.2 instead of −2.2), repeated ignored impressions scored as nothing. We expected
-a refit-rescue story; the simulation told a better one, in two parts:
+The dotted vertical lines mark the offline passes. An offline pass is the
+system's overnight homework. It re-reads everything users did, refits the
+weights that turn viewing time and clicks into evidence, and rebuilds its
+picture of what the crowd likes. In production this runs every night. The
+simulation runs it every 5 days instead (days 5, 10, 15, 20), purely so each
+pass is far enough from the last one to show up as its own step in the
+charts.
 
-**The damage is real but bounded.** Before the first refit (day 4) the wrong
-ladder averages **30.9%** against the shipped priors' **33.7%** — misread
-implicit signals really do promote what users flick away. But it settles at
-**45.1%**, within a couple of points of the shipped run's 46.5%.
+On this chart no step appears at the passes, and none should. The hand-set
+starting weights are already close to what the refit finds, so here the pass
+is insurance rather than a correction. A paired run with the refit switched
+off lands within noise of this one, and a test pins that down. What happens
+when the system starts out actually wrong is the next question.
 
-**The healer is the architecture more than the refit.** The gray dashed twin never
-refits and still settles at **44.7%** — the refit's own contribution is the
-orange-minus-gray gap, +0.4%, within noise. What actually heals the
-run: explicit outcomes enter the totals at confidence 1.0 and **replace** a pair's
-implicit entry outright, so a wrong ladder's influence shrinks as real history
-accumulates. Implicit evidence is junior by design; this scenario is that design
-surviving its own worst case.
+## 2. What if our starting beliefs about the crowd are wrong
 
-The refit still learns the right directions from the data — `pass_` moves
--0.30 off its wrong prior to +0.90, `seen_unmoved` is learned
-back below zero (-0.08) — and a loose-shrink diagnostic fit puts the
-data's own `pass_` near 0: on this simulator a pass is weakly informative,
-because lurkers routinely pass events they later RSVP to. So the shipped −2.2
-survives by shrinkage where the data is agnostic, and the honest takeaway is
-that implicit-ladder calibration is not load-bearing here. The refit machinery
-stays: a lurker-heavy real population leaves implicit signals in charge of far
-more of the feed than this simulator does, and there the correction has teeth.
+![Robustness](robustness.svg)
 
-## 3. Does it follow a taste that changes? (the shift run)
+Before launch, someone has to guess what the crowd likes. Suppose the team
+seeds the system with the belief that about six in ten users want lecture-style
+academic events. In this population the real share is closer to four in ten.
+The chart shows what happens next in three lines.
+
+| line | what it is |
+|---|---|
+| starts right | a fixed ranking seeded with the correct crowd picture. It never learns, so it holds roughly level. The reference. |
+| stays wrong | the same fixed ranking seeded with the wrong guess. It never learns either, so the mistake never heals. |
+| starts wrong, learns | the real system, seeded with the same wrong guess, with all of its learning switched on. |
+
+On day 0 the two wrong-start lines serve the same academic-heavy feed and
+score about 23.5%, clearly under the right-beliefs reference. The
+mistake has a real cost.
+
+Then the learning line climbs away from its flat twin. Two built-in loops do
+the work. Every user's own actions outweigh the seeded guess in their
+personal feed, click by click, from the first session. And at each offline
+pass the system recomputes its picture of the crowd from what people
+actually did, which simply replaces the wrong table. By day 2 the
+learning line has caught the right-beliefs reference. It then keeps climbing
+past it, because a feed tuned to each person beats even the best single
+feed. It settles at 47.1%, against 34.5% for
+the right-beliefs reference and 23.5% for the ranking that
+stays wrong.
+
+The lesson is simple. A wrong guess is survivable when the system keeps
+learning, and expensive when it does not.
+
+A related worry is the engagement ladder, the weights that turn viewing time
+and clicks into evidence. We also ran that experiment, with a ladder wired to
+read every dismissal as interest. The damage was small and healed even without
+any refit, because a real action like a save or a dislike simply replaces the
+guesswork for that event. A test keeps that finding pinned down.
+
+## 3. Does it follow a taste that changes
 
 ![Adaptation](adaptation.svg)
 
-65 of 200 users swap to a new topic on day
-7 (the old one starts to grate). The chart shows the share of
-their top-10 each ranker gives the NEW topic: the crowd ranking cannot react at
-all (orange, flat), the oracle jumps instantly to the ideal share (violet,
-dashed), and the personalized ranker climbs from the crowd's level toward the
-oracle's: it **surfaces** the topic in 0 day(s), **matches** the crowd in
-2 day(s), and ends the window at 29.7% against the crowd's 14.7% (oracle: 100.0%).
-A ranker that learns only from what it already shows can lag a shifted taste in
-a more siloed population than this one; DESIGN.md's planned exploration slot
-stays the insurance for that case.
+People change. On day 10, 101 of the 200 users, about
+half the campus, drop their old favourite topic and pick up the same new one.
+Think of career fair week, or the first warm weekend of spring. The old
+favourite starts to put them off. The chart tracks how much of those users'
+top ten matches whatever they currently love. Before the shift that means
+their old favourite. From the shift on it means the new one.
 
-## The engagement fit, in numbers
+Read the shape left to right. Before the shift the personalized line climbs
+to about 61.8% as it learns each person's favourite. The crowd line
+only reflects how popular each favourite happens to be across campus, so it
+sits much lower. At the shift both lines fall off a cliff. The users changed
+and no ranking knew yet.
 
-Last refit of the no-shift run (day 12): 1500 shown pairs, 662 converted.
+Then the two lines part ways. The personalized feed learns from each user's
+new clicks, helped by the exploration slot, which keeps one card in five for
+something the feed has not shown. It is back ahead of the crowd line the same day, back to half of its old concentration in 9 days,
+and ends the window at 43.6%. The crowd ranking has no per-person
+learning at all. It changes only when an offline pass rebuilds the crowd
+table from what everyone did, and a table built from evidence needs time to
+see new behaviour. At the first pass after the shift (day 15) it barely
+moves, to 3.3%, because the shifted users have had only a few days
+of the new topic. At the next pass (day 20) the table flips and the crowd
+line jumps to 86.8%, since half the campus now loves the same thing. That is
+the crowd mechanism in one picture. It is blunt and it is late, and in the
+meantime only the personal feed moved.
 
-| feature | prior | fitted |
+One honest caveat belongs here. Getting back ahead of the crowd is quick.
+Getting back to the old concentration is slow. The system remembers about
+ninety days of history, so ten days of devotion to the old favourite does not
+evaporate in two. A sharp mid-semester U-turn is the hardest case this system
+faces. The exploration slot is the fix the design documents planned, and this
+run already includes it. Without it the personalized line recovered to only
+about one card in eight by the end of a two-week window.
+
+A perfect-knowledge ranker is left off this chart on purpose. Knowing the true
+tastes, it would hand the new topic every one of the ten slots, a 100% line
+that reads as broken and describes a feed nobody wants. Variety is part of a
+good feed even when one topic leads.
+
+## The engagement weights, in numbers
+
+The last refit of the no-shift run happened on day 20. It read
+1500 shown event-and-user pairs, of which 716 ended in a
+like or a save. The refit barely moved the hand-set starting weights, which
+is the quiet good news of this report. The guesses were close to what the
+data says.
+
+| signal | starting weight | refit weight |
 |---|---|---|
-| bias | -1.40 | -1.58 |
-| dwell | +1.60 | +1.51 |
-| detail | +1.30 | +1.21 |
-| link | +2.00 | +1.79 |
-| pass_ | -2.20 | -2.21 |
+| bias | -1.40 | -1.56 |
+| dwell | +1.60 | +1.54 |
+| detail | +1.30 | +1.26 |
+| link | +2.00 | +1.83 |
+| pass_ | -2.20 | -2.17 |
 | seen_unmoved | -0.80 | -0.67 |
 | rank | -0.35 | -0.45 |
 
-## Honest limitations
+## What this cannot prove
 
-- The choice model's affinity is `taste · tags`, the same linear form the ranker
-  assumes, so absolute lift is optimistic. The ordering of policies and the gaps
-  to the oracle and the uniform baseline are the meaningful readings, not the
-  absolute hit rates.
-- Synthetic users do not get bored, lie, or share accounts; real engagement is
-  noisier in ways no simulator anticipates.
-- Read the pairwise-accuracy column with care: it conditions on sessions where
-  a yes and a no were BOTH seen. A good ranker buries what the user would
-  dislike, so its surviving pairs are rare near-ties and the column sinks as
-  the ranking improves — exposure bias, not worse ordering. Hit-rate@10 and
-  engagement rate are the headline metrics; pairwise is kept for the
-  unpersonalized baselines, where exposure is policy-independent.
-- The population baseline is non-degenerate BY DESIGN: archetype sizes skew
-  and every user shares mild universal tastes (free food, evenings; see
-  `users.SHARED`), so the crowd ranking beats chronological and random the way
-  a real campus's would. The personalization gain is therefore the
-  personalized-minus-population gap, not the gap to random. (An earlier draft
-  used perfectly balanced, opposed archetypes; the crowd's per-tag means
-  cancelled to ~0 and the population policy degenerated to chronological —
-  a knife-edge case that flattered nothing but measured nothing either.)
-- `rebuild` vs incremental totals agreed to 3.55e-14 at the end of the no-shift run
-  (the `--check` invariant, exercised in-process).
+- The simulated users decide what they like with the same kind of arithmetic
+  the recommender uses to guess. That flatters the absolute numbers. Trust the
+  ordering of the lines and the sizes of the gaps, not the exact percentages.
+- Simulated users do not get bored, lie, or share a laptop. Real behaviour will
+  be messier in ways no simulation anticipates. This harness proves the
+  machinery works before the mess arrives.
+- The crowd baseline is deliberately realistic. Scene sizes skew and everyone
+  shares mild universal tastes, such as liking free food, so ranking by the
+  crowd genuinely beats random and chronological here. An earlier draft used
+  perfectly balanced opposing groups. Their average cancelled to nothing and
+  the crowd ranking collapsed into chronological, which measured nothing.
+- Every number is seeded and reproducible. The tests assert these seeded
+  results, not universal truths.
+- The bookkeeping check passed. Totals rebuilt from scratch agree with the
+  running totals to 1.28e-13.

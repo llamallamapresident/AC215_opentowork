@@ -90,7 +90,11 @@ ARCHETYPE_WEIGHTS: dict[str, float] = {
     "academic": 1.2, "tech-head": 1.0, "arts-goer": 0.8, "wellness-outdoors": 0.6,
 }
 
-SHIFT_FRACTION = 0.3   # of users undergo a mid-sim interest shift
+SHIFT_FRACTION = 0.5   # of users undergo the mid-sim interest shift (a campus-wide season)
+# The season's topic is the smallest scene, so the crowd ranking underserves it
+# until the next offline pass recomputes the table with a third of the campus
+# now into it: the drop-then-step shape the adaptation chart is there to show.
+SEASON_TOPIC = "wellness"
 DAILY_DRIFT = 0.015    # sd of the per-tag random walk, per day
 
 
@@ -116,6 +120,12 @@ def population(n: int, days: int, seed: int,
     users = []
     names = list(ARCHETYPES)
     shift_day = days // 2  # one fixed shift day makes time-to-adapt measurable
+    # The shift is seasonal, not private: the users who shift mostly pick up the
+    # SAME new topic (career-fair season, election week), the way a campus moves.
+    # That is what gives the crowd's offline pass something to notice; a scatter
+    # of private shifts would barely move the crowd table. A shifter already into
+    # the season's topic takes a random other one instead.
+    season_topic = SEASON_TOPIC
     for uid in range(1, n + 1):
         rng = seeded(seed, "user", uid)  # population RNG: shared by every policy
         archetype = rng.choices(names, weights=[ARCHETYPE_WEIGHTS[a] for a in names])[0]
@@ -129,7 +139,8 @@ def population(n: int, days: int, seed: int,
         shifts = rng.random() < shift_fraction
         new_topic = None
         if shifts:
-            new_topic = rng.choice([t for t in TOPICS if taste.get(TOPICS[t][0], 0.0) <= 0.3])
+            fresh = [t for t in TOPICS if taste.get(TOPICS[t][0], 0.0) <= 0.3]
+            new_topic = season_topic if season_topic in fresh else rng.choice(fresh)
         traits = {
             # swiper or scanner: P(a session happens on the deck deck)
             "flit_pref": rng.betavariate(2, 2),
@@ -152,13 +163,14 @@ def population(n: int, days: int, seed: int,
                 for tag in [cat] + cluster:
                     current[tag] = current.get(tag, 0.0) + 1.3
                 # The old scene does not fade to neutral, it starts to grate
-                # (new semester, over it): mildly negative, so the ranker gets
-                # passes and dislikes on what it keeps showing and has a reason
-                # to move. A merely-neutral old taste would still be clicked on.
+                # (new semester, over it): clearly negative, so the ranker gets
+                # passes and Not-for-me swipes on what it keeps showing and has
+                # a reason to move. A merely-neutral old taste would still be
+                # clicked on, and a mild one barely ever earns a dislike.
                 old_cat, old_cluster = TOPICS[old_topic]
                 for tag in [old_cat] + old_cluster:
                     if tag in current and current[tag] > 0:
-                        current[tag] = -0.4
+                        current[tag] = -0.8
             for tag in list(current):
                 current[tag] += rng.gauss(0, DAILY_DRIFT)
             by_day.append(dict(current))

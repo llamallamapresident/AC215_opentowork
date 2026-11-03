@@ -250,6 +250,9 @@ def ranked(conn, user_id: int, rows: list[dict], now: datetime | None = None) ->
     strength = pecking.explore_strength(totals)
     if strength > 0:
         ordered = pecking.diversify(ordered, _category_of_row, strength)
+    # And every fifth card near the top is something the feed has not shown yet:
+    # the way a changed taste, or one the ranker has no evidence for, gets on screen.
+    ordered = pecking.explore_slots(ordered, _category_of_row)
     for i, row in enumerate(ordered):
         reason = reasons.get(row["id"])
         # Explore marks diversify's own picks: a category-carrying card pulled up

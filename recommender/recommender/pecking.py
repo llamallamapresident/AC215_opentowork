@@ -33,7 +33,7 @@ from datetime import datetime
 __all__ = [
     "LADDER", "Knobs", "DEFAULT", "Totals", "TagTotals", "Tastes",
     "resolve", "decay_factor", "decay", "update", "retract", "rebuild", "centre", "score", "rank",
-    "update_value", "retract_value", "rebuild_values", "explore_strength", "diversify",
+    "update_value", "retract_value", "rebuild_values", "explore_strength", "diversify", "explore_slots",
 ]
 
 # The ladder (2.1). Values, never changed by decay.
@@ -439,4 +439,40 @@ def diversify(events: list[Mapping], facet: Callable[[Mapping], str | None],
             recent.append(f)
             if len(recent) > window:
                 recent.pop(0)
+    return picks
+
+
+def explore_slots(events: list[Mapping], facet: Callable[[Mapping], str | None],
+                  every: int = 5, depth: int = 30) -> list[Mapping]:
+    """Reserve every `every`-th slot in the top `depth` for something the feed has
+    not shown yet: the highest-ranked remaining event whose facet (category) has
+    not appeared among the slots before it. DESIGN.md's exploration slot.
+
+    diversify spreads what is already near the top; this reaches past the score
+    entirely, which is what lets a taste the ranker has no evidence for, or a
+    taste that changed, get on screen at all. The synthetic interest-shift
+    scenario measured the alternative: a feed that only ever serves what it
+    already knows the user likes could not notice a campus-wide shift in two
+    weeks. Facets None are never pulled up. Nothing is dropped, only delayed;
+    the identity when every facet is already represented.
+    """
+    if every < 2 or len(events) <= every:
+        return list(events)
+    remaining = list(events)
+    picks: list[Mapping] = []
+    seen: set[str] = set()
+    while remaining:
+        slot = len(picks)
+        chosen = 0
+        if slot < depth and (slot + 1) % every == 0:
+            for i, candidate in enumerate(remaining):
+                f = facet(candidate)
+                if f is not None and f not in seen:
+                    chosen = i
+                    break
+        picked = remaining.pop(chosen)
+        picks.append(picked)
+        f = facet(picked)
+        if f is not None:
+            seen.add(f)
     return picks

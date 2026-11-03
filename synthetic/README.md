@@ -1,12 +1,13 @@
-# synthetic — the recommender's wind tunnel
+# synthetic, the recommender's wind tunnel
 
-Simulated users with **known** tastes use the site day after day; the **real**
-recommender code (`recommender/pecking.py` + `recommender/engagement.py`, the
-exact modules the backend imports) learns from their behaviour; and because the
-truth is known, the lift from personalization is measurable **before a single
-real user exists**. The approach is 1.205's TRIPOD validation: simulate a
-population, compare personalized against uniform treatments, read the hit-rate
-curves.
+This package measures the recommender before any real user exists. It simulates
+users whose tastes we chose, so the truth is always known. The simulated users
+browse a made-up event calendar for two weeks. The real recommender code learns
+from what they do, the exact modules the backend imports (`recommender/pecking.py`
+and `recommender/engagement.py`). Because the truth is known, the gain from
+personalization can be measured exactly. The approach follows the TRIPOD
+validation idea from 1.205. Simulate a population, compare the personalized
+feed against the best uniform feed, and read the curves.
 
 ```bash
 cd synthetic && uv sync
@@ -15,60 +16,68 @@ uv run python -m synth simulate --quick         # CI size, seconds
 uv run pytest -q                                # seeded regression tests
 ```
 
-On Windows keep the venv short: `UV_PROJECT_ENVIRONMENT=C:\venvs\yb-synthetic uv sync`.
+On Windows keep the venv short, for example `UV_PROJECT_ENVIRONMENT=C:\venvs\yb-synthetic uv sync`.
 
-## What is deliberately modeled (and why)
+## What is deliberately modeled, and why
 
 | Thing | Why it is there |
 |---|---|
-| A shared taste layer (`users.SHARED`: everyone mildly likes free food and evenings, mildly minds sign-up forms) plus skewed archetype sizes (`users.ARCHETYPE_WEIGHTS`) | The population mean μ the hierarchical view shrinks toward. Without it the opposed archetypes cancel per tag and the crowd baseline degenerates to chronological — a knife-edge no real campus sits on, which made `population` look no better than `random`. |
-| Keyword clusters that co-occur (`ai`+`machine-learning`+`tech-talk`) | Multicollinearity: per-tag attribution is confounded, as with the real classifier's open keywords. The p-norm scoring (and the v2 similarity discount) must cope. |
-| `free-food`/`evening`/`weekend` leaning on some topics | Confounders: a model can credit the garnish for the meal. The eval would show it as population beating personalized. |
-| A per-event quality scalar, not in the tag bag | A lurking common cause of engagement across users; one more reason per-tag evidence is shrunk. |
-| Read speed (log-normal) | Slow readers dwell on everything; dwell only means something relative to the person — the per-user centring's job. |
-| Explicitness (lurkers) and dislike propensity (many users never dislike) | The positive-only bias: implicit signals are the only evidence most pairs will ever have. |
-| the deck-vs-discover preference, per-surface position bias and friction | The two surfaces produce different signal mixes; position is logged and used as a fit-only covariate so rank never buys an event credit. |
-| Left-open sessions (10–120 min dwells) | The dwell-cap edge case: caps + saturation must make an abandoned tab read as a long look, not love. A test holds twins (with/without abandonments) to the same tastes. |
-| Daily taste drift + a mid-sim interest shift (old topic starts to grate) | Intra-user heterogeneity: the 90-day decay and bounded shrinkage must track a moving target; the report measures days-to-adapt. |
+| A shared taste layer (`users.SHARED`, everyone mildly likes free food and evenings and mildly minds sign-up forms) plus skewed scene sizes (`users.ARCHETYPE_WEIGHTS`) | This is the crowd average that new users are started from. Without it the opposing scenes cancel out, the crowd ranking collapses into date order, and the baseline measures nothing. Real campuses skew. |
+| Keyword clusters that travel together (`ai` with `machine-learning` with `tech-talk`) | Real tags are redundant. When three tags ride the same events, no per-tag model can tell which one earned the click. The scoring has to cope with that. |
+| Garnish tags (`free-food`, `evening`, `weekend`) leaning on some topics | A model can credit the garnish for the meal. If that happened, the crowd feed would beat the personalized one here, so the harness would catch it. |
+| A per-event quality score that is not in any tag | Some events are simply better run. Everyone engages more with them, whatever the topic. One more reason single-tag evidence is kept on a short leash. |
+| Read speed per user | Slow readers linger on everything. Time spent only means something relative to the person, which is the per-user centring's job. |
+| Lurkers and non-dislikers | Many users rarely press anything explicit. For most pairs the quiet signals are the only evidence there will ever be. |
+| A deck or grid preference per user, with surface-specific position bias | The two surfaces produce different signal mixes. Position is logged and used only when fitting, so a card never earns credit for having been placed on top. |
+| Abandoned sessions, a card left on screen for up to two hours | The time caps must make an abandoned tab read as a long look, not as love. A test holds twins, one tidy and one messy, to the same learned tastes. |
+| Daily taste drift plus a mid-run seasonal interest shift, half the users taking up the same new topic while the old favourite starts to grate | Tastes move. The decay and the bounded updates must follow a moving target, and the report measures how fast they do. |
 
-## Policies and metrics
+## The ranking methods compared
 
-`random` (floor) / `chronological` (the app today) / `population` (the best
-uniform treatment — the baseline that makes heterogeneity "actionable" when
-beaten) / `personalized` (the full system: totals, engagement pseudo-outcomes,
-population prior, nightly offline pass) / `oracle` (true tastes — the ceiling).
+Every run plays the identical population through each method. Same people, same
+sessions, same dice. Only the ordering differs.
 
-Metrics per day: hit-rate@10 (positives per top-10 card shown), engagement rate
-(explicit positives per impression), pairwise accuracy (a yes ranked above a
-no), cumulative positives; plus new-topic exposure around the shift, the
-engagement fit's AUC against the priors', and the rebuild-vs-incremental totals
-invariant.
+| method | what it is |
+|---|---|
+| random | shuffled cards, the floor |
+| chronological | soonest first, what the app shipped before this work |
+| population | one crowd-pleasing order for everyone, the best single feed |
+| personalized | the full system, one feed per person |
+| oracle | ranked by true tastes, the ceiling |
+| static | a fixed crowd table that is never recomputed, used by the wrong-beliefs scenario |
 
-One command runs three scenarios on the same population and seed, one chart per
-question: `learning_curve.svg` (no interest shift — does personalization
-learn?), `refit_rescue.svg` (deliberately wrong engagement priors — what does
-the refit buy?), `adaptation.svg` (the shift run — does it follow a changed
-taste?). Dotted verticals mark the engagement-weight refits: one style, one name.
+The headline measure is the top ten hit rate. Out of the ten events at the top
+of a user's feed, it is the share the user went on to like, save, or attend.
 
-**Current headline** (seed 7, 200 users, 600 events, 14 days, ~30 s pure
-Python — see [results/report.md](results/report.md)): hit-rate@10 random 23.5% /
-chronological 25.2% / population 29.8% / **personalized 46.5%** / oracle 55.7%
-(~850 top-10 cards scored per day, so a point or two of daily wiggle is sampling
-noise). A wrong engagement ladder costs about 4 points before the first refit
-and the system heals — mostly because explicit outcomes (confidence 1.0) replace
-a pair's implicit entry outright, as the never-refit twin on the same chart
-shows; the fit still pulls the wrong weights toward the data's signs. After the
-mid-sim shift the ranker surfaces the new topic immediately, matches the crowd's
-exposure of it in 2 days, and ends the week giving it about twice the crowd's.
+## The three questions, one chart each
 
-## Honest limitations
+One command runs three scenarios on the same population and seed.
+`learning_curve.svg` asks whether personalization learns at all, with no taste
+shift in the way. `robustness.svg` asks what happens when the system is seeded
+with a wrong picture of the crowd, and shows it healing while a never-updated
+ranking stays wrong. `adaptation.svg` asks whether the feed follows a user whose
+taste changes mid-run. Dotted vertical lines mark the offline passes, one style
+and one name everywhere. Production runs the pass nightly. The simulation runs
+it every five days so each pass lands as a visible step.
 
-- The behaviour model computes affinity as `taste · tags` — the same linear
-  form the ranker assumes — so absolute lift is optimistic. Read the ordering
-  and the gaps (to `population` below, to `oracle` above), not the absolute
-  percentages.
-- Synthetic users don't get bored, lie, or share laptops. Real signals will be
-  noisier in unanticipated ways; this harness exists so the *procedure* (totals,
-  caps, fit, offline pass) is proven before the noise arrives.
-- Everything is seeded; the tests are regression tests on those seeds, not
-  theorems.
+Current headline numbers live in [results/report.md](results/report.md), with
+seed 7, 200 users, 600 events and 21 days, about a minute of pure Python for
+all scenarios. Personalized settles near 48 percent against 34 percent for the
+best single feed and 55 percent for the ceiling. A wrong crowd guess costs about
+12 points on day one. The system that keeps learning settles at 47 percent,
+above the 35 percent of a fixed ranking that started right, while the fixed
+ranking that keeps the wrong guess settles at 23 percent. After the mid-run
+shift, half the campus taking up the same new topic at once, the personal feed
+is back ahead of the crowd ranking the same day and back to half of its old
+concentration in 9 days, ending at 44 percent, while the crowd ranking only
+moves when an offline pass rebuilds its table, late and all at once.
+
+## What this cannot prove
+
+The simulated users decide what they like with the same kind of arithmetic the
+recommender uses to guess, which flatters the absolute numbers. Read the
+ordering and the gaps, not the exact percentages. Simulated users also do not
+get bored, lie, or share laptops, so real signals will be messier. This harness
+exists to prove the machinery, the totals, the caps, the fit and the nightly
+pass, before that mess arrives. Everything is seeded, and the tests assert the
+seeded results rather than universal truths.
