@@ -237,6 +237,40 @@ def test_heal_leaves_parse_auto_alone(make_tools):
     assert "parse" not in proposal["diff"]
 
 
+def test_discover_many_turns_crawler_candidates_into_proposals(make_tools, tmp_path):
+    feed = "https://www.trumba.com/calendars/gazette.json"
+    web = FakeWeb([
+        (PAGE_URL, httpx.Response(200, text=load("career_services.html"))),
+        ("https://www.trumba.com/calendars/", httpx.Response(200, text=load("trumba_gazette.json"))),
+        ("https://dept.example.edu/", html('<script>$Trumba.addSpud({ webName: "gazette" });</script>')),
+    ])
+    targets = tmp_path / "targets.json"
+    targets.write_text(json.dumps([{"source_id": "harvard_gazette", "url": feed, "kind": "html"}]))
+    candidates = tmp_path / "candidates.json"
+    candidates.write_text(json.dumps([
+        {"source_id": "harvard_fas_careerservices", "url": PAGE_URL, "kind": "html", "name": "Crawled name"},
+        {"source_id": "example_dept", "url": "https://dept.example.edu/events", "kind": "html"},  # the Gazette again
+        {"source_id": "already_pending", "url": "https://pending.example.edu/", "kind": "html"},
+    ]))
+    pending = config.PENDING_DIR
+    pending.mkdir(parents=True)
+    (pending / "already_pending.json").write_text("{}")
+
+    status = discover.discover_many(candidates, make_tools(web, run_trial=False), targets_path=targets)
+    assert status == 0
+    assert sorted(p.name for p in pending.glob("*.json")) == ["already_pending.json", "harvard_fas_careerservices.json"]
+    proposal = json.loads((pending / "harvard_fas_careerservices.json").read_text(encoding="utf-8"))
+    assert proposal["crawled_url"] == PAGE_URL and proposal["target"]["parse"] == "llm"
+
+
+def test_discover_many_stops_at_the_limit(make_tools, tmp_path):
+    candidates = tmp_path / "candidates.json"
+    candidates.write_text(json.dumps([{"source_id": f"s{i}", "url": PAGE_URL, "kind": "html"} for i in range(3)]))
+    discover.discover_many(candidates, make_tools(career_web(), run_trial=False),
+                           targets_path=tmp_path / "none.json", limit=2)
+    assert len(list(config.PENDING_DIR.glob("*.json"))) == 2
+
+
 def test_heal_inputs_attach_the_anomaly(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
     targets = tmp_path / "targets.json"

@@ -541,6 +541,53 @@ def describe(proposal: dict, path: Path | None) -> str:
     return "\n".join(lines)
 
 
+def discover_many(path: str | Path, tools: Tools, *, targets_path: str | Path = config.TARGETS_FILE,
+                  limit: int = 20, pending_dir: Path | None = None) -> int:
+    """--discover for every target in a file (the crawler's candidates.json).
+
+    Skips a candidate that already has a proposal in pending/, and drops a proposal
+    whose detected URL is already a target: the crawler sees pages, and two pages can
+    lead to one feed (a department page embedding the Gazette's calendar). Stops after
+    `limit` proposals. Returns 0, or 1 if any candidate could not be read."""
+    pending = Path(pending_dir or config.PENDING_DIR)
+    try:
+        candidates = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        log.error("cannot read candidates from %s: %s", path, exc)
+        return 1
+    existing = {t.get("url") for t in _existing(targets_path)}
+    status = written = 0
+    for item in candidates:
+        if written >= limit:
+            log.info("stopped after %d proposals (--max-proposals); %d candidates not read",
+                     limit, len(candidates) - candidates.index(item))
+            break
+        sid, url = item.get("source_id"), item.get("url")
+        if not sid or not url:
+            continue
+        if (pending / f"{sid}.json").exists():
+            log.info("%s: a proposal is already pending; skipped", sid)
+            continue
+        try:
+            proposal = discover(url, tools, source_id=sid, targets_path=targets_path)
+        except FetchError as exc:
+            log.error("%s: could not read %s: %s", sid, url, exc)
+            status = 1
+            continue
+        if proposal["target"]["url"] in existing:
+            log.info("%s: %s is read through %s, already a target; no proposal",
+                     sid, url, proposal["target"]["url"])
+            continue
+        proposal["crawled_url"] = url
+        if not proposal["target"].get("name") and item.get("name"):
+            proposal["target"]["name"] = item["name"]
+        out = write_pending(proposal, pending)
+        written += 1
+        print("\n" + describe(proposal, out) + "\n")
+    log.info("%d proposal(s) written to %s", written, pending)
+    return status
+
+
 def heal_inputs(source_id: str, targets_path: str | Path) -> list[tuple[dict, dict | None]]:
     """Each target with this source_id, with the anomaly its history shows (or None)."""
     current = [t for t in _existing(targets_path) if t.get("source_id") == source_id]

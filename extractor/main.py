@@ -10,6 +10,7 @@
     python main.py --discover URL [--source-id ID]
                                            propose a target for a new site, for review
     python main.py --heal SOURCE_ID        propose a fix for a source that looks broken
+    python main.py --discover-from FILE    --discover every target in FILE (crawler/out/candidates.json)
 
 Reads targets in the contracts/target.schema.json format (what the crawler
 emits), writes a report of every accepted and rejected record under
@@ -56,6 +57,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--discover", metavar="URL", help="propose a target for this site (written to PENDING_DIR)")
     parser.add_argument("--source-id", help="with --discover: the source_id to propose (default: from the host)")
     parser.add_argument("--heal", metavar="SOURCE_ID", help="propose a fix for this source (written to PENDING_DIR)")
+    parser.add_argument("--discover-from", metavar="FILE",
+                        help="--discover every target in FILE (the crawler's candidates.json)")
+    parser.add_argument("--max-proposals", type=int, default=20,
+                        help="with --discover-from: stop after this many proposals (default 20)")
     parser.add_argument("--no-trial", action="store_true",
                         help="with --discover/--heal: skip the trial extraction (no event preview)")
     args = parser.parse_args(argv)
@@ -66,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     http = httpx.Client(headers={"User-Agent": config.USER_AGENT})
     if args.fixtures:
         return post_fixtures(http)
-    if args.discover or args.heal:
+    if args.discover or args.heal or args.discover_from:
         return propose(args, http)
 
     targets = load_targets(args.targets)
@@ -118,9 +123,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def propose(args, http: httpx.Client) -> int:
-    """--discover / --heal: write proposals to PENDING_DIR; targets.json is never touched."""
-    if args.discover and args.heal:
-        log.error("use --discover or --heal, not both")
+    """--discover / --discover-from / --heal: write proposals to PENDING_DIR; targets.json
+    is never touched."""
+    if sum(bool(x) for x in (args.discover, args.heal, args.discover_from)) > 1:
+        log.error("use one of --discover, --discover-from, --heal")
         return 2
     now = datetime.now(timezone.utc)
     cache = Cache(config.CACHE_DIR, keep=config.SNAPSHOTS_KEPT)
@@ -131,6 +137,9 @@ def propose(args, http: httpx.Client) -> int:
         mode=llm.gateway_mode(http), run_trial=not args.no_trial,
     )
     try:
+        if args.discover_from:
+            return discover.discover_many(args.discover_from, tools, targets_path=args.targets,
+                                          limit=args.max_proposals)
         if args.discover:
             jobs = [lambda: discover.discover(args.discover, tools, source_id=args.source_id,
                                               targets_path=args.targets)]
