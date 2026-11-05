@@ -8,6 +8,8 @@
 #   extractor    one-shot job: scrapes the targets in contracts/fixtures/targets.json,
 #                posts the events to the backend, then exits. Needs internet access.
 #                EXTRACTOR_ARGS=--fixtures posts the 25 fixture events instead (offline).
+#   crawler      not started by `up` (profile "crawl"): finds new event pages and writes
+#                crawler/out/candidates.json. Scheduled every two weeks in CI.
 #   enricher     one-shot job after the extractor: topic tags and keywords for events
 #                whose text changed, through llm-service. Rules only while llm-service
 #                is in stub mode.
@@ -174,6 +176,30 @@ services:
         condition: service_healthy
       llm-service:
         condition: service_healthy
+    restart: "no"
+
+  crawler:
+    # Finds pages that list events (crawler/), every two weeks in CI (.github/workflows/crawl.yml).
+    # Not part of `up`: run it by hand with
+    #   docker compose --profile crawl run --rm crawler
+    # then turn its candidates into proposals for review:
+    #   docker compose run --rm --no-deps -v ./extractor/pending:/app/extractor/pending \
+    #     -v ./crawler/out:/crawl extractor python main.py --discover-from /crawl/candidates.json
+    profiles: ["crawl"]
+    build:
+      context: .
+      dockerfile: crawler/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    command: ["sh", "-c", "python main.py $${CRAWLER_ARGS}"]
+    environment:
+      # Extra CLI flags, e.g. "--max-pages 50".
+      CRAWLER_ARGS: ${CRAWLER_ARGS:-}
+    volumes:
+      # candidates.json and report.json land in the repo's crawler/out/ (gitignored).
+      - ./crawler/out:/app/crawler/out
+      # Hosts with a proposal waiting are not proposed again.
+      - ./extractor/pending:/app/extractor/pending:ro
     restart: "no"
 
   enricher:
