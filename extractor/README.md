@@ -25,6 +25,7 @@ uv run python main.py --offline           # replay the last saved snapshots, no 
 uv run python main.py --force             # call the LLM even for pages whose text has not changed
 uv run python main.py --discover https://gsas.harvard.edu/calendar   # propose a target for a new site -> pending/
 uv run python main.py --heal harvard_hks  # propose a fix for a source flagged as broken -> pending/
+uv run python main.py --discover-from ../crawler/out/candidates.json   # --discover each crawler find -> pending/
 ```
 
 LLM targets need llm-service in proxy mode: put `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` in the repo-root `.env` (copy `.env.example`), which compose reads. A key in `llm-service/.env` is not seen by compose. Checked on 2026-10-15 with the real model: Career Services, HKS and the i-lab gave 44 events, none rejected, about 29k tokens (1–2 cents), in 40 s, with correct offsets after DST ends. With the gateway in stub mode they are **skipped**, because stub mode makes up values and those would reach the feed. The structured sources need no LLM and work from a fresh clone, given internet access.
@@ -37,7 +38,7 @@ Tests use saved pages and API responses, so they need no network, key or backend
 uv sync && uv run pytest -q
 ```
 
-## Input: targets (from Daniel's crawler, or `contracts/fixtures/targets.json`)
+## Input: targets (from the crawler, or `contracts/fixtures/targets.json`)
 
 A JSON array in the format of [`contracts/target.schema.json`](../contracts/target.schema.json). The crawler only has to emit the base fields. Everything else is optional:
 
@@ -146,6 +147,8 @@ Runs skipped in stub mode are ignored. A flag is a warning in the log and an ent
 **Fixing** is on demand: `--heal <source_id>` re-sniffs and re-profiles the target's URL and proposes only the fields that changed (`url`, `parse`, `fetch`). It keeps the name, category and time zone a person set, and leaves `parse: auto` alone when the answer is still `jsonld` or `llm`. It runs the current and the proposed target as trials side by side. When nothing would change, it writes no proposal and says that the drop is probably on the site's side.
 
 Checked live on 2026-11-04, without a model (llm-service in stub mode): SEAS → `localist` (31 events in the trial), the Gazette page → `trumba` on `gazette.json`, HKS → `llm`, and `--heal harvard_library` → nothing to change (27 events accepted in the trial).
+
+**From the crawler: `--discover-from <file>`** runs `--discover` on every target in a file, normally the crawler's `out/candidates.json` ([`../crawler/README.md`](../crawler/README.md)). It skips a candidate whose `source_id` already has a proposal in `pending/`. It drops a candidate whose detected URL is already a target: a department page that embeds the Gazette's Trumba calendar leads back to `harvard_gazette`. It stops after `--max-proposals` (20). Each proposal records the page the crawler found as `crawled_url`. `.github/workflows/crawl.yml` runs the crawl and this step every two weeks, and opens a PR with the new proposals.
 
 ## Configuration
 
