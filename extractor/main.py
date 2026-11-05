@@ -7,10 +7,18 @@
     python main.py --offline               replay cached snapshots, no network fetches
     python main.py --force                 call the LLM even for unchanged pages
     python main.py --fixtures              post contracts/fixtures/events.json (no scraping)
+    python main.py --discover URL [--source-id ID]
+                                           propose a target for a new site, for review
+    python main.py --heal SOURCE_ID        propose a fix for a source that looks broken
 
 Reads targets in the contracts/target.schema.json format (what the crawler
 emits), writes a report of every accepted and rejected record under
 CACHE_DIR/runs/, and posts accepted events to BACKEND_URL. See README.md.
+
+Every run also appends each target's numbers to CACHE_DIR/history/ and flags a
+target whose numbers look wrong next to its own past runs (history.py). It
+never changes a target: --discover and --heal write proposals to PENDING_DIR
+(extractor/pending/) for a person to review (discover.py).
 """
 from __future__ import annotations
 
@@ -23,9 +31,12 @@ from datetime import datetime, timezone
 import httpx
 
 import config
+import discover
+import history
 from cache import Cache
-from fetch import Fetcher
+from fetch import Fetcher, FetchError
 from ingest import IngestError, post_events
+from parsers import llm
 from pipeline import Context, run_target
 from report import RunReport, provenance
 from targets import load_targets
@@ -42,6 +53,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--offline", action="store_true", help="use the latest cached snapshots instead of fetching")
     parser.add_argument("--force", action="store_true", help="call the LLM even if the page text is unchanged")
     parser.add_argument("--fixtures", action="store_true", help="post the fixture events instead of scraping")
+    parser.add_argument("--discover", metavar="URL", help="propose a target for this site (written to PENDING_DIR)")
+    parser.add_argument("--source-id", help="with --discover: the source_id to propose (default: from the host)")
+    parser.add_argument("--heal", metavar="SOURCE_ID", help="propose a fix for this source (written to PENDING_DIR)")
+    parser.add_argument("--no-trial", action="store_true",
+                        help="with --discover/--heal: skip the trial extraction (no event preview)")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="[extractor] %(message)s")
@@ -50,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     http = httpx.Client(headers={"User-Agent": config.USER_AGENT})
     if args.fixtures:
         return post_fixtures(http)
+    if args.discover or args.heal:
+        return propose(args, http)
 
     targets = load_targets(args.targets)
     if args.only:
@@ -79,6 +97,13 @@ def main(argv: list[str] | None = None) -> int:
         fetcher.close()
         http.close()
 
+    if not args.offline:   # replayed pages say nothing new about a source
+        anomalies = history.record_run(config.CACHE_DIR, report.run_id, report.results)
+        report.anomalies = [a.to_json() for a in anomalies]
+        for a in anomalies:
+            log.warning("%s looks broken: %s. Propose a fix with: python main.py --heal %s",
+                        a.source_id, a.summary(), a.source_id)
+
     out = report.write()
     print("\n" + report.table() + "\n")
     tokens = sum(r.prompt_tokens + r.completion_tokens for r in report.results)
@@ -90,6 +115,53 @@ def main(argv: list[str] | None = None) -> int:
     # Non-zero only when nothing worked, so one flaky site does not fail a scheduled run.
     worked = any(r.status in ("ok", "dry-run", "skipped") for r in report.results)
     return 0 if worked else 1
+
+
+def propose(args, http: httpx.Client) -> int:
+    """--discover / --heal: write proposals to PENDING_DIR; targets.json is never touched."""
+    if args.discover and args.heal:
+        log.error("use --discover or --heal, not both")
+        return 2
+    now = datetime.now(timezone.utc)
+    cache = Cache(config.CACHE_DIR, keep=config.SNAPSHOTS_KEPT)
+    fetcher = Fetcher(cache, offline=args.offline)
+    tools = discover.Tools(
+        fetcher=fetcher, http=http, cache=cache, now=now,
+        event_schema=json.loads(config.EVENT_SCHEMA_FILE.read_text(encoding="utf-8")),
+        mode=llm.gateway_mode(http), run_trial=not args.no_trial,
+    )
+    try:
+        if args.discover:
+            jobs = [lambda: discover.discover(args.discover, tools, source_id=args.source_id,
+                                              targets_path=args.targets)]
+        else:
+            inputs = discover.heal_inputs(args.heal, args.targets)
+            if not inputs:
+                log.error("no target with source_id %r in %s", args.heal, args.targets)
+                return 1
+            jobs = []
+            for current, anomaly in inputs:
+                log.info("%s: %s", args.heal, "history shows: " + "; ".join(anomaly["reasons"])
+                         if anomaly else "history shows no anomaly; re-reading the site anyway")
+                jobs.append(lambda current=current, anomaly=anomaly:
+                            discover.heal(current, tools, anomaly=anomaly))
+        status = 0
+        for job in jobs:
+            try:
+                proposal = job()
+            except FetchError as exc:
+                log.error("could not read the site: %s", exc)
+                status = 1
+                continue
+            if proposal["action"] == "fix" and not proposal["diff"]:
+                print("\n" + discover.describe(proposal, None) + "\n")
+                continue
+            path = discover.write_pending(proposal)
+            print("\n" + discover.describe(proposal, path) + "\n")
+        return status
+    finally:
+        fetcher.close()
+        http.close()
 
 
 def post_fixtures(http: httpx.Client) -> int:

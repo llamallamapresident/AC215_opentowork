@@ -47,7 +47,16 @@ def load_targets(path: str | Path) -> list[Target]:
     items = json.loads(raw)
     if not isinstance(items, list):
         raise ValueError("targets file must be a JSON array")
+    errors = validate_items(items)
+    if errors:
+        raise ValueError("invalid targets:\n  " + "\n  ".join(errors))
 
+    return [Target(**item) for item in items]
+
+
+def validate_items(items: list[dict]) -> list[str]:
+    """Every problem with a list of targets in the targets.json shape; empty when valid.
+    Also used on the targets discover.py writes for review, before they are saved."""
     schema = json.loads(config.TARGET_SCHEMA_FILE.read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
     errors = [
@@ -63,7 +72,4 @@ def load_targets(path: str | Path) -> list[Target]:
     # One source may list several pages, but the same page twice is a mistake.
     seen = [(item.get("source_id"), item.get("url")) for item in items]
     errors += [f"duplicate target {s!r}" for s in sorted({s for s in seen if seen.count(s) > 1})]
-    if errors:
-        raise ValueError("invalid targets:\n  " + "\n  ".join(errors))
-
-    return [Target(**item) for item in items]
+    return errors
