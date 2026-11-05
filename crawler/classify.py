@@ -53,12 +53,15 @@ def in_domains(url: str, domains: list[str]) -> bool:
 # -- links -------------------------------------------------------------------------
 
 _GOOD = re.compile(r"event|calendar|seminar|colloqui|lecture|talks?\b|workshop|happening|whats-?on|"
-                   r"upcoming|speaker|series|programs?\b|symposi|webinar|exhibition", re.I)
+                   r"upcoming|speaker|symposi|webinar|exhibition", re.I)
 _BAD = re.compile(r"news|press|people|faculty|staff|directory|admission|apply|giving|give\b|donat|"
-                  r"login|log-in|sign-?in|search|privacy|accessibility|shop|store|past|archive|"
+                  r"login|log-in|sign-?in|search|privacy|accessibility|shop|store|past|archive|recent|"
                   r"/tag/|/category/|/author/|feed|wp-content|wp-json|policy|policies|contact|"
-                  r"employment|jobs|alumni|magazine|podcast|video|gallery|map\b|academic-calendar", re.I)
+                  r"employment|jobs|alumni|magazine|podcast|video|gallery|map\b|academic-calendar|"
+                  r"/admin/|fees|tuition|course|pre-college|high-school", re.I)
 _DATED = re.compile(r"/20\d\d/\d{1,2}(/|$)|/\d{4}-\d{2}-\d{2}")
+# Hosts whose events are not campus events: alumni offices, online courses, giving.
+_BAD_HOST = re.compile(r"(^|\.)(alumni|online|giving|shop|store|admissions)\.", re.I)
 # One event's own page: /event/<slug>. Its sidebar of other events has dates too, so
 # without this it reads like a listing. (/events/<slug> is often a series: kept.)
 _SINGLE_EVENT = re.compile(r"/event/[^/]+/?$", re.I)
@@ -167,13 +170,20 @@ def classify(html: str, url: str) -> PageInfo:
     path = urlsplit(url).path
     archive = bool(re.search(r"past|archive|previous", path, re.I))
     single = bool(_SINGLE_EVENT.search(path) or _DATED.search(path))
+    # A URL that says news, admissions, fees, alumni... is about that, even when it
+    # shows dates (a news page lists articles; a fees page lists deadlines).
+    off_topic = not archive and bool(_BAD.search(path) or _BAD_HOST.search(urlsplit(url).hostname or ""))
     by_text = n_dates >= config.MIN_DATES and n_words >= config.MIN_EVENT_WORDS
-    by_platform = bool(found) and n_dates >= 2
-    listing = (by_text or by_platform) and not archive and not single
+    # Platform markup is often a site-wide widget (SEAS loads Localist on every page),
+    # so it needs some event words too.
+    by_platform = bool(found) and n_dates >= 2 and n_words >= 2
+    listing = (by_text or by_platform) and not archive and not single and not off_topic
     if archive:
         why = "an archive of past events"
     elif single:
         why = "one event's own page"
+    elif off_topic and (by_text or by_platform):
+        why = "the URL says it is about something else"
     elif by_text:
         why = f"{n_dates} dates and {n_words} event words"
     elif by_platform:

@@ -57,6 +57,20 @@ def test_single_event_page_and_archive_are_not_listings():
     assert classify.classify(LISTING, "https://x.harvard.edu/events").is_listing
 
 
+def test_off_topic_urls_are_not_listings():
+    assert not classify.classify(LISTING, "https://x.harvard.edu/admin/fees/seminar.php").is_listing
+    assert not classify.classify(LISTING, "https://x.harvard.edu/news/").is_listing
+    assert not classify.classify(LISTING, "https://x.harvard.edu/programs-events/recent-alumni-events").is_listing
+    assert not classify.classify(LISTING, "https://www.alumni.law.harvard.edu/events.html").is_listing
+
+
+def test_site_wide_platform_widget_alone_is_not_a_listing():
+    # SEAS loads Localist on every page: a degree page with three dates is not a calendar.
+    html = page('<script src="https://seas.localist.com/widget.js"></script>'
+                "<p>Apply by Dec 1, Jan 5 or Feb 2 for the bachelor's degree.</p>")
+    assert not classify.classify(html, "https://seas.harvard.edu/computer-science/degree").is_listing
+
+
 def test_events_page_outscores_a_homepage_with_the_same_content():
     events = classify.classify(LISTING, "https://x.harvard.edu/calendar/")
     home = classify.classify(LISTING, "https://x.harvard.edu/")
@@ -64,7 +78,7 @@ def test_events_page_outscores_a_homepage_with_the_same_content():
 
 
 def test_platform_markup_counts_with_few_dates():
-    html = page('<div class="tribe-events">Nov 5 and Nov 6</div>')
+    html = page('<div class="tribe-events">Lecture on Nov 5 and a workshop on Nov 6</div>')
     info = classify.classify(html, "https://x.harvard.edu/whats-on")
     assert info.is_listing and info.platforms == ["tribe"]
 
