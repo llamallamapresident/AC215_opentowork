@@ -10,7 +10,8 @@
         summary.json     per-target outcome, counts, LLM token use, and the run's
                          provenance: run_id, the git commit, and hashes of the
                          targets file and event schema it ran with
-                         (docs/data-versioning.md)
+                         (docs/data-versioning.md); plus any anomalies, targets
+                         whose numbers look wrong next to their history (history.py)
 """
 from __future__ import annotations
 
@@ -58,6 +59,8 @@ class RunReport:
         self.dir.mkdir(parents=True, exist_ok=True)
         self._events: list[dict] = []
         self.provenance: dict = {}
+        # Targets whose numbers look wrong next to their own history (history.py).
+        self.anomalies: list[dict] = []
 
     def _append(self, name: str, row: dict) -> None:
         with (self.dir / name).open("a", encoding="utf-8") as fh:
@@ -100,6 +103,7 @@ class RunReport:
             "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "provenance": self.provenance,
             "targets": [asdict(r) for r in self.results],
+            "anomalies": self.anomalies,
         }, indent=2) + "\n", encoding="utf-8")
         return self.dir
 
