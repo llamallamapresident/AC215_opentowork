@@ -5,6 +5,7 @@ IMPORTANT: CREATE A SEPARATE COMMIT FOR EACH MAJOR FEATURE; CHECK OFF FEATURES A
 
 IGNORE EVERYTHING BELOW THIS TEXT - CONSIDERATIONS FOR LATER
 - Change mail logos to official ones
+- After clicking "Not for me" - the other buttons should be available to press, thus deselecting the Not for me buttron
 - Create onboarding - select interests (e.g., tech, art, etc.). ALSO, users should be able to select their interests through a settings page at any time.
 - Find cheapest maps API so that users can actually visually see where events are located
 - Create a settings page: be able to change interests, change app theme (light vs dark mode)
