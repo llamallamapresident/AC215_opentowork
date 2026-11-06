@@ -177,6 +177,44 @@ export function ArrowUpIcon({ size = 18 }) {
   )
 }
 
+/** The next card in the deck. */
+export function ArrowDownIcon({ size = 18 }) {
+  return (
+    <svg {...base} width={size} height={size} strokeWidth={2.4}>
+      <path d="M12 5v14M5.5 12.5L12 19l6.5-6.5" />
+    </svg>
+  )
+}
+
+/** The event's details: the info mark people already read as "more about this". */
+export function InfoIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5" />
+      <circle cx="12" cy="7.6" r="0.7" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** Why a card is recommended: a small four-point sparkle. */
+export function SparkleIcon({ size = 14 }) {
+  return (
+    <svg {...base} width={size} height={size} fill="currentColor" stroke="none">
+      <path d="M12 2.5l2.1 6.4 6.4 2.1-6.4 2.1L12 19.5l-2.1-6.4L3.5 11l6.4-2.1z" />
+    </svg>
+  )
+}
+
+/** More, this way. */
+export function ChevronRightIcon({ size = 14 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <path d="M9.5 6l6 6-6 6" />
+    </svg>
+  )
+}
+
 /** Open the event's own page. */
 export function ExternalLinkIcon({ size = 16 }) {
   return (

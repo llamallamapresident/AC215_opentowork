@@ -162,11 +162,24 @@ function listen() {
   onActivity()
 }
 
-function sendDwell(card) {
+// "surface:eventId" -> every look at that card this page load, added up. A card is
+// watched afresh whenever the page re-renders it (a new position, the list refreshed)
+// and can scroll in and out of view many times; how long the user has looked at it
+// is the sum, not the latest stretch.
+const looked = new Map()
+
+/** Report the dwell counted so far. `exit` when the card itself left the screen: only
+ *  then does the surface hear `onExit(ms, total)`, total being the whole look so far.
+ *  A hidden tab, a re-render or leaving the page is the clock stopping, not the user
+ *  moving on from the card. */
+function sendDwell(card, { exit = false } = {}) {
   const ms = card.clock.take()
+  const key = `${card.surface}:${card.eventId}`
+  const total = (looked.get(key) ?? 0) + ms
+  looked.set(key, total)
   if (ms < MIN_DWELL_MS) return
   recordSignal({ event_id: card.eventId, kind: 'dwell', ms, surface: card.surface, position: card.position })
-  card.onExit?.(ms)
+  if (exit) card.onExit?.(ms, total)
 }
 
 function seen(card, visible) {
@@ -179,14 +192,15 @@ function seen(card, visible) {
     }
     if (!document.hidden && !idle) card.clock.start()
   } else {
-    sendDwell(card)
+    sendDwell(card, { exit: true })
   }
 }
 
 /**
  * Watch one card: impression at half visible, dwell while it stays so. Returns
- * unwatch(). `onExit(ms)` fires each time the card leaves with ms of attention,
- * so a surface like the deck can turn "looked, then moved on" into a pass.
+ * unwatch(). `onExit(ms, total)` fires each time the card scrolls out of view, with
+ * the ms of that look and the total of every look at it this page load, so a
+ * surface like the deck can turn "looked briefly, then moved on" into a pass.
  */
 export function watchCard(el, { eventId, surface, position, onExit }) {
   if (!el || typeof IntersectionObserver === 'undefined') return () => {}
@@ -215,7 +229,7 @@ export function useCardSignals(ref, { eventId, surface, position, onExit, disabl
   exitRef.current = onExit
   useEffect(() => {
     if (disabled || !ref.current) return undefined
-    return watchCard(ref.current, { eventId, surface, position, onExit: (ms) => exitRef.current?.(ms) })
+    return watchCard(ref.current, { eventId, surface, position, onExit: (...args) => exitRef.current?.(...args) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref, eventId, surface, position, disabled])
 }
@@ -227,6 +241,7 @@ export function _reset() {
   queue = []
   watched.clear()
   impressed.clear()
+  looked.clear()
 }
 
 // USE_MOCK re-exported checks nothing here: the mock's postSignals records to

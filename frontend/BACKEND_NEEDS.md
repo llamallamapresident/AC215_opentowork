@@ -217,13 +217,26 @@ docker compose exec postgres psql -U yardbird -c "select * from rsvps"
 docker compose exec postgres psql -U yardbird -c "select * from interactions"
 ```
 
-## Why a card was recommended (`EventCard.reason`, landed 2026-11-03)
+## Why a card was recommended (`EventCard.reason` landed 2026-11-03; `EventCard.reasons` 2026-11-05)
 
-The recommended feed sets `reason` on each card: `for-you` (the user's own history
-scored it up), `popular` (the crowd prior did, for users with little history),
-`explore` (the variety pass pulled it up), or `null`. The deck shows it as a small
-chip beside the category. Unknown future values (nearby popularity and the like)
-render as no chip, never an error. `sort=soonest` never sets it.
+The recommended feed sets `reasons` on each card, strongest first, one `CardReason`
+per stream of evidence that placed it: `for-you` (the tags the user's own history
+favours and up to three events they saved that carry them), `people-like-you` (how
+many people with similar tastes saved it), `popular` (the tags the crowd likes and
+how many people on campus saved it), `soon` (within three days) and `explore` (the
+variety pass pulled it up for a category the feed knows little about). Each has a
+`label` written for the user, a `detail` sentence, `tags`, `events` and a `count`.
+Since the same day the entries are the card's score, term by term, each with a
+signed `weight` (score points added or taken away; null for `explore`) and kinds
+`for-you`, `popular`, `held-back`, `soon`, `people-like-you`, `explore`. `reason` is
+the first entry that pulls the card up. The deck shows that entry's `summary` as a
+small muted footnote under the card's tags (`whyHeadline` in `Discover.jsx`); a tap
+opens a small "Why this is recommended" box: one line per term (+ or -, its words, one
+to three dots for its weight against the strongest), pulling terms first, closed by
+its x, a tap outside, or Escape (`whyLines`, `whyGroups`, `whyDots`). `detail` is not
+shown. `tags` are not shown. An unknown kind keeps
+the label the backend sent, never an error.
+`sort=soonest` sends an empty list and `null`. See `docs/decisions/0007-reasons-and-streams.md`.
 
 The deck also hides cards the user has already decided on (`liked`, or any
 `rsvp_status` but `none`) on load. That is a frontend choice, not a feed change:

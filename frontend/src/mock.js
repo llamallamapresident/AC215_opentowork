@@ -187,7 +187,8 @@ function toEventCard(e) {
     source_id: e.source_id,
     rsvp_url: e.rsvp_url,
     rsvp_status: 'none',
-    reason: null, // the real feed sets for-you / popular / explore; getFeed below pretends
+    reason: null, // the real feed sets these (why the card is where it is); getFeed below pretends
+    reasons: [],
     // Requested additions (BACKEND_NEEDS.md). The UI treats each as optional.
     organizer: prettySourceId(e.source_id),
     location_address: e.location_address,
@@ -298,9 +299,28 @@ export async function getMe() {
 
 // -- feed, list, decisions ------------------------------------------------------
 
-// What the backend would say about each card's placement, in a fixed rotation so the
-// deck's provenance chips can be seen offline: the user's own history, the crowd, variety.
-const MOCK_REASON = ['for-you', 'for-you', 'popular', null, 'explore', null, null]
+// What the backend would say about each card's placement (EventCard.reasons, strongest
+// first), in a fixed rotation so the deck's "why this card?" sheet can be seen offline:
+// the user's own saves, people with similar tastes, the crowd, the clock, variety.
+const r = (kind, text, detail, weight, extra = {}) => ({ kind, label: text, summary: text, detail, weight, tags: [], count: null, ...extra })
+const MOCK_REASONS = [
+  [
+    r('for-you', 'You like Harvard SEAS events', 'From your hearts and saves, and from the cards you lingered on or passed.', 0.62, { tags: ['source:harvard_seas'] }),
+    r('for-you', 'You like arts events', 'From your hearts and saves, and from the cards you lingered on or passed.', 0.31, { tags: ['arts'] }),
+    r('soon', 'Starts in 2 days', 'Sooner events rank a little higher; the lift fades over about a week.', 0.15),
+    r('held-back', 'You often pass on evening events', 'From the cards like this that you passed on or turned down.', -0.2, { tags: ['evening'] }),
+  ],
+  [r('people-like-you', 'Saved by 4 people with tastes like yours', 'People whose choices look like yours saved it.', 0.3, { count: 4 })],
+  [r('popular', 'Popular here: free food events', 'What students here tend to save, standing in while your own history says little.', 0.25, { tags: ['free-food'] })],
+  [],
+  [
+    r('explore', 'Something different for you',
+      'Moved up 6 places for variety. One card in five is something your feed knows less about, so it can notice a new interest.', null),
+    r('popular', 'Popular here: wellness events', 'What students here tend to save, standing in while your own history says little.', 0.1, { tags: ['wellness'] }),
+  ],
+  [r('soon', 'Starts within a day', 'Sooner events rank a little higher; the lift fades over about a week.', 0.18)],
+  [],
+]
 
 /** GET /feed */
 export async function getFeed() {
@@ -313,7 +333,10 @@ export async function getFeed() {
     .map(effective)
     .sort(byStartTime)
   return {
-    events: visible.map((e, i) => withStatus({ ...toEventCard(e), reason: MOCK_REASON[i % MOCK_REASON.length] }, list)),
+    events: visible.map((e, i) => {
+      const reasons = MOCK_REASONS[i % MOCK_REASONS.length]
+      return withStatus({ ...toEventCard(e), reasons, reason: reasons[0]?.kind ?? null }, list)
+    }),
     next_cursor: null,
   }
 }

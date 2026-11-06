@@ -118,7 +118,7 @@ describe('the tracker', () => {
       eventId,
       surface: 'deck',
       position: 3,
-      onExit: (ms) => exits.push(ms),
+      onExit: (ms, total) => exits.push([ms, total]),
     })
     return { el, exits, unwatch }
   }
@@ -169,16 +169,52 @@ describe('the tracker', () => {
     expect(api.postSignals).toHaveBeenCalledTimes(1)
     expect(api.postSignals.mock.calls[0][1]).toMatchObject({ keepalive: true })
     expect(posted().find((s) => s.kind === 'dwell').ms).toBe(4_000)
-    expect(exits).toEqual([4_000]) // the surface heard about the exit too
+    expect(exits).toEqual([]) // the clock stopped; the user did not move on from the card
     Object.defineProperty(document, 'hidden', { value: false, configurable: true })
   })
 
-  it('unwatch reports the remaining dwell', async () => {
-    const { el, unwatch } = card()
+  it('unwatch reports the remaining dwell, and is not an exit', async () => {
+    const { el, unwatch, exits } = card()
     FakeObserver.show(el)
     await vi.advanceTimersByTimeAsync(1_500)
     unwatch()
     signals.flush()
     expect(posted().find((s) => s.kind === 'dwell').ms).toBe(1_500)
+    expect(exits).toEqual([]) // a re-render or leaving the page is not moving on
+  })
+
+  it('tells the surface the whole look at a card, across re-renders and returns', async () => {
+    const first = card()
+    FakeObserver.show(first.el)
+    await vi.advanceTimersByTimeAsync(20_000) // a read, short of the idle pause
+    first.unwatch() // re-rendered at a new position: watched afresh
+    const second = card()
+    FakeObserver.show(second.el)
+    await vi.advanceTimersByTimeAsync(2_000)
+    FakeObserver.hide(second.el) // a short last stretch, after a long read
+    expect(first.exits).toEqual([])
+    expect(second.exits).toEqual([[2_000, 22_000]])
+  })
+
+  it('the React hook hands the surface the whole look too', async () => {
+    // The deck goes through useCardSignals, not watchCard: a wrapper that dropped the
+    // total made every glance fail isPass, so no pass was ever sent.
+    const React = await import('react')
+    const { createRoot } = await import('react-dom/client')
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const exits = []
+    function Card() {
+      const ref = React.useRef(null)
+      signals.useCardSignals(ref, { eventId: 9, surface: 'deck', position: 0, onExit: (ms, total) => exits.push([ms, total]) })
+      return React.createElement('div', { ref })
+    }
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    await React.act(async () => root.render(React.createElement(Card)))
+    FakeObserver.show(host.firstChild)
+    await vi.advanceTimersByTimeAsync(2_000)
+    FakeObserver.hide(host.firstChild)
+    expect(exits).toEqual([[2_000, 2_000]])
+    await React.act(async () => root.unmount())
   })
 })

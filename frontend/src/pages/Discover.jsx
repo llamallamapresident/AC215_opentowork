@@ -12,7 +12,7 @@
 //
 // Cards without an image (most of them) get deterministic aurora art seeded by the
 // event (art.js); cards with one get the photo under a gradient scrim.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../api.js'
 import { useEventList } from '../useEventList.js'
@@ -22,7 +22,8 @@ import { aurora } from '../art.js'
 import { createLatest, retuneTail } from '../retune.js'
 import { deckWhen, eventPlace, initials, isMultiDay, prettySourceId, prettyTag } from '../format.js'
 import {
-  BirdIcon, CheckIcon, ChevronIcon, CloseIcon, ExternalLinkIcon, HeartIcon, StarIcon, UndoIcon,
+  ArrowDownIcon, BirdIcon, CheckIcon, ChevronRightIcon, CloseIcon, ExternalLinkIcon, HeartIcon, InfoIcon,
+  SparkleIcon, StarIcon, UndoIcon,
 } from '../components/icons.jsx'
 import { recordSignal, useCardSignals } from '../signals.js'
 import SourceBadge from '../components/SourceBadge.jsx'
@@ -34,9 +35,80 @@ const TUNED_CUE_MS = 2200
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-/** Why the feed placed the card, as a chip; an unknown or missing reason gets no mark. */
-export const REASON_LABEL = { 'for-you': '\u2726 For you', popular: 'Popular', explore: 'Worth a look' }
+/** The short name of each reason kind; an unknown or missing reason gets none. */
+export const REASON_LABEL = {
+  'for-you': 'For you',
+  'people-like-you': 'People like you',
+  popular: 'Popular',
+  'held-back': 'Held back',
+  soon: 'Soon',
+  explore: 'Worth a look',
+}
 export const reasonLabel = (reason) => REASON_LABEL[reason] ?? null
+
+/**
+ * What the "Why this is recommended" sheet lists: the card's score, term by term, as
+ * the backend split it (EventCard.reasons, each term with its `weight`, the score points
+ * it adds or takes away). Nothing here decides what matters; it only reads the terms. A
+ * card from an older backend with only `reason` gets its label alone, and an unknown
+ * kind keeps the words the backend wrote, so a new part of the ranking never shows blank.
+ */
+export function whyLines(event) {
+  const reasons = Array.isArray(event?.reasons) ? event.reasons : []
+  if (reasons.length > 0) {
+    return reasons.map((r) => ({
+      kind: r.kind,
+      label: r.summary || r.label || reasonLabel(r.kind) || 'Recommended',
+      detail: r.detail ?? null,
+      weight: typeof r.weight === 'number' ? r.weight : null,
+    }))
+  }
+  const label = reasonLabel(event?.reason)
+  return label ? [{ kind: event.reason, label, detail: null, weight: null }] : []
+}
+
+/**
+ * The why box's order: what pulls the card up (and the variety pass, which has no
+ * weight), then what holds it back; `max` is the largest weight, the one the strength
+ * dots are measured against.
+ */
+export function whyGroups(lines) {
+  const pulling = lines.filter((l) => l.weight === null || l.weight > 0)
+  const holding = lines.filter((l) => l.weight !== null && l.weight < 0)
+  const max = Math.max(0, ...lines.map((l) => (l.weight === null ? 0 : Math.abs(l.weight))))
+  return { pulling, holding, max }
+}
+
+/**
+ * The footnote under the card's tags: the first term that put the card here (the
+ * variety pass, or the strongest pull), in the backend's words. Null when nothing pulls
+ * it (sort=soonest, or only terms that hold it back).
+ */
+export function whyHeadline(event) {
+  const reasons = Array.isArray(event?.reasons) ? event.reasons : []
+  if (reasons.length === 0) return reasonLabel(event?.reason)
+  const first = reasons.find((r) => typeof r.weight !== 'number' || r.weight > 0)
+  return first ? first.summary || first.label || reasonLabel(first.kind) : null
+}
+
+/** A term's strength as one to three dots against the card's strongest; 0 for the variety
+ *  pass, which reorders rather than scores. */
+export function whyDots(weight, max) {
+  if (weight === null || !max) return 0
+  const share = Math.abs(weight) / max
+  return share >= 0.67 ? 3 : share >= 0.34 ? 2 : 1
+}
+
+/** Title sizes in px, largest first: a long title steps down until it fits, never cut off. */
+export const TITLE_SIZES = [40, 35, 31, 27, 24, 21, 19]
+
+/** The first size for which `fits(size)` holds, or the smallest. */
+export function fitTitleSize(sizes, fits) {
+  for (const size of sizes) {
+    if (fits(size)) return size
+  }
+  return sizes[sizes.length - 1]
+}
 
 /**
  * The deck hides cards the user has already decided on (hearted, or saved as going
@@ -60,6 +132,7 @@ export function hideDecided(events, actedIds) {
 export const PASS_MIN_MS = 1000
 export const PASS_MAX_MS = 4000
 export const isPass = (ms) => ms >= PASS_MIN_MS && ms <= PASS_MAX_MS
+const passed = new Set() // event ids already reported as passed this page load
 
 /** The chevron is a toggle: opening the same card closes it. */
 export function toggleExpanded(expandedId, id) {
@@ -294,6 +367,7 @@ export default function Discover() {
                 onExpand={expand}
                 onCollapse={() => setExpandedId(null)}
                 onDone={() => advance(i)}
+                onNext={() => advance(i)}
               />
             </div>
           ))}
@@ -321,7 +395,7 @@ const STATUS_CHIP = {
 
 function DeckCard({
   event, position, expanded, bar, acted,
-  onLike, onUnlike, onGoing, onDislike, onUndo, onExpand, onCollapse, onDone,
+  onLike, onUnlike, onGoing, onDislike, onUndo, onExpand, onCollapse, onDone, onNext,
 }) {
   const ref = useRef(null)
   const heartRef = useRef(null)
@@ -329,17 +403,77 @@ function DeckCard({
   const [drag, setDrag] = useState(null) // {startX, startY, dx, horizontal} while the pointer is down
   const [leaving, setLeaving] = useState(null) // 'right' | 'left' while flying off
   const [photo, setPhoto] = useState('none') // 'none' | 'loaded' | 'broken'
-  const sheetDrag = useRef(null) // {startY, atTop} while a pointer is down on the details sheet
+  const [why, setWhy] = useState(false) // the "Why this is recommended" sheet
+  const sheetDrag = useRef(null) // {startY, atTop} while a pointer is down on a sheet
+  const moved = useRef(false) // the pointer travelled: that press was a drag, not a tap
+  const titleRef = useRef(null)
+
+  // A long title steps its font down until the whole of it fits a third of the card,
+  // rather than being cut off; refitted when the card changes size.
+  useLayoutEffect(() => {
+    const title = titleRef.current
+    const card = ref.current
+    if (!title || !card) return undefined
+    function fit() {
+      const budget = Math.max(96, card.clientHeight * 0.32)
+      const size = fitTitleSize(TITLE_SIZES, (px) => {
+        title.style.fontSize = `${px}px`
+        return title.scrollHeight <= budget
+      })
+      title.style.fontSize = `${size}px`
+    }
+    fit()
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null
+    observer?.observe(card)
+    return () => observer?.disconnect()
+  }, [event.title])
+
+  // One sheet at a time: opening the details (button, Enter, a tap on the title) closes the why.
+  useEffect(() => {
+    if (expanded) setWhy(false)
+  }, [expanded])
+
+  // Escape closes the why sheet, as it closes the details.
+  useEffect(() => {
+    if (!why) return undefined
+    const onKey = (e) => e.key === 'Escape' && setWhy(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [why])
+
+  function toggleWhy() {
+    if (!why && expanded) onCollapse()
+    setWhy(!why)
+  }
+
+  // The pointer handlers both sheets share: the sheet scrolls, so a press on it must not
+  // start a card swipe, and a downward drag from the top of its scroll closes it.
+  function sheetHandlers(close) {
+    return {
+      onPointerDown: (e) => {
+        e.stopPropagation()
+        sheetDrag.current = { startY: e.clientY, atTop: e.currentTarget.scrollTop === 0 }
+      },
+      onPointerUp: (e) => {
+        const start = sheetDrag.current
+        sheetDrag.current = null
+        if (start && sheetShouldClose(e.clientY - start.startY, start.atTop)) close()
+      },
+    }
+  }
 
   // Impression and dwell for this card; a quick look (isPass) with no action at all
-  // becomes a pass. Not when the tab was hidden (that exit is the clock stopping,
-  // not the user moving on) and not for a card already decided or opened.
+  // becomes a pass, once per card. Judged on the whole look at the card this visit,
+  // every stretch added up: a card read for a minute is not a pass because one of the
+  // times it came back into view was short. Only when the card scrolls away (onExit
+  // never fires for a hidden tab or a re-render) and not for a card decided or opened.
   useCardSignals(ref, {
     eventId: event.id,
     surface: 'deck',
     position,
-    onExit: (ms) => {
-      if (isPass(ms) && !acted.has(event.id) && !document.hidden && !event.dismissed) {
+    onExit: (ms, total) => {
+      if (isPass(total) && !passed.has(event.id) && !acted.has(event.id) && !document.hidden && !event.dismissed) {
+        passed.add(event.id)
         recordSignal({ event_id: event.id, kind: 'pass', surface: 'deck', position })
       }
     },
@@ -348,6 +482,7 @@ function DeckCard({
   // Hand-rolled swipe: horizontal drags are ours (the deck keeps vertical scrolling via
   // touch-action: pan-y). A drag past COMMIT_PX flies the card off and decides.
   function onPointerDown(e) {
+    moved.current = false
     if (event.dismissed || leaving || e.button > 0) return
     setDrag({ startX: e.clientX, startY: e.clientY, dx: 0, horizontal: false })
   }
@@ -356,6 +491,7 @@ function DeckCard({
     if (!drag) return
     const dx = e.clientX - drag.startX
     const dy = e.clientY - drag.startY
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved.current = true
     const horizontal = drag.horizontal || (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2)
     if (horizontal) ref.current?.setPointerCapture?.(e.pointerId)
     setDrag({ ...drag, dx: horizontal ? dx : 0, horizontal })
@@ -387,11 +523,21 @@ function DeckCard({
     onDone()
   }
 
-  // Tapping the card anywhere outside the sheet and the controls closes the details.
+  // A tap on the card: outside an open sheet it closes the sheet; on the title area it
+  // opens the details, since the card's own words are where people look for more.
+  // A press that turned into a drag or a swipe is not a tap.
   function onCardClick(e) {
-    if (!expanded) return
-    if (e.target.closest('.deck-details, .deck-actions, .deck-top, .deck-rsvp-bar, a, button')) return
-    onCollapse()
+    if (moved.current) return
+    if (why) {
+      if (!e.target.closest('.deck-why, .deck-why-trigger')) setWhy(false)
+      return
+    }
+    if (expanded) {
+      if (e.target.closest('.deck-details, .deck-actions, .deck-side, .deck-top, .deck-rsvp-bar, a, button')) return
+      onCollapse()
+      return
+    }
+    if (e.target.closest('.deck-body') && !e.target.closest('a, button')) onExpand(event)
   }
 
   const place = eventPlace(event)
@@ -399,7 +545,9 @@ function DeckCard({
   const tags = (event.tags ?? []).slice(0, 4)
   const status = STATUS_CHIP[event.rsvp_status]
   const when = deckWhen(event)
-  const reason = reasonLabel(event.reason)
+  const lines = whyLines(event)
+  const groups = whyGroups(lines)
+  const headline = whyHeadline(event)
   const hasPhoto = photo === 'loaded'
   const style = {
     // The generative art is the fallback and the loading state; the photo (below)
@@ -461,7 +609,6 @@ function DeckCard({
             {when.line}
           </span>
           {event.category && <span className="deck-kind">{event.category}</span>}
-          {reason && <span className="deck-reason">{reason}</span>}
           {status && (
             <span className={`deck-status deck-status-${event.rsvp_status}`}>
               <status.Icon size={13} />
@@ -488,7 +635,7 @@ function DeckCard({
       </header>
 
       <div className="deck-body">
-        <h2 className="deck-title">{event.title}</h2>
+        <h2 className="deck-title" ref={titleRef}>{event.title}</h2>
         <p className="deck-where">
           {organizer}
           {place && <> · {place.name}</>}
@@ -499,6 +646,24 @@ function DeckCard({
               <li key={tag} className="tag">{prettyTag(tag)}</li>
             ))}
           </ul>
+        )}
+        {/* Why it is here, as a footnote under everything else: a minor detail, not a
+            headline. A tap lists every reason. */}
+        {headline && lines.length > 0 && (
+          <button
+            type="button"
+            className={`deck-why-trigger${why ? ' on' : ''}`}
+            aria-expanded={why}
+            aria-label={`Why this is recommended: ${headline}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              toggleWhy()
+            }}
+          >
+            <SparkleIcon size={11} />
+            <span className="deck-why-text">{headline}</span>
+            <ChevronRightIcon size={11} />
+          </button>
         )}
       </div>
 
@@ -525,20 +690,34 @@ function DeckCard({
         </div>
       )}
 
-      {/* The three decisions, icons only. Above the details sheet, so the chevron can
-          always close what it opened. */}
+      {/* The two decisions in the middle, icons only; details and the next card in the
+          corners, smaller. All above the sheets, so the info button can always close what
+          it opened. */}
+      <button
+        type="button"
+        className={`deck-action deck-action-small deck-side deck-side-left${expanded ? ' on' : ''}`}
+        aria-label={expanded ? 'Hide details' : 'Show details'}
+        title={expanded ? 'Hide details' : 'Details'}
+        aria-expanded={expanded}
+        onClick={() => {
+          setWhy(false)
+          onExpand(event)
+        }}
+      >
+        <InfoIcon size={19} />
+      </button>
+      <button
+        type="button"
+        className="deck-action deck-action-small deck-side deck-side-right"
+        aria-label="Next event"
+        title="Next event"
+        onClick={onNext}
+      >
+        <ArrowDownIcon size={19} />
+      </button>
       <div className="deck-actions">
         <button type="button" className="deck-action deck-action-no" aria-label="Not for me" onClick={() => commit('left')}>
           <CloseIcon size={22} />
-        </button>
-        <button
-          type="button"
-          className={`deck-action deck-action-open${expanded ? ' on' : ''}`}
-          aria-label={expanded ? 'Close details' : 'Show details'}
-          aria-expanded={expanded}
-          onClick={() => onExpand(event)}
-        >
-          <ChevronIcon size={22} />
         </button>
         <button
           type="button"
@@ -553,18 +732,8 @@ function DeckCard({
       </div>
 
       {expanded && (
-        <div
-          className="deck-details"
-          onPointerDown={(e) => {
-            e.stopPropagation() // the sheet scrolls; it must not start a card swipe
-            sheetDrag.current = { startY: e.clientY, atTop: e.currentTarget.scrollTop === 0 }
-          }}
-          onPointerUp={(e) => {
-            const start = sheetDrag.current
-            sheetDrag.current = null
-            if (start && sheetShouldClose(e.clientY - start.startY, start.atTop)) onCollapse()
-          }}
-        >
+        <div className="deck-details" {...sheetHandlers(onCollapse)}>
+          <p className="deck-detail-title">{event.title}</p>
           {place && (
             <p className="deck-detail-fact">
               {place.href ? (
@@ -590,6 +759,38 @@ function DeckCard({
         </div>
       )}
 
+      {/* Why this is recommended: a small box just above the footnote, one line per term
+          of the card's score, strongest pull first, then what holds it back. The x
+          closes it, as do a tap outside, the footnote again, and Escape. */}
+      {why && lines.length > 0 && (
+        <div
+          className="deck-why"
+          role="dialog"
+          aria-label="Why this is recommended"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="deck-why-head">
+            <span>Why this is recommended</span>
+            <button
+              type="button"
+              className="deck-why-close"
+              aria-label="Close"
+              onClick={(e) => {
+                e.stopPropagation()
+                setWhy(false)
+              }}
+            >
+              <CloseIcon size={14} />
+            </button>
+          </div>
+          <ul className="deck-why-list">
+            {[...groups.pulling, ...groups.holding].map((line, i) => (
+              <WhyRow key={i} line={line} max={groups.max} />
+            ))}
+          </ul>
+        </div>
+      )}
+
       {event.dismissed && (
         <div className="deck-undo-overlay">
           <CloseIcon size={34} />
@@ -599,5 +800,27 @@ function DeckCard({
         </div>
       )}
     </article>
+  )
+}
+
+
+/** One term of the score on one line: + or - (a sparkle for the variety pass), its words,
+ *  and one to three dots for how much it weighs against the card's strongest term. */
+function WhyRow({ line, max }) {
+  const held = line.weight !== null && line.weight < 0
+  const dots = whyDots(line.weight, max)
+  return (
+    <li className={`deck-why-item${held ? ' held' : ''}`}>
+      <span className="deck-why-sign" aria-hidden="true">{line.weight === null ? '\u2726' : held ? '\u2212' : '+'}</span>
+      <span className="deck-why-label">
+        {line.label}
+        {dots > 0 && <span className="sr-only"> ({held ? 'against' : ['', 'light', 'medium', 'strong'][dots]})</span>}
+      </span>
+      {dots > 0 ? (
+        <span className="deck-why-dots" aria-hidden="true">
+          {[1, 2, 3].map((d) => <i key={d} className={d <= dots ? 'on' : ''} />)}
+        </span>
+      ) : <span />}
+    </li>
   )
 }

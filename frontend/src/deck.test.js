@@ -2,7 +2,10 @@
 // the details sheet opens AND closes, the RSVP bar appears once per heart and
 // never resurfaces on its own, and the generative backdrops are stable per event.
 import { describe, expect, it } from 'vitest'
-import { barAfter, hideDecided, isPass, reasonLabel, sheetShouldClose, toggleExpanded } from './pages/Discover.jsx'
+import {
+  barAfter, fitTitleSize, hideDecided, isPass, reasonLabel, sheetShouldClose, TITLE_SIZES, toggleExpanded,
+  whyDots, whyGroups, whyHeadline, whyLines,
+} from './pages/Discover.jsx'
 import { aurora, hashSeed } from './art.js'
 
 describe('the details sheet', () => {
@@ -89,12 +92,80 @@ describe('what the deck shows', () => {
 })
 
 describe('why a card is here', () => {
-  it('names the three reasons and nothing else', () => {
-    expect(reasonLabel('for-you')).toMatch(/For you/)
+  it('names the five reasons and nothing else', () => {
+    expect(reasonLabel('for-you')).toBe('For you')
+    expect(reasonLabel('people-like-you')).toBe('People like you')
     expect(reasonLabel('popular')).toBe('Popular')
+    expect(reasonLabel('soon')).toBe('Soon')
     expect(reasonLabel('explore')).toBe('Worth a look')
     expect(reasonLabel(null)).toBeNull()
     expect(reasonLabel('nearby')).toBeNull() // a reason the backend may add later: no mark, no error
+  })
+
+  const scored = {
+    reason: 'for-you',
+    reasons: [
+      { kind: 'for-you', label: 'You like Harvard Kennedy School events', summary: 'You like Harvard Kennedy School events',
+        detail: 'From your hearts and saves.', tags: ['source:harvard_hks'], weight: 0.62 },
+      { kind: 'soon', label: 'Starts in 2 days', summary: 'Starts in 2 days', detail: 'Sooner events rank a little higher.', weight: 0.15 },
+      { kind: 'held-back', label: 'You often pass on evening events', summary: 'You often pass on evening events',
+        detail: 'From the cards like this you passed on.', tags: ['evening'], weight: -0.31 },
+    ],
+  }
+
+  it('the sheet lists the terms of the score with their weights, tags left out', () => {
+    expect(whyLines(scored)).toEqual([
+      { kind: 'for-you', label: 'You like Harvard Kennedy School events', detail: 'From your hearts and saves.', weight: 0.62 },
+      { kind: 'soon', label: 'Starts in 2 days', detail: 'Sooner events rank a little higher.', weight: 0.15 },
+      { kind: 'held-back', label: 'You often pass on evening events', detail: 'From the cards like this you passed on.', weight: -0.31 },
+    ])
+  })
+
+  it('splits what pulls the card up from what holds it back, measured against the strongest', () => {
+    const { pulling, holding, max } = whyGroups(whyLines(scored))
+    expect(pulling.map((l) => l.kind)).toEqual(['for-you', 'soon'])
+    expect(holding.map((l) => l.kind)).toEqual(['held-back'])
+    expect(max).toBe(0.62)
+    const moved = whyGroups([{ kind: 'explore', label: 'Something different for you', detail: null, weight: null }])
+    expect(moved.pulling).toHaveLength(1)             // the variety pass has no weight, and still shows
+    expect(moved.max).toBe(0)
+  })
+
+  it('a bare reason still gets one line, and a new kind keeps its own words', () => {
+    expect(whyLines({ reason: 'popular' })).toEqual([{ kind: 'popular', label: 'Popular', detail: null, weight: null }])
+    expect(whyLines({ reason: null, reasons: [] })).toEqual([])
+    expect(whyLines({ reasons: [{ kind: 'nearby', label: 'Near you', detail: null }] }))
+      .toEqual([{ kind: 'nearby', label: 'Near you', detail: null, weight: null }])
+  })
+
+  it('the footnote is the first term that pulls the card up, in the backend\'s words', () => {
+    expect(whyHeadline(scored)).toBe('You like Harvard Kennedy School events')
+    const heldFirst = { reasons: [scored.reasons[2], scored.reasons[1]] }
+    expect(whyHeadline(heldFirst)).toBe('Starts in 2 days')           // never a term that holds it back
+    expect(whyHeadline({ reasons: [scored.reasons[2]] })).toBeNull()
+    expect(whyHeadline({ reasons: [{ kind: 'explore', label: 'Something different for you', weight: null }] }))
+      .toBe('Something different for you')
+    expect(whyHeadline({ reason: 'popular' })).toBe('Popular')          // an older backend: the label alone
+    expect(whyHeadline({ reason: null, reasons: [] })).toBeNull()
+  })
+})
+
+describe('the why box', () => {
+  it('shows a term\'s strength as one to three dots against the strongest, none for variety', () => {
+    expect(whyDots(0.62, 0.62)).toBe(3)
+    expect(whyDots(0.3, 0.62)).toBe(2)
+    expect(whyDots(0.1, 0.62)).toBe(1)
+    expect(whyDots(-0.5, 0.62)).toBe(3)       // what holds the card back, by size
+    expect(whyDots(null, 0.62)).toBe(0)
+    expect(whyDots(0.2, 0)).toBe(0)
+  })
+})
+
+describe('long titles', () => {
+  it('step down to the largest size that fits, never cut', () => {
+    expect(fitTitleSize(TITLE_SIZES, (px) => px <= 31)).toBe(31)
+    expect(fitTitleSize(TITLE_SIZES, () => true)).toBe(TITLE_SIZES[0])
+    expect(fitTitleSize(TITLE_SIZES, () => false)).toBe(TITLE_SIZES[TITLE_SIZES.length - 1])
   })
 })
 

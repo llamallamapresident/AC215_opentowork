@@ -871,19 +871,66 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
   color: #1a1a1f; line-height: 1; font-weight: 700; font-size: 15px; text-shadow: none;
 }
 .deck-cal b { font-size: 9px; letter-spacing: 0.06em; color: var(--heart); font-weight: 800; margin-bottom: 2px; }
-/* Why the card is here (EventCard.reason): quieter than the category chip. */
-.deck-reason {
-  padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.3);
+/* Why the card is here (EventCard.reasons), a footnote under the tags: small, muted,
+   no box. A sparkle, the strongest reason as a short phrase ("You like Harvard Kennedy
+   School events"), a caret that says there is more. A tap opens the sheet. */
+.deck-why-trigger {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  margin: 10px 0 0; padding: 2px 0; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 500; line-height: 1.3;
+  color: rgba(255, 255, 255, 0.7); background: none; border: 0;
+  transition: color var(--quick) ease;
 }
+.deck-why-trigger:hover, .deck-why-trigger.on { color: #fff; }
+.deck-why-trigger:hover .deck-why-text { text-decoration: underline; text-underline-offset: 3px; }
+.deck-why-trigger svg { flex: none; opacity: 0.85; }
+.deck-why-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The why sheet: the details sheet's look, one block per stream of evidence. */
+/* The why box: small, just above the footnote, one line per term of the score (a sign,
+   the words, one to three dots for its weight). Its x closes it, as do a tap outside,
+   the footnote again, and Escape. */
+.deck-why {
+  position: absolute; left: 14px; right: 14px; bottom: 92px; z-index: 5;
+  padding: 8px 10px 10px 12px; border-radius: 14px;
+  background: rgba(16, 17, 20, 0.97); backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  animation: fade-up 160ms var(--ease) both;
+}
+.deck-why-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.65);
+}
+.deck-why-close {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 28px; height: 28px; border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(255, 255, 255, 0.1); color: #fff;
+  transition: background-color var(--quick) ease;
+}
+.deck-why-close:hover { background: rgba(255, 255, 255, 0.22); }
+.deck-why-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.deck-why-item {
+  display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 8px;
+  font-size: 14px; line-height: 1.3;
+}
+.deck-why-sign { font-weight: 800; text-align: center; color: rgba(255, 255, 255, 0.75); }
+.deck-why-item.held { color: rgba(255, 255, 255, 0.72); }
+.deck-why-item.held .deck-why-sign { color: #f0a0a0; }
+.deck-why-dots { display: inline-flex; gap: 3px; }
+.deck-why-dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+.deck-why-dots i.on { background: rgba(255, 255, 255, 0.9); }
+.deck-why-item.held .deck-why-dots i.on { background: #f0a0a0; }
+/* The details sheet covers the title, so it repeats it, whole. */
+.deck-detail-title { margin: 0 0 10px; font-size: 18px; font-weight: 700; line-height: 1.3; }
 /* On the user's list already: the deck's version of the tile's corner icon. */
 .deck-status { display: inline-flex; align-items: center; gap: 5px; }
 .deck-status-going { background: rgba(31, 111, 80, 0.75); }
 .deck-status-interested { background: rgba(168, 91, 26, 0.75); }
 .deck-body { position: relative; z-index: 1; margin-bottom: 86px; }
+/* The whole title, always: the card steps its font size down until it fits a third of
+   the card (Discover.jsx, fitTitleSize), and the lines are balanced, not ragged. */
 .deck-title {
   margin: 0 0 8px; font-size: clamp(26px, 5.5vw, 40px); line-height: 1.12;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
+  text-wrap: balance; overflow-wrap: anywhere;
 }
 .deck-where {
   margin: 0 0 12px; font-size: 15px; opacity: 0.9;
@@ -909,8 +956,11 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
 .deck-action-small { width: 38px; height: 38px; }
 .deck-action-no:hover { color: var(--danger); }
 .deck-action-yes.on { color: var(--heart); border-color: var(--heart); }
-.deck-action-open.on .chevron { transform: rotate(180deg); }
-.deck-action-open .chevron { transition: transform var(--quick) ease; }
+/* Details (info) and the next card, in the bottom corners, centred on the decisions. */
+.deck-side { position: absolute; bottom: 24px; z-index: 4; }
+.deck-side-left { left: 16px; }
+.deck-side-right { right: 16px; }
+.deck-side.on { background: rgba(255, 255, 255, 0.92); color: #1a1a1f; }
 /* After a heart: the save-it bar, floating just above the action cluster. */
 .deck-rsvp-bar {
   position: absolute; bottom: 84px; left: 50%; transform: translateX(-50%); z-index: 4;
@@ -951,5 +1001,5 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
 .deck-end .muted { color: rgba(255, 255, 255, 0.75); }
 @media (prefers-reduced-motion: reduce) {
   .deck-card { transition: none; }
-  .deck-details { animation: none; }
+  .deck-details, .deck-why { animation: none; }
 }
