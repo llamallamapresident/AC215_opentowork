@@ -42,21 +42,24 @@ COLOURS = {
 MUTED = "#898781"  # axis/label/marker ink, legible on both themes
 
 
-def _chart(series: list[tuple[str, list, float, bool]], days: int, *, title: str,
+def _chart(series: list[tuple], days: int, *, title: str,
            subtitle: str = "", markers: list[tuple[int, str | None]] = (),
            y_top: float | None = None, width: int = 720, height: int = 360) -> str:
-    """One line chart. `series` is (label, values-by-day, stroke-width, dashed)
-    in draw order; colours come from the label. `markers` are dotted verticals,
+    """One line chart. `series` is (label, values-by-day, stroke-width, dashed,
+    band) in draw order, `band` an optional (lowest, highest) pair of series drawn
+    as a faint fill under the line; colours come from the label. `markers` are dotted verticals,
     all identical; a marker's label is drawn only when given (one concept gets
     one name — repeated markers of the same kind are named once, in the title).
     The right padding is sized from the longest end-of-line label so nothing is
     ever clipped at the right edge.
     """
+    series = [tuple(s) + (None,) * (5 - len(s)) for s in series]
     pad_l, pad_t, pad_b = 48, (44 if subtitle else 30), 36
     # ~6.8 px per character at 12 px system-ui, plus the swatch and a margin.
-    pad_r = 44 + round(6.8 * max(len(label) for label, _, _, _ in series))
+    pad_r = 44 + round(6.8 * max(len(s[0]) for s in series))
     plot_w, plot_h = width - pad_l - pad_r, height - pad_t - pad_b
-    top = y_top or max((v for _, s, _, _ in series for v in s if v is not None), default=1.0) * 1.15
+    peaks = [v for s in series for v in list(s[1]) + list(s[4][1] if s[4] else []) if v is not None]
+    top = y_top or max(peaks, default=1.0) * 1.15
     top = max(0.2, min(1.0, top))
 
     # Day d's value holds across [x(d), x(d+1)): a step chart, so a change that
@@ -75,8 +78,9 @@ def _chart(series: list[tuple[str, list, float, bool]], days: int, *, title: str
     while v <= top + 1e-9:
         grid.append(f'<line x1="{pad_l}" y1="{y(v):.1f}" x2="{pad_l + plot_w}" y2="{y(v):.1f}" '
                     f'stroke="#88888833" stroke-width="1"/>')
+        tick = ("%.2f" % v).rstrip("0").rstrip(".") or "0"  # 0.05 steps need two decimals; 0.1 stays 0.1
         labels.append(f'<text x="{pad_l - 6}" y="{y(v) + 4:.1f}" text-anchor="end" '
-                      f'font-size="11" fill="{MUTED}">{v:.1f}</text>')
+                      f'font-size="11" fill="{MUTED}">{tick}</text>')
         v += step
     for d in range(0, days + 1, 2):
         labels.append(f'<text x="{x(d):.1f}" y="{height - 14}" text-anchor="middle" '
@@ -101,14 +105,37 @@ def _chart(series: list[tuple[str, list, float, bool]], days: int, *, title: str
 
     # Direct labels at each line's end, nudged apart when two lines finish close.
     ends = {label: next((y(v) for v in reversed(s) if v is not None), pad_t + plot_h)
-            for label, s, _, _ in series}
+            for label, s, *_ in series}
     label_y, prev = {}, -1e9
     for label in sorted(ends, key=lambda p: ends[p]):
         label_y[label] = max(ends[label], prev + 16.0)
         prev = label_y[label]
 
+    # Bands first, under every line: the lowest to the highest campus, drawn as
+    # steps like the lines, so a change that takes effect on a day starts on
+    # that day's boundary in the band too, never a day early.
+    bands = []
+    for label, _, _, _, band in series:
+        if not band:
+            continue
+        lo, hi = band
+        days_ok = [d for d in range(min(len(lo), len(hi))) if lo[d] is not None and hi[d] is not None]
+        runs, run = [], []
+        for d in days_ok:
+            if run and d != run[-1] + 1:
+                runs.append(run)
+                run = []
+            run.append(d)
+        if run:
+            runs.append(run)
+        for run in runs:
+            upper = [f"{x(d):.1f},{y(hi[d]):.1f} {x(d + 1):.1f},{y(hi[d]):.1f}" for d in run]
+            lower = [f"{x(d + 1):.1f},{y(lo[d]):.1f} {x(d):.1f},{y(lo[d]):.1f}" for d in reversed(run)]
+            bands.append(f'<polygon points="{" ".join(upper + lower)}" fill="{COLOURS[label]}" '
+                         f'fill-opacity="0.15" stroke="none"/>')
+
     lines, legend = [], []
-    for label, s, wide, dashed in series:
+    for label, s, wide, dashed, _ in series:
         pts = " ".join(f"{x(d):.1f},{y(v):.1f} {x(d + 1):.1f},{y(v):.1f}"
                        for d, v in enumerate(s) if v is not None)
         dash = ' stroke-dasharray="6 5"' if dashed else ""
@@ -129,7 +156,7 @@ def _chart(series: list[tuple[str, list, float, bool]], days: int, *, title: str
         + "\n".join(head) + "\n"
         f'<text x="{(pad_l + plot_w) / 2:.0f}" y="{height - 2}" text-anchor="middle" '
         f'font-size="11" fill="{MUTED}">day</text>\n'
-        + "\n".join(grid + labels + lines + legend) + "\n</svg>\n"
+        + "\n".join(grid + bands + labels + lines + legend) + "\n</svg>\n"
     )
 
 
@@ -137,18 +164,30 @@ def _pass_days(results: dict) -> list[int]:
     return (results.get("offline") or {}).get("pass_days") or []
 
 
+def _campuses(results: dict) -> int:
+    return int(results["config"].get("runs") or 1)
+
+
+def _band(m: dict, key: str = "hit10"):
+    lo, hi = m.get(f"{key}_lo"), m.get(f"{key}_hi")
+    return (lo, hi) if lo and hi else None
+
+
+def _adapt_band(adapt: dict, policy: str):
+    lo, hi = (adapt.get("hit10_lo") or {}).get(policy), (adapt.get("hit10_hi") or {}).get(policy)
+    return (lo, hi) if lo and hi else None
+
+
 def svg_learning_curve(learning: dict) -> str:
     days = learning["config"]["days"]
     passes = _pass_days(learning)
-    series = [
-        ("random", learning["policies"]["random"]["hit10"], 2.5, True),
-        ("population", learning["policies"]["population"]["hit10"], 2.5, False),
-        ("personalized", learning["policies"]["personalized"]["hit10"], 3, False),
-        ("oracle", learning["policies"]["oracle"]["hit10"], 2.5, True),
-    ]
-    title = "top ten hit rate by day, with no taste shift. Dashed lines are the bounds."
-    subtitle = (f'Dotted verticals mark the offline passes (days {", ".join(map(str, passes))}). '
-                f'Production runs the pass nightly.')
+    pol = learning["policies"]
+    series = [(p, pol[p]["hit10"], w, dashed, _band(pol[p]))
+              for p, w, dashed in (("random", 2.5, True), ("population", 2.5, False),
+                                   ("personalized", 3, False), ("oracle", 2.5, True))]
+    n = _campuses(learning)
+    title = f"top ten hit rate by day, no taste shift. Each line is the mean of {n} campuses."
+    subtitle = "Bands span the lowest to the highest campus. Dashed lines are bounds. Dotted verticals are offline passes."
     return _chart(series, days, title=title, subtitle=subtitle,
                   markers=[(d, None) for d in passes])
 
@@ -157,38 +196,115 @@ def svg_robustness(robust: dict, robust_right: dict) -> str:
     days = robust["config"]["days"]
     passes = _pass_days(robust)
     # Blue is a right start, orange a wrong one; solid learns, dashed never does.
+    right, wrong = robust_right["policies"], robust["policies"]
     series = [
-        ("starts right, fixed", robust_right["policies"]["static"]["hit10"], 2.5, True),
-        ("starts wrong, fixed", robust["policies"]["static"]["hit10"], 2.5, True),
-        ("starts wrong, learns", robust["policies"]["personalized"]["hit10"], 3, False),
-        ("starts right, learns", robust_right["policies"]["personalized"]["hit10"], 3, False),
+        ("starts right, fixed", right["static"]["hit10"], 2.5, True, _band(right["static"])),
+        ("starts wrong, fixed", wrong["static"]["hit10"], 2.5, True, _band(wrong["static"])),
+        ("starts wrong, learns", wrong["personalized"]["hit10"], 3, False, _band(wrong["personalized"])),
+        ("starts right, learns", right["personalized"]["hit10"], 3, False, _band(right["personalized"])),
     ]
-    title = "top ten hit rate with a right or a wrong launch guess about the crowd, learning on or off."
-    subtitle = "Blue starts right, orange starts wrong. Solid lines learn, dashed lines never do. Dotted verticals are the offline passes."
+    n = _campuses(robust)
+    title = f"top ten hit rate with a right or a wrong launch guess about the crowd. Mean of {n} campuses."
+    subtitle = "Blue starts right, orange wrong. Solid lines learn, dashed never do. Bands span the campuses."
     return _chart(series, days, title=title, subtitle=subtitle,
                   markers=[(d, None) for d in passes])
 
 
 def svg_adaptation(shifted: dict) -> str:
     days = shifted["config"]["days"]
-    hit = shifted["adaptation"]["hit10"]
-    series = [
-        ("random", hit["random"], 2.5, True),
-        ("population", hit["population"], 2.5, False),
-        ("personalized", hit["personalized"], 3, False),
-        ("oracle", hit["oracle"], 2.5, True),
-    ]
-    title = "top ten hit rate by day for the users whose taste shifts. Dashed lines are the bounds."
-    subtitle = "The solid line and the shaded days are the taste shift. Dotted verticals mark the offline passes."
+    adapt = shifted["adaptation"]
+    hit = adapt["hit10"]
+    series = [(p, hit[p], w, dashed, _adapt_band(adapt, p))
+              for p, w, dashed in (("random", 2.5, True), ("population", 2.5, False),
+                                   ("personalized", 3, False), ("oracle", 2.5, True))]
+    n = _campuses(shifted)
+    title = f"top ten hit rate for the users whose taste shifts. Each line is the mean of {n} campuses."
+    subtitle = "The shift starts on the solid line's day. Bands span the campuses. Dotted verticals are passes."
     markers = [(d, None) for d in _pass_days(shifted)]
     markers.append((shifted["adaptation"]["shift_day"], "interest shift"))
     return _chart(series, days, title=title, subtitle=subtitle, markers=markers)
+
+
+# The report's names for the kinds of user (synth/simulate.py user_groups).
+GROUP_NAMES = {
+    "scene: career-grinder": "career grinders", "scene: free-food-social": "free-food socialites",
+    "scene: generalist": "generalists", "scene: academic": "academics", "scene: tech-head": "tech heads",
+    "scene: arts-goer": "arts goers", "scene: wellness-outdoors": "wellness and outdoors fans",
+    "presses buttons rarely": "press a button rarely", "presses buttons sometimes": "press a button sometimes",
+    "presses buttons often": "press a button often",
+    "browses mostly on the deck": "browse mostly on the deck", "browses mostly on the grid": "browse mostly on the grid",
+}
+GROUP_ORDER = list(GROUP_NAMES)
+
+
+def _groups(results: dict) -> list[tuple[str, dict]]:
+    """[(group, {policy: pooled cell})] in report order, groups present in every policy."""
+    sub = results.get("subgroups") or {}
+    rows = []
+    for g in GROUP_ORDER:
+        cells = {p: sub.get(p, {}).get(g) for p in ("random", "population", "personalized", "oracle")}
+        if all(c and c.get("rate") is not None for c in cells.values()):
+            rows.append((g, cells))
+    return rows
+
+
+def svg_subgroups(learning: dict, width: int = 720) -> str:
+    """One row per kind of user: a dot per ranking method on the settled top-ten hit
+    rate, a line from the crowd feed to the personal feed (the lift), the bounds dashed
+    hollow. Same colours as the line charts."""
+    rows = _groups(learning)
+    campuses = int(learning["config"].get("runs") or 1)
+    pad_l, pad_r, pad_t, row_h = 230, 24, 46, 26
+    height = pad_t + row_h * len(rows) + 34
+    plot_w = width - pad_l - pad_r
+    top = max(c["rate"] for _, cells in rows for c in cells.values()) * 1.12 if rows else 0.4
+    x = lambda v: pad_l + plot_w * v / top  # noqa: E731
+    parts = [f'<text x="12" y="16" font-size="12" fill="{MUTED}">settled top ten hit rate by kind of user, '
+             f'mean of {campuses} campuses</text>',
+             f'<text x="12" y="31" font-size="11" fill="{MUTED}">The line runs from the crowd feed to the '
+             f'personal feed. Hollow dots are the bounds, random and the ceiling.</text>']
+    step = 0.05 if top <= 0.4 else 0.1
+    v = 0.0
+    while v <= top + 1e-9:
+        parts.append(f'<line x1="{x(v):.1f}" y1="{pad_t - 6}" x2="{x(v):.1f}" y2="{pad_t + row_h * len(rows) - 6}" '
+                     f'stroke="#88888833" stroke-width="1"/>')
+        tick = ("%.2f" % v).rstrip("0").rstrip(".") or "0"
+        parts.append(f'<text x="{x(v):.1f}" y="{pad_t + row_h * len(rows) + 10}" text-anchor="middle" '
+                     f'font-size="11" fill="{MUTED}">{tick}</text>')
+        v += step
+    for i, (g, cells) in enumerate(rows):
+        y = pad_t + row_h * i + 6
+        users = round(cells["personalized"]["users"] / campuses)
+        parts.append(f'<text x="{pad_l - 10}" y="{y + 4}" text-anchor="end" font-size="12" fill="{MUTED}">'
+                     f'{GROUP_NAMES.get(g, g)} ({users})</text>')
+        a, b = x(cells["population"]["rate"]), x(cells["personalized"]["rate"])
+        parts.append(f'<line x1="{a:.1f}" y1="{y}" x2="{b:.1f}" y2="{y}" stroke="{COLOURS["personalized"]}" '
+                     f'stroke-opacity="0.45" stroke-width="3"/>')
+        for p, hollow in (("random", True), ("oracle", True), ("population", False), ("personalized", False)):
+            cx = x(cells[p]["rate"])
+            fill = "none" if hollow else COLOURS[p]
+            parts.append(f'<circle cx="{cx:.1f}" cy="{y}" r="5" fill="{fill}" stroke="{COLOURS[p]}" stroke-width="2"/>')
+    legend_y = height - 8
+    lx = pad_l
+    for p, label in (("random", "random"), ("population", "crowd feed"), ("personalized", "personal feed"),
+                     ("oracle", "ceiling")):
+        hollow = p in ("random", "oracle")
+        parts.append(f'<circle cx="{lx}" cy="{legend_y - 4}" r="5" fill="{"none" if hollow else COLOURS[p]}" '
+                     f'stroke="{COLOURS[p]}" stroke-width="2"/>')
+        parts.append(f'<text x="{lx + 10}" y="{legend_y}" font-size="11" fill="{MUTED}">{label}</text>')
+        lx += 10 + 8 * len(label) + 24
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+            f'font-family="system-ui, sans-serif">\n' + "\n".join(parts) + "\n</svg>\n")
 
 
 def _fmt(v, pct: bool = False) -> str:
     if v is None:
         return "n/a"
     return f"{100 * v:.1f}%" if pct else f"{v}"
+
+
+def _signed(v) -> str:
+    return "n/a" if v is None else f"{v:+.2f}"
 
 
 def _mean(xs: list) -> float | None:
@@ -207,6 +323,82 @@ def _recovery_day(wrong: list, right: list, tolerance: float = 0.02, window: int
     return None
 
 
+def _section_groups(learning: dict) -> list[str]:
+    """Section 4: how each kind of user fared, and how varied the top ten is."""
+    rows = _groups(learning)
+    if not rows:
+        return []
+    campuses = int(learning["config"].get("runs") or 1)
+    pol = learning["policies"]
+
+    def lift(cells):
+        return cells["personalized"]["rate"] - cells["population"]["rate"]
+
+    scenes = [(g, c) for g, c in rows if g.startswith("scene: ")]
+    best = max(scenes, key=lambda gc: lift(gc[1])) if scenes else None
+    worst = min(scenes, key=lambda gc: lift(gc[1])) if scenes else None
+    by = {g: c for g, c in rows}
+    rarely, often = by.get("presses buttons rarely"), by.get("presses buttons often")
+    lines = [
+        "## 4. Who it works for",
+        "",
+        "![Who it works for](subgroups.svg)",
+        "",
+        "The same no-shift run, split by kind of user. Each row is one kind, by the",
+        "scene a user comes from, by how often they press a button at all, and by the",
+        "page they mostly browse on. The dots are each method's settled top ten hit",
+        "rate over the last third of the run, pooled over the campuses, and the line",
+        "between the crowd feed and the personal feed is what personalization adds for",
+        "that kind of user.",
+        "",
+    ]
+    if best and worst:
+        lines += [
+            f"The personal feed helps {GROUP_NAMES[best[0]]} most, by {100 * lift(best[1]):.1f} points over the",
+            f"crowd feed, and {GROUP_NAMES[worst[0]]} least, by {100 * lift(worst[1]):.1f}.",
+        ]
+        if worst[0] == "scene: generalist":
+            lines += ["That is the expected order. Generalists like a little of everything, so there",
+                      "is little for a personal feed to learn that the crowd does not already know."]
+    if rarely and often:
+        lines += [
+            f"Users who press a button often gain {100 * lift(often):.1f} points, and those who rarely",
+            f"press anything gain {100 * lift(rarely):.1f}.",
+        ]
+        lines += (["The quiet ones still gain, from how long they look and what they open, but",
+                   "the feed learns slower from them."] if lift(rarely) < lift(often) else
+                  ["The quiet ones gain as much, from how long they look and what they open,",
+                   "which is what the engagement signals are for."])
+    lines += [
+        "",
+        "| kind of user | users per campus | random | crowd feed | personal feed | ceiling | personal minus crowd |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for g, c in rows:
+        lines.append(
+            f"| {GROUP_NAMES.get(g, g)} | {round(c['personalized']['users'] / campuses)} | "
+            f"{_fmt(c['random']['rate'], pct=True)} | {_fmt(c['population']['rate'], pct=True)} | "
+            f"{_fmt(c['personalized']['rate'], pct=True)} | {_fmt(c['oracle']['rate'], pct=True)} | "
+            f"{100 * lift(c):+.1f} points |")
+    src = {p: final_third_mean(pol[p].get("top10_sources") or []) for p in pol}
+    top = {p: final_third_mean(pol[p].get("top10_topics") or []) for p in pol}
+    if src.get("personalized") is not None and src.get("population") is not None:
+        lines += [
+            "",
+            "The personal feed also keeps its top ten varied. A run of cards resting on the",
+            "same tastes costs each next one a little more, so another kind of card comes",
+            f"in after a while. Its top ten holds about {src['personalized']:.1f} organizers and "
+            f"{top['personalized']:.1f} topics.",
+            f"The ceiling, which ranks by taste alone, holds {src.get('oracle', 0):.1f} and "
+            f"{top.get('oracle', 0):.1f}, and the crowd feed,",
+            f"which spreads over every kind of event by design, {src['population']:.1f} and "
+            f"{top['population']:.1f}.",
+            "The simulated users never tire of seeing the same kind of card, so here the",
+            "variety can only cost, about a point of hit rate. Real people do tire of it.",
+        ]
+    return lines + [""]
+
+
 def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
           out_dir: str | Path) -> dict:
     out = Path(out_dir)
@@ -221,9 +413,22 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
     (out / "learning_curve.svg").write_text(svg_learning_curve(learning), encoding="utf-8", newline="\n")
     (out / "robustness.svg").write_text(svg_robustness(robust, robust_right), encoding="utf-8", newline="\n")
     (out / "adaptation.svg").write_text(svg_adaptation(shifted), encoding="utf-8", newline="\n")
+    (out / "subgroups.svg").write_text(svg_subgroups(learning), encoding="utf-8", newline="\n")
     (out / "refit_rescue.svg").unlink(missing_ok=True)  # superseded by robustness.svg
 
     cfg = learning["config"]
+    campuses = _campuses(learning)
+    pol = learning["policies"]
+    pers_settled = final_third_mean(pol["personalized"]["hit10"])
+    pop_settled = final_third_mean(pol["population"]["hit10"])
+    rand_settled = final_third_mean(pol["random"]["hit10"])
+    orc_settled = final_third_mean(pol["oracle"]["hit10"])
+    day0_floor = _mean([pol[p]["hit10"][0] for p in ("random", "population", "personalized")])
+    settle_day = next((d for d, v in enumerate(pol["personalized"]["hit10"])
+                       if v is not None and pers_settled and v >= 0.9 * pers_settled), None)
+    first_pass = (_pass_days(learning) or [None])[0]
+    closed = ((pers_settled - pop_settled) / (orc_settled - pop_settled)
+              if None not in (pers_settled, pop_settled, orc_settled) and orc_settled > pop_settled else None)
     adapt = shifted["adaptation"]
     fit = learning.get("fit") or {}
     info = fit.get("info") or {}
@@ -247,11 +452,16 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
     pers_series = adapt["hit10"]["personalized"]
     pers_end = final_third_mean(pers_series) if pers_series else None
     back = adapt.get("back_ahead")
-    back_text = ("the same day" if back == 0 else f"in {back} day(s)" if back is not None
+    back_text = ("the same day" if back == 0 else f"in {back} day{'' if back == 1 else 's'}" if back is not None
                  else "at no point in the window")
     pop_series = adapt["hit10"]["population"] or []
     pop_end = final_third_mean(pop_series) if pop_series else None
     shift_day = adapt["shift_day"]
+    # Does the crowd line, too, fall under random right after the shift? The prose says so only if it does.
+    pop_dips_below_random = shift_day is not None and any(
+        p is not None and r is not None and p < r
+        for p, r in zip(adapt["hit10"]["population"][shift_day:shift_day + 4],
+                        adapt["hit10"]["random"][shift_day:shift_day + 4]))
     after_shift = [d for d in _pass_days(shifted) if shift_day is not None and d > shift_day]
     first_pass_after = after_shift[0] if after_shift else None
     # One row per pass after the shift. A pass labelled day d runs after day d's
@@ -279,12 +489,17 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
     pop_before = pass_rows[0][3] if pass_rows else None
     share_before = pass_rows[0][2] if pass_rows else None
     rises = sum(1 for a, b in zip([pop_before] + pop_windows, pop_windows) if a is not None and b > a)
+    warm_day = next((d for d in after_shift if season.get(d, 0.0) > 0), None)
+    level_cold = _window(pop_series, shift_day, warm_day) if (shift_day is not None and warm_day) else None
+    level_warm = _window(pop_series, warm_day, len(pop_series)) if warm_day else None
+    taste_first = next((season[d] for d in after_shift if d in season), None)
+    taste_last = next((season[d] for d in reversed(after_shift) if d in season), None)
 
     lines = [
         "# What the simulated users show",
         "",
         f"Rerun it with `python -m synth simulate --users {cfg['users']} --events {cfg['events']} "
-        f"--days {cfg['days']} --seed {cfg['seed']}`. The same seed reproduces every number.",
+        f"--days {cfg['days']} --seed {cfg['seed']} --seeds {campuses}`. The same seeds reproduce every number.",
         "",
         "We cannot measure the recommender on real users yet, so we measure it on",
         "simulated ones. Each simulated user is given tastes we chose, so we always know",
@@ -293,10 +508,30 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         "truth is known, every ranking method can be scored exactly. The report asks",
         "three questions and gives each one a chart.",
         "",
+        f"Every scenario runs on {campuses} simulated campuses, each with its own students,",
+        "its own calendar and its own dice, all built from the same recipe. Each line in",
+        "a chart is their average on that day, and the faint band around it runs from the",
+        "lowest campus to the highest. One campus on its own wobbles by a point or so from",
+        "day to day, mostly with what its calendar happens to hold, and a bigger campus",
+        "wobbles just as much. The average of several wobbles far less, and the band shows",
+        "how far apart the campuses really are.",
+        "",
+        "Cause comes before effect in every chart. A line is drawn in steps, one per day,",
+        "so a change that takes effect on a day starts exactly at that day's marker. Before",
+        "the taste shift the shifting users' world is identical in both scenarios, the same",
+        "people, the same calendar and the same dice, and a test checks that the two agree",
+        "exactly until the shift day.",
+        "",
         "The main measure is the top ten hit rate. Look at the ten events at the top of",
-        "a user's feed. The hit rate is the share of those ten the user went on to like,",
-        "save, or attend. Higher is better. The engagement rate is similar but counts",
-        "every card the user saw, not just the top ten.",
+        "a user's feed. The hit rate is how likely the user is to like, save, or attend",
+        "each of those ten, under the rule the simulated users decide by, averaged over",
+        "every session of the day. We chart that chance rather than the presses that",
+        "actually happened (those are kept beside it and agree on average) because the",
+        "chance carries no coin-flip noise, so a line moves only when the ranking or",
+        "the users move. A card the user has decided on leaves the feed, as it does in",
+        "the app, so every hit is a first decision and no card is ever counted twice.",
+        "Higher is better. The engagement rate is similar but counts every card the",
+        "user saw, not just the top ten.",
         "",
         "## 1. Does the feed learn what each person likes",
         "",
@@ -304,7 +539,34 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         "",
         "Five ranking methods ran over the same population. The same people, the same",
         "sessions, the same dice. Only the ordering differed, so the gaps between the",
-        "lines are caused by the ordering and nothing else.",
+        "lines are caused by the ordering and nothing else. Chronological order is in",
+        "results.json but left off the chart, since it sits on the random line.",
+        "",
+        "| line | what it is |",
+        "|---|---|",
+        "| random | shuffled cards, the floor. |",
+        "| population | one crowd-pleasing order for everyone, the best single feed. It changes only at an offline pass. |",
+        "| personalized | the real system, one feed per person. |",
+        "| oracle | ranked by each person's true tastes, the ceiling no ranking can beat. |",
+        "",
+        f"On day 0 nobody has a history, so every line but the ceiling starts near {_fmt(day0_floor, pct=True)}.",
+        "The personalized line climbs from the first session as each person's own",
+        f"clicks arrive, and by day {settle_day} it is within a tenth of where it settles, {_fmt(pers_settled, pct=True)}.",
+        "The crowd line moves only when an offline pass rebuilds the crowd table. It",
+        f"steps up at the first pass, on day {first_pass}, and holds near {_fmt(pop_settled, pct=True)} from there,",
+        f"well above random at {_fmt(rand_settled, pct=True)} and well below the personal feed. The ceiling",
+        f"holds near {_fmt(orc_settled, pct=True)} the whole time. The personal feed closes",
+        f"{_fmt(closed, pct=True)} of the gap between the best single feed and the ceiling.",
+        "",
+        "## 2. What if the launch guess about the crowd is wrong",
+        "",
+        "![Robustness](robustness.svg)",
+        "",
+        "The system starts every new user from its picture of the crowd. At launch",
+        "that picture is a guess. This chart runs the system twice, once seeded with",
+        "the right picture and once with a wrong one that expects most students to want",
+        "lecture-style academic events, and puts each next to a fixed ranking that",
+        "keeps its starting picture forever.",
         "",
         "| line | what it is |",
         "|---|---|",
@@ -359,11 +621,16 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         "same measure as the first chart, the share of their top ten they went on to",
         "act on, and the same two bounds.",
         "",
-        "Read the shape left to right. Before the shift the personalized line climbs",
+        "Read the shape left to right. Every line but the ceiling starts at the same",
+        "low point, since nobody has a history yet. Before the shift the personalized line climbs",
         f"to about {_fmt(adapt['pre_shift'], pct=True)} as it learns each person's favourite, well above the",
         "crowd line, which only knows what the campus as a whole likes. At the shift",
-        "both lines drop, and for a while both sit below the random line. A feed full",
-        "of a topic its reader has gone off does worse than chance. The personalized",
+        ("both lines drop, and for a while both sit below the random line. A feed full"
+         if pop_dips_below_random else
+         "both lines drop. The personalized line even sits below the random line for a"),
+        ("of a topic its reader has gone off does worse than chance. The personalized"
+         if pop_dips_below_random else
+         "while, since a feed full of a topic its reader has gone off does worse than chance. The personalized"),
         f"line falls furthest, to {_fmt(adapt['floor'], pct=True)}, because it is the one confidently",
         "serving the old favourite. Neither falls to zero, because some cards still",
         "suit these users for other reasons, a free dinner, an evening slot.",
@@ -378,8 +645,8 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         "pass rebuilds the crowd table from what everyone did, and a table built from",
         "evidence needs time to see new behaviour. Each pass moves it. The table's",
         "taste for the new topic rises, the shared feed gives the topic a bigger share",
-        "once that taste clears the crowd's favourites, and the crowd line climbs a",
-        "step. One row per pass.",
+        "once that taste clears the crowd's favourites, and the crowd line edges up.",
+        "One row per pass.",
         "",
         "| pass | the table's taste for the new topic | the new topic's share of the crowd's top ten | crowd line until the next pass |",
         "|---|---|---|---|",
@@ -390,26 +657,31 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         lines.append(f"| {label} | {taste_s} | {_fmt(share, pct=True)} | {_fmt(level, pct=True)} |")
     lines += [
         "",
-        f"The first pass after the shift (day {first_pass_after}) comes only two days later. The table",
-        "has seen two days of new behaviour against weeks of old, so it moves least.",
-        "Each later pass has a week more of evidence behind it and moves further.",
-        "The first two passes lift the table's taste for the new topic from disliked",
-        "to merely ignored, and an ignored topic earns one card in ten, the same one",
-        "card a disliked topic gets from the floor share. A ten-card feed moves in",
-        "whole cards, so the share column holds still there. The crowd line still",
-        "edges up at those passes, because the same table cools on the old",
-        "favourites these users have gone off, and those cards give way to ones the",
-        "users like at their usual rate. Once the new topic's taste clears the",
-        "favourites, its share jumps and the crowd line climbs with it.",
-        f"The crowd line rises at {rises} of the {len(pop_windows)} passes after the shift, and the share",
-        f"of the new topic in its top ten goes from {_fmt(share_before, pct=True)} just after the shift to",
-        f"{_fmt(share_windows[-1] if share_windows else None, pct=True)} at the end. The feed stays a",
-        "mix even then, because a crowd feed serves the whole campus and the share",
-        "follows the crowd's taste rather than any one person's. That is the crowd",
-        "mechanism in one picture. Its table learns gradually, its feed follows the",
-        "table at every pass, and nothing moves at all between passes. In the",
-        "meantime only the personal feed moved, and the personal feed also gains from",
-        "each rebuilt table, through the prior it shrinks toward.",
+        "",
+        "The table warms to the new topic a pass at a time, from "
+        f"{_signed(taste_first)} at the first pass after the shift to {_signed(taste_last)} at the last.",
+    ] + ([
+        "Its taste starts below zero because these users disliked the old favourite",
+        "and walked past the new topic for weeks, and that evidence fades on a",
+        "three-week clock. The topic still gains cards while its taste is below zero,",
+        "because the old favourites cool in the same table, and it gains most once",
+        "its taste clears them.",
+    ] if taste_first is not None and taste_first < 0 else [
+        "Its taste is already above zero at the first pass, because the users who",
+        "switched pull it up at once, and it keeps climbing as the evidence of the",
+        "weeks they walked past the topic fades on a three-week clock.",
+    ]) + [
+        "The new topic's share of the crowd's top ten follows the table, from",
+        f"{_fmt(share_before, pct=True)} just after the shift to "
+        f"{_fmt(share_windows[-1] if share_windows else None, pct=True)} at the end.",
+        "A ten-card feed moves in whole cards, so the share moves in steps,",
+        "one at each pass that changes the table enough. The crowd line moves less than",
+        "the share, because a crowd feed serves the whole campus and these users press",
+        "a button on only a quarter of the cards they like. It averages",
+        f"{_fmt(level_cold, pct=True)} over the days before the table turned positive (day {warm_day})",
+        f"and {_fmt(level_warm, pct=True)} over the days after.",
+        "In the meantime only the personal feed moved, and the personal feed also",
+        "gains from each rebuilt table, through the prior it shrinks toward.",
     ]
     if pop_end is not None and pers_end is not None and pop_end > pers_end + 0.03:
         lines += [
@@ -431,17 +703,25 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         "in eight of those users' top ten by the end of a two-week window.",
         "",
         "The dashed ceiling knows the true tastes at every moment, so it never dips.",
-        "The gap between it and the personalized line after the shift is the cost of",
-        "having to learn the change from behaviour.",
+        "If anything it rises for a few days at the shift, because a new interest meets",
+        "a backlog of listings these users never wanted before, then settles back as",
+        "they work through it. The gap between it and the personalized line after the",
+        "shift is the cost of having to learn the change from behaviour.",
         "",
+    ] + _section_groups(learning) + [
         "## The engagement weights, in numbers",
         "",
     ]
     if fit.get("weights"):
         lines += [
-            f"The last refit of the no-shift run happened on day {info.get('day')}. It read",
-            f"{info.get('n')} shown event-and-user pairs, of which {info.get('positives')} ended in a",
-            "like or a save. The refit barely moved the hand-set starting weights, which",
+            (f"The last refit of the no-shift run happened on day {info.get('day')}. On each campus it read"
+             if campuses > 1 else
+             f"The last refit of the no-shift run happened on day {info.get('day')}. It read"),
+            (f"{info.get('n')} shown event-and-user pairs, of which about {info.get('positives')} ended in a"
+             if campuses > 1 else
+             f"{info.get('n')} shown event-and-user pairs, of which {info.get('positives')} ended in a"),
+            ("like or a save. The weights below are the average over the campuses." if campuses > 1 else
+             "like or a save.") + " The refit barely moved the hand-set starting weights, which",
             "is the quiet good news of this report. The guesses were close to what the",
             "data says.",
             "",
@@ -463,6 +743,13 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         "- Simulated users do not get bored, lie, or share a laptop. Real behaviour will",
         "  be messier in ways no simulation anticipates. This harness proves the",
         "  machinery works before the mess arrives.",
+        "- Every hit is a first decision. An earlier draft kept serving cards the user",
+        "  had already saved and counted each re-press as a fresh hit, which doubled the",
+        "  personal feed's apparent lead over the crowd. These numbers are lower and",
+        "  honest. The same draft used a fixed calendar that drained as the days passed,",
+        "  so every line sank together late in the run. Events now keep arriving, each",
+        "  published one to three weeks ahead, the run starts mid-semester with the",
+        "  oldest listings partly decided already, and the lines level off instead.",
         "- The crowd baseline is deliberately realistic. Scene sizes skew and everyone",
         "  shares mild universal tastes, such as liking free food, so ranking by the",
         "  crowd genuinely beats random and chronological here. An earlier draft used",

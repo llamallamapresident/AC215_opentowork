@@ -18,7 +18,7 @@ the signals on purpose:
 Intra-user heterogeneity: tastes DRIFT a little every day (interests wander),
 and a fixed fraction of users undergoes an interest SHIFT mid-simulation (new
 semester, new hobby): their old favourite topic fades and a new one takes over.
-The 90-day decay and the bounded shrinkage are what let the recommender follow;
+The 21-day decay and the bounded shrinkage are what let the recommender follow;
 the simulation measures how fast. Trajectories are precomputed per user from a
 dedicated RNG so every ranking policy sees the identical population.
 """
@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .events import TOPICS
+from .events import CATEGORIES, KEYWORDS, TOPICS
 from .seeds import rng as seeded
 
 # Archetype taste vectors over the flat tag vocabulary. Positive and negative
@@ -100,6 +100,12 @@ SEASON_TOPIC = "wellness"
 DAILY_DRIFT = 0.015    # sd of the per-tag random walk, per day
 
 
+def shift_day_for(days: int) -> int:
+    """One fixed shift day makes time-to-adapt measurable; the corpus's seasonal
+    supply (simulate.SEASON_SUPPLY) starts the same day."""
+    return min(10, days // 2)
+
+
 @dataclass
 class SynthUser:
     id: int
@@ -121,7 +127,7 @@ def population(n: int, days: int, seed: int,
     learning story can be read without the shift's discontinuity on top."""
     users = []
     names = list(ARCHETYPES)
-    shift_day = min(10, days // 2)  # one fixed shift day makes time-to-adapt measurable
+    shift_day = shift_day_for(days)
     # The shift is seasonal, not private: the users who shift mostly pick up the
     # SAME new topic (career-fair season, election week), the way a campus moves.
     # That is what gives the crowd's offline pass something to notice; a scatter
@@ -139,10 +145,15 @@ def population(n: int, days: int, seed: int,
             taste[tag] = taste.get(tag, 0.0) + mean + rng.gauss(0, 0.15)
         old_topic = max(TOPICS, key=lambda t: taste.get(TOPICS[t][0], 0.0))
         shifts = rng.random() < shift_fraction
+        # Everything about the shift draws from its own stream, never from `rng`, so
+        # a user is the same person up to the shift day whether or not the scenario
+        # shifts: the before-picture of the adaptation chart is exactly the learning
+        # run's, and no effect of the shift can show before it happens.
+        shift_rng = seeded(seed, "shift", uid)
         new_topic = None
         if shifts:
             fresh = [t for t in TOPICS if taste.get(TOPICS[t][0], 0.0) <= 0.3]
-            new_topic = season_topic if season_topic in fresh else rng.choice(fresh)
+            new_topic = season_topic if season_topic in fresh else shift_rng.choice(fresh)
         traits = {
             # swiper or scanner: P(a session happens on the deck deck)
             "flit_pref": rng.betavariate(2, 2),
@@ -150,8 +161,11 @@ def population(n: int, days: int, seed: int,
             "read_speed": rng.lognormvariate(0, 0.4),
             "sessions_per_week": max(1, min(7, round(rng.gauss(4, 1.5)))),
             "cards_per_session": max(5, round(rng.gauss(14, 4))),
-            # lurkers act implicitly only; 0.4 mean explicit-action appetite
-            "explicitness": rng.betavariate(2, 3),
+            # lurkers act implicitly only; a quarter of the cards a user truly likes
+            # get a press (mean appetite 0.25, many near zero). The earlier 0.4 mean,
+            # with decided cards shown again and again, had half of all shown pairs
+            # ending in a like, far above any real feed.
+            "explicitness": rng.betavariate(2, 6),
             # a quarter of users basically never press Not for me
             "dislike_propensity": 0.0 if rng.random() < 0.25 else rng.betavariate(1.5, 4),
             "leave_open_prob": rng.betavariate(1, 12),
@@ -167,19 +181,19 @@ def population(n: int, days: int, seed: int,
                 # the outdoors scene may love hiking and never try yoga). The same
                 # per-user noise the archetype vectors carry, applied to the shift.
                 cat, cluster = TOPICS[new_topic]
-                strength = min(2.0, max(0.6, rng.gauss(1.3, 0.35)))
+                strength = min(2.0, max(0.6, shift_rng.gauss(1.3, 0.35)))
                 for tag in [cat] + cluster:
-                    current[tag] = current.get(tag, 0.0) + strength + rng.gauss(0, 0.4)
+                    current[tag] = current.get(tag, 0.0) + strength + shift_rng.gauss(0, 0.4)
                 # The old scene does not fade to neutral, it starts to grate
                 # (new semester, over it): clearly negative for most, mildly for
                 # some, so the ranker gets passes and Not-for-me swipes on what it
                 # keeps showing and has a reason to move. A merely-neutral old
                 # taste would still be clicked on.
                 old_cat, old_cluster = TOPICS[old_topic]
-                grating = min(-0.3, rng.gauss(-0.8, 0.3))
+                grating = min(-0.3, shift_rng.gauss(-0.8, 0.3))
                 for tag in [old_cat] + old_cluster:
                     if tag in current and current[tag] > 0:
-                        current[tag] = grating + rng.gauss(0, 0.2)
+                        current[tag] = grating + shift_rng.gauss(0, 0.2)
             for tag in list(current):
                 current[tag] += rng.gauss(0, DAILY_DRIFT)
             by_day.append(dict(current))
@@ -192,13 +206,22 @@ def population(n: int, days: int, seed: int,
 
 
 def affinity(user: SynthUser, event, day: int, seed: int, *, systematic_only: bool = False) -> float:
-    """The user's true leaning toward this event today: taste dot bag, plus the
-    event's quality, plus a per-(user, event) idiosyncratic term that is FIXED
-    across days and policies (the same card feels the same whichever ranking
-    showed it). The oracle policy ranks by the systematic part only: the ceiling
-    is knowing someone's expected utility, not their dice."""
+    """The user's true leaning toward this event today: the category tastes, the
+    MEAN taste over the event's keywords, the general tags, plus the event's
+    quality, plus a per-(user, event) idiosyncratic term that is FIXED across days
+    and policies (the same card feels the same whichever ranking showed it). The
+    keywords average rather than add because they are facets of one topic: an
+    event tagged ai, machine-learning and tech-talk is one talk, not three times
+    the talk, and a plain sum (the first draft) made the users themselves reward
+    tag count, the very thing the ranking's diagonal rule and discount refuse to
+    do. The oracle policy ranks by the systematic part only: the ceiling is
+    knowing someone's expected utility, not their dice."""
     taste = user.taste(day)
-    a = sum(taste.get(tag, 0.0) for tag in event.bag) + event.quality
+    kws = [t for t in event.bag if t in KEYWORDS]
+    a = event.quality
+    a += sum(taste.get(t, 0.0) for t in event.bag if t in CATEGORIES)
+    a += sum(taste.get(t, 0.0) for t in kws) / len(kws) if kws else 0.0
+    a += sum(taste.get(t, 0.0) for t in event.bag if t not in CATEGORIES and t not in KEYWORDS)
     if systematic_only:
         return a
     eps = seeded(seed, "eps", user.id, event.id).gauss(0, 0.35)
