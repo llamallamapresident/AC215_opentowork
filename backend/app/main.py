@@ -6,7 +6,8 @@ Routes:
     POST /auth/login                exchange credentials for a JWT
     GET  /me                        who the token belongs to, with their role
     POST /api/v1/events/ingest      validate against contracts/event.schema.json, upsert
-    GET  /feed                      upcoming, visible events the caller has not (last) disliked, soonest first
+    GET  /feed                      upcoming, visible events the caller has not (last) disliked,
+                                    ranked (sort=recommended) or a page at a time soonest first
     POST /events/{id}/interaction   record like/dislike/skip for the caller
     POST /events/{id}/rsvp          save to the caller's list as going or interested
     DELETE /events/{id}/rsvp        remove from the caller's list
@@ -32,8 +33,8 @@ Routes:
 Auth is real: every route above except /health and /auth/* acts as whoever the
 bearer token identifies. /admin/* additionally needs role "admin" and answers
 403 otherwise. Ingest is public because the spec marks it `security: []`.
-Still to do: cursor paging and per-user ranking on /feed (MVP: weight by the
-sources the user likes), and a service credential on ingest.
+Still to do: paging over the ranked order (a score has no stable cursor, see
+recommender/PLAN.md v3), and a service credential on ingest.
 """
 import hashlib
 import json
@@ -57,6 +58,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 load_dotenv()
 
 from . import db, enrich, keywords, llm, rag, ranking, security, signals, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
+from . import cursor as cursor_codec  # noqa: E402
 
 CONTRACTS_DIR = Path(os.environ.get("CONTRACTS_DIR", Path(__file__).resolve().parents[2] / "contracts"))
 EVENT_SCHEMA = json.loads((CONTRACTS_DIR / "event.schema.json").read_text(encoding="utf-8"))
@@ -463,23 +465,46 @@ def ingest_events(events: list[dict]):
 @app.get("/feed")
 def get_feed(
     sort: Literal["recommended", "soonest"] = "recommended",
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=100),
     cursor: str | None = None,
     category: list[str] = Query(default=[]),
     subcategory: list[str] = Query(default=[]),
     tag: list[str] = Query(default=[]),
     user: dict = Depends(get_current_user),
 ):
-    # limit and cursor are accepted but ignored; every upcoming event comes back.
-    # `recommended` is Pecking Order (app/ranking.py): the user's keyword tastes order
-    # the rows, soonest first among equals, so a new user sees soonest first.
-    # `soonest` is the plain chronological order, the baseline. The tag filters are
-    # OR within a parameter and AND across them; unknown slugs match nothing.
+    """The feed. `recommended` is Pecking Order (app/ranking.py): the user's tastes order
+    the rows, soonest first among equals, so a new user sees soonest first. It is the
+    whole ranked list in one response with `next_cursor` null, because the ranking scores
+    and varies the full candidate list and a score has no stable cursor (it moves as the
+    user acts). `soonest` is the plain chronological order, the baseline, and it pages.
+    The tag filters are OR within a parameter and AND across them, and unknown slugs
+    match nothing.
+
+    Paging is by keyset rather than OFFSET. The cursor carries the sort key of the last
+    row returned and the next query asks for rows strictly after it. With OFFSET, an
+    event ingested (or disliked) between two requests shifts every later row, so the
+    reader silently skips or repeats events.
+    """
+    after = None
+    if cursor is not None:
+        try:
+            after = cursor_codec.decode(cursor)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Malformed cursor")
+
+    filters = dict(categories=category, subcategories=subcategory, general_tags=tag)
     with db.connect() as conn:
-        rows = db.feed_rows(conn, user["id"], categories=category, subcategories=subcategory, general_tags=tag)
         if sort == "recommended":
-            rows = ranking.ranked(conn, user["id"], rows)
-    return {"events": [to_event_card(r) for r in rows], "next_cursor": None}
+            rows = ranking.ranked(conn, user["id"], db.feed_rows(conn, user["id"], **filters))
+            return {"events": [to_event_card(r) for r in rows], "next_cursor": None}
+        rows = db.feed_rows(conn, user["id"], limit=limit, after=after, **filters)
+
+    # db.feed_rows fetches limit+1. If it came back full there is another page,
+    # and the extra row is not part of this one.
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    next_cursor = cursor_codec.encode(rows[-1]["start_time"], rows[-1]["id"]) if has_more else None
+    return {"events": [to_event_card(r) for r in rows], "next_cursor": next_cursor}
 
 
 def _totals_follow(conn, user_id: int, event_id: int, before) -> None:

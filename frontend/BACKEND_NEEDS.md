@@ -172,8 +172,9 @@ Add these to `EventCard` as **optional** fields, so the current shape stays vali
 
 - **13. One event by id.** There is no `GET /events/{id}`. Without it, a shared link to an
   event that is not in the viewer's list shows "That event is not in this list."
-- **14. Paging.** The spec has `limit` and `cursor` on `/feed`. Neither side uses them
-  yet. Fine at 25 events, needed at hundreds. Agree on it when the extractor goes live.
+- **14. Paging.** `sort=soonest` pages with `limit` and an opaque `cursor` (PR 10).
+  The ranked feed the app uses is one response with `next_cursor` null, so the
+  frontend needs no paging yet. Paging the ranked order is still open (recommender/PLAN.md v3).
 
 ## Contract edits to `contracts/openapi.yaml`
 

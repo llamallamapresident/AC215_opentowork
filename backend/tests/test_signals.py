@@ -70,9 +70,26 @@ def post_signals(client, auth, *sigs):
     return response
 
 
+def feed_cards(client, auth, **params):
+    """Every card of the feed. sort=soonest pages (follow next_cursor to the end), the
+    ranked feed is one response."""
+    cards, cursor = [], None
+    while True:
+        query = dict(params)
+        if params.get("sort") == "soonest":
+            query["limit"] = 100
+        if cursor:
+            query["cursor"] = cursor
+        body = client.get("/feed", headers=auth, params=query).json()
+        cards += body["events"]
+        cursor = body["next_cursor"]
+        if cursor is None:
+            return cards
+
+
 def feed_ids(client, auth, events, **params):
     mine = set(events.ids)
-    return [c["id"] for c in client.get("/feed", headers=auth, params=params).json()["events"] if c["id"] in mine]
+    return [c["id"] for c in feed_cards(client, auth, **params) if c["id"] in mine]
 
 
 def user_id(client, auth):
@@ -249,7 +266,7 @@ def test_cards_say_why_they_were_recommended(client, auth, other_auth, events, m
     monkeypatch.setattr(ranking, "population", lambda conn: {PREFIX + "jazz": 0.5})
     assert reason_of(other_auth, c) == "popular"
     # The plain clock order carries no marks.
-    soonest = client.get("/feed", headers=auth, params={"sort": "soonest"}).json()["events"]
+    soonest = feed_cards(client, auth, sort="soonest")
     assert all(card["reason"] is None and card["reasons"] == [] for card in soonest if card["id"] in set(events.ids))
 
 

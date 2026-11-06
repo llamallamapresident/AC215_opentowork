@@ -237,6 +237,11 @@ cursor, so the two have to be reconciled before paging ships: either page over t
 soonest order and let the frontend rank the loaded pages, or page over a per-session
 snapshot of scores. Decide with Simon before either lands.
 
+*2026-11-06: PR 10 merged with the ranked feed. Keyset paging applies to `sort=soonest`,
+where `(start_time, id)` is the order. `sort=recommended` stays one response with
+`next_cursor` null, so the deck and Catalog still get every event. Paging the ranked
+order (a per-session snapshot of scores) is still open.*
+
 ### v4: impressions
 
 `POST /impressions {event_ids}` from the frontend in batches, a table of (user, event,

@@ -200,12 +200,33 @@ def _tag_filter_sql(filters: dict) -> tuple[str, dict]:
     return " ".join(clauses), params
 
 
-def feed_rows(conn, user_id: int, **filters) -> list[dict]:
+# The keyset predicate for paging the soonest-first feed. (start_time, id) is compared
+# as a tuple, which is exactly the sort order, so it means "strictly after the last row
+# of the previous page" with no ambiguity when several events start at the same time.
+# Postgres can satisfy it from an index. OFFSET cannot, and OFFSET also skips or
+# repeats rows when the underlying set shifts between pages.
+AFTER_CURSOR = "AND (e.start_time, e.id) > (%(after_start)s::timestamptz, %(after_id)s)"
+
+
+def feed_rows(conn, user_id: int, *, limit: int | None = None, after: tuple | None = None,
+              **filters) -> list[dict]:
     """Upcoming, visible events this user has not (last) disliked, soonest first, each
     with the user's `rsvp_status`, `liked` and `tags_json`. Optional filters: categories,
-    subcategories, general_tags (lists of slugs). No ranking yet; the recommender will
-    reorder this."""
+    subcategories, general_tags (lists of slugs).
+
+    With `limit`, one page: the rows after `after`, the (start_time, id) of the last row
+    the caller already has, fetching one beyond `limit` so the caller can tell whether
+    another page exists without a second COUNT query. Without it, every row: the ranked
+    feed scores the whole candidate list (app/ranking.py)."""
     where_tags, params = _tag_filter_sql(filters)
+    page = ""
+    if after is not None:
+        page += AFTER_CURSOR
+        params["after_start"], params["after_id"] = after
+    limit_sql = ""
+    if limit is not None:
+        limit_sql = "LIMIT %(limit)s"
+        params["limit"] = limit + 1
     sql = f"""
     SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {CARD_TAGS_COLUMNS}, {LIKED}
     FROM events_effective e
@@ -221,7 +242,9 @@ def feed_rows(conn, user_id: int, **filters) -> list[dict]:
           LIMIT 1
       ), '') <> 'dislike'
       {where_tags}
+      {page}
     ORDER BY e.start_time, e.id
+    {limit_sql}
     """
     return conn.execute(sql, {"user_id": user_id, **params}).fetchall()
 

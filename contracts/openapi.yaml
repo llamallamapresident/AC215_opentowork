@@ -165,9 +165,13 @@ paths:
         an admin has hidden or marked as duplicates; saved events stay, with
         their status.
 
-        `sort` chooses the order. The current version ignores `limit` and
-        `cursor` and always returns `next_cursor: null`; the real version
-        pages with an opaque cursor.
+        `sort` chooses the order. `recommended` returns the whole ranked
+        list in one response, with `next_cursor` null, because a score has
+        no stable cursor (it moves as the user acts). `soonest` pages. Pass
+        `next_cursor` back as `?cursor=` for the following page, and it is
+        null on the last one. The cursor is opaque, so do not build or
+        parse one, since its sort key may change. A cursor that cannot be
+        read is a 422.
       parameters:
         - name: sort
           in: query
@@ -176,16 +180,17 @@ paths:
             user's going, interested and not-for-me history says they will
             like come first, soonest first among equals, so a new user with
             no history sees soonest first. `soonest` is plain chronological
-            order, the baseline the ranking is measured against. Until the
-            ranking lands both orders are soonest first. See
-            `recommender/PLAN.md`.
+            order, the baseline the ranking is measured against. See
+            `recommender/DESIGN.md` and decision 0007.
           schema:
             type: string
             enum: [recommended, soonest]
             default: recommended
         - name: limit
           in: query
-          description: Maximum number of events to return.
+          description: |
+            Maximum number of events on one page of `sort=soonest`. The ranked
+            feed returns every event in one response and does not use it.
           schema:
             type: integer
             minimum: 1
@@ -193,7 +198,9 @@ paths:
             default: 20
         - name: cursor
           in: query
-          description: Opaque cursor from a previous response's `next_cursor`.
+          description: |
+            Opaque cursor from a previous `sort=soonest` response's
+            `next_cursor`.
           schema:
             type: string
         - name: category
@@ -236,6 +243,8 @@ paths:
                 $ref: "#/components/schemas/FeedPage"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /events/{id}/interaction:
     post:

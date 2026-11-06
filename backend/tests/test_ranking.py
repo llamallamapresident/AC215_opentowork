@@ -67,10 +67,27 @@ def other_auth(client):
     return {"Authorization": f"Bearer {token}"}
 
 
+def feed_cards(client, auth, **params):
+    """Every card of the feed. sort=soonest pages (follow next_cursor to the end), the
+    ranked feed is one response."""
+    cards, cursor = [], None
+    while True:
+        query = dict(params)
+        if params.get("sort") == "soonest":
+            query["limit"] = 100
+        if cursor:
+            query["cursor"] = cursor
+        body = client.get("/feed", headers=auth, params=query).json()
+        cards += body["events"]
+        cursor = body["next_cursor"]
+        if cursor is None:
+            return cards
+
+
 def feed_ids(client, auth, events, **params):
     """This test's events, in the order the feed serves them."""
     mine = set(events.ids)
-    return [c["id"] for c in client.get("/feed", headers=auth, params=params).json()["events"] if c["id"] in mine]
+    return [c["id"] for c in feed_cards(client, auth, **params) if c["id"] in mine]
 
 
 def user_id(client, auth):

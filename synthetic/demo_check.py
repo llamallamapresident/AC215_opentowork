@@ -59,7 +59,14 @@ def main():
                  body={"email": email, "password": "demo-password-1"})["token"]
     print(f"signed up {email}")
 
-    before = call(args.backend, "GET", "/feed?sort=soonest", token)["events"]
+    # The soonest order pages (PR 10); follow next_cursor to read all of it.
+    before, cursor = [], None
+    while True:
+        page = call(args.backend, "GET", "/feed?sort=soonest&limit=100" + (f"&cursor={cursor}" if cursor else ""), token)
+        before += page["events"]
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
     if len(before) < 6:
         print(f"only {len(before)} upcoming events; run the extractor first "
               "(EXTRACTOR_ARGS=--fixtures docker compose up extractor)")
