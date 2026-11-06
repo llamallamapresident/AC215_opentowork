@@ -1,4 +1,4 @@
-// Multi-day events (exhibitions, festivals, conferences) are not tiles on Discover: a
+// Multi-day events (exhibitions, festivals, conferences) are not tiles on Catalog: a
 // months-long exhibition would otherwise sit at the top of every day. Instead this small
 // button opens a brief, scrollable list of them, above the list (all of them) and on each
 // day's header in the By date view (those running that day). Choosing one opens it in the

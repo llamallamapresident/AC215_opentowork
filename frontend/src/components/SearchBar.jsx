@@ -1,4 +1,4 @@
-// The keyword search on Discover. What is typed shows at once; the URL (?q=) and the list
+// The keyword search on Catalog. What is typed shows at once; the URL (?q=) and the list
 // follow 250ms after the last keystroke, inside a view transition, so the tiles glide into
 // their new places instead of jumping on every letter. Back and shared links keep the
 // search, because it lives in the URL (useFilters.js).

@@ -1,0 +1,56 @@
+# ranker: the recommender's offline pass, nightly, after the embedder.
+#
+# Same image as the backend, different command: `python -m app.ranking --offline`
+# (see backend/app/ranking.py). It refits the engagement-signal weights against
+# the explicit outcomes (keeping the hand-set priors until enough pairs exist),
+# rebuilds every user's totals under those weights, and recomputes the population
+# tastes that new and thin users are ranked by. No model call: llm-service's mode
+# changes nothing here.
+#
+# Nothing persistent beyond the tables it owns: the totals are a cache of the
+# history and the signal log, so a crashed run is repaired by the next one.
+#
+# Run it now instead of waiting:
+#   kubectl -n yardbird create job --from=cronjob/ranker ranker-manual
+#   kubectl -n yardbird logs -f job/ranker-manual
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ranker
+  namespace: yardbird
+spec:
+  # 07:55 UTC: after the embedder's 07:45, so the night's new events carry their
+  # tags and keywords before the totals and population tastes are recomputed.
+  schedule: "55 7 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: ranker
+              image: yardbird/backend:dev
+              imagePullPolicy: IfNotPresent
+              command: ["python", "-m", "app.ranking", "--offline"]
+              env:
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: yardbird-secrets
+                      key: POSTGRES_PASSWORD
+                # Assembled from the one Secret entry, exactly as in 30-backend.yaml.
+                - name: DATABASE_URL
+                  value: postgresql://yardbird:$(POSTGRES_PASSWORD)@postgres:5432/yardbird
+              resources:
+                requests:
+                  memory: 128Mi
+                  cpu: 50m
+                limits:
+                  memory: 512Mi

@@ -27,7 +27,7 @@ export default function MyList() {
       {error && <p className="error fade-in">Could not load your list: {error}</p>}
       {!events && !error && <p className="muted loading">Loading…</p>}
       {events && events.length === 0 && (
-        <div className="placeholder fade-in">Nothing saved yet. Press I'll Go! or Maybe I'll Go on Discover.</div>
+        <div className="placeholder fade-in">Nothing saved yet. Heart events on Discover, or press I'll Go! on Catalog.</div>
       )}
 
       <div className={`split${panel.isOpen && events ? ' split-open' : ''}`}>

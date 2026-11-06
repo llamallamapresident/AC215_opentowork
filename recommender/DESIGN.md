@@ -350,3 +350,67 @@ automatically, the band below it goes to the admin merge endpoint.
 - Merging two tags and then updating equals updating and then merging.
 - With $M = I$, $\tau = 0$ and $p = 1$ the score is a plain sum of tastes; with
   $p \to \infty$ it is the single strongest taste. The defaults sit between.
+
+
+---
+
+# Amendments
+
+Decided after the engagement work of 2026-11-02 and 2026-11-03; the record is
+`docs/decisions/0006-engagement-signals.md`, the code `recommender/pecking.py`
+and `recommender/engagement.py`.
+
+- **Implicit signals** (impressions, dwell, panel opens, link follows, passes)
+  enter the same totals as pseudo-outcomes in a second channel, each centred on
+  the user's own typical implicit value; a pass-carrying pair counts at 0.7 of
+  an outcome, a merely-seen one at 0.4.
+- **Centring (idea 2)** keeps its meaning: the "ignored" outcomes the worked
+  example counts at 0 are the implicit channel's cards, so they enter the
+  explicit mean's denominator. Over actions alone the mean sat near +1 for a
+  Must-go user and a heart read as a dislike.
+- **The population prior** is the confidence-weighted mean of users' data means
+  (not of their shrunk tastes), so it lives on the evidence scale and a crowd
+  shift reaches thin personal tastes by (1 - c) of the change.
+- **Exploration** (the "later" item): a user with no evidence (and the crowd
+  ranking) gets slots per category by the Boltzmann rule, share proportional
+  to exp(the crowd's score) with a floor share, so a topic the crowd warms to
+  gains share at every pass; a user with evidence has categories nudged apart
+  with a touch that fades to a 0.2 floor, and on that feed every fifth card
+  near the top alternates the category the ranker knows least about with the
+  crowd's best remaining pick.
+- **Taxonomy slugs** share the bag with keywords, so stub mode still ranks.
+- **Memory** (idea 9): the half-life is 21 days, not 90, a semester scale; and
+  each tag keeps the time of its last evidence, so exploration can treat a
+  category not judged in a week or two as unknown again.
+
+Decided after the review of 2026-11-05; the record is
+`docs/decisions/0007-reasons-and-streams.md`.
+
+- **A score has parts** (`pecking.components`): the tag score of 2.5, plus the
+  "small time term" (`time_bonus`: 0.2 for an event starting now, fading by e
+  every 7 days, so it decides among near-equals and never beats a real taste),
+  plus the support of the user's *neighbours* (`neighbour_bonus`: the summed
+  similarity of the people with tastes like theirs who saved the event,
+  saturating at 0.4). The feed sorts by the sum and shows the parts as reasons.
+- **Similarity from use** (idea 6, half of it): the nightly pass learns which
+  tags ride the same events (`cooccurrence`, the cosine of incidence) and the
+  discount of 2.5 reads it, so synonyms and a category with its own keywords
+  count once. Inheritance (2.4) does not read it: co-occurring is not meaning
+  the same thing. That still waits for the encoder vectors of 2.8.
+- **Exploration counts implicit evidence** too (`explore_strength` fades with
+  W + Wi), so a user who never presses a button still earns a personal feed.
+- **The spread has a floor** (2.3, `sigma_floor` = 0.5): counting every seen
+  card at 0 shrank the spread with the square root of browsing, and a heavy
+  browser's single heart read as six spreads. It is now at most about two.
+- **The source is a tag.** Every bag carries `source:<source_id>`, so a taste
+  for an organizer is learned like any other; sources stay out of the
+  co-occurrence discount, which is for tags that mean the same thing.
+- **Variety** (`vary`, maximal marginal relevance): a card loses points for
+  resembling the cards just placed, resemblance being how much two scores rest
+  on the same taste terms (`drivers`). Replaced `diversify` on the feed.
+- **Reasons are the score's terms** (`attribution`): a tag's part of the
+  p-norm is x_i^p / S^(p-1), so the parts sum exactly to the score; each splits
+  into own evidence and crowd prior; then the clock and the neighbours.
+- **Reasons.** Each card leaves the feed with the streams of evidence that
+  placed it (`for-you`, `people-like-you`, `popular`, `soon`, `explore`), each
+  naming its tags, the user's own saved events, a count of people, or the date.

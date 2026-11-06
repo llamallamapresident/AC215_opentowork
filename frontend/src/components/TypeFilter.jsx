@@ -1,4 +1,4 @@
-// Filter Discover by type: the event's main kind (academic, career, social, other), as
+// Filter Catalog by type: the event's main kind (academic, career, social, other), as
 // opposed to its many finer tags (TagFilter). The Type button opens a short menu with one
 // row per type and how many events have it, and two choices per row: Only (show just the
 // types marked so) and Hide (never show it). A type is in at most one of the two. They

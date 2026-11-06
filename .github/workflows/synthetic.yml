@@ -1,0 +1,41 @@
+name: synthetic
+
+on:
+  push:
+    paths:
+      - "synthetic/**"
+      - "recommender/**"
+      - ".github/workflows/synthetic.yml"
+  pull_request:
+    paths:
+      - "synthetic/**"
+      - "recommender/**"
+      - ".github/workflows/synthetic.yml"
+
+jobs:
+  test:
+    name: Synthetic-population tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.9"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        working-directory: synthetic
+        run: uv sync --frozen
+
+      # Seeded regression tests: the policy ordering, the adaptation window,
+      # the engagement fit, the rebuild invariant, the left-open twins.
+      - name: Run tests
+        working-directory: synthetic
+        run: uv run pytest -q
+
+      # The CI-sized simulation end to end: policies must still separate.
+      - name: Quick simulation
+        working-directory: synthetic
+        run: uv run python -m synth simulate --quick --out /tmp/synth-quick

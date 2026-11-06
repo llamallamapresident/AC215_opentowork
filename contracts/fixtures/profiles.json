@@ -1,0 +1,23 @@
+[
+  {
+    "about": "Second-year CS master's student, new to Boston.",
+    "interests": ["jazz", "ML research talks", "startup pitch nights"],
+    "looking_for": "Meet people outside SEAS. Free dinners are a plus.",
+    "avoid": ["early mornings", "events that need registration weeks ahead"],
+    "availability": "Weekday evenings after 6, most weekends."
+  },
+  {
+    "about": "Junior in the College, History of Art and Architecture, lives in Lowell.",
+    "interests": ["gallery openings", "film screenings", "a cappella", "trivia nights"],
+    "looking_for": "Low-key social things with people outside my house. Free food never hurts.",
+    "avoid": ["networking events", "anything before noon on a weekend"],
+    "availability": "Most evenings. Thursdays are out."
+  },
+  {
+    "about": "Postdoc in computational biology at the Medical School, thinking about industry.",
+    "interests": ["biotech startups", "machine learning in biology", "career panels", "running"],
+    "looking_for": "Career events for people leaving academia, and talks I can bring a question to.",
+    "avoid": ["undergraduate-only events"],
+    "availability": "Weekday lunchtimes and after 5. I am in Longwood, so Cambridge needs an hour's notice."
+  }
+]

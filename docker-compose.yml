@@ -14,9 +14,21 @@
 #   embedder     one-shot job after the enricher: chunks and embeds events whose text
 #                changed into event_chunks (pgvector), which POST /ask searches. Does
 #                nothing while llm-service is in stub mode.
+#   ranker       one-shot job after the embedder: the recommender's offline pass
+#                (refit engagement weights, rebuild every user's totals, recompute
+#                the population tastes). Needs no model and no key.
 #
 # GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up --build   bakes the commit
 # into the images; the run reports and the backend log carry it (docs/data-versioning.md).
+#
+# Model answers are cached on the host, in .cache/ at the repo root (gitignored;
+# LOCAL_CACHE_DIR moves it), so `docker compose down -v` wipes the database but not
+# what the model already said: .cache/extractor (page extractions, event pages, run
+# reports), .cache/llm-service (the gateway's replies and embeddings) and
+# .cache/enricher (each event's classification). A rebuilt database is re-filled
+# from them with no model call for anything unchanged. Delete a folder to start over;
+# LLM_CACHE_DIR= and ENRICH_CACHE_DIR= (empty, in the root .env) turn the gateway's
+# and the enricher's caches off.
 #   frontend     static bundle served by nginx on :5173
 
 services:
@@ -95,6 +107,16 @@ services:
       UPSTREAM_BASE_URL: ${UPSTREAM_BASE_URL:-https://aiplatform.googleapis.com/v1/projects/${GCP_PROJECT:-yardbird-ac215}/locations/global/publishers/google}
       UPSTREAM_API_KEY: ${UPSTREAM_API_KEY:-}
       GOOGLE_APPLICATION_CREDENTIALS: /gcloud/application_default_credentials.json
+      # Replays any request the model already answered, from .cache/llm-service on the
+      # host (llm-service/cache.py): same request, same reply, no call. Empty turns it off.
+      LLM_CACHE_DIR: ${LLM_CACHE_DIR-/cache}
+      # Vertex embeds one text per call; this many run at once.
+      EMBED_CONCURRENCY: ${EMBED_CONCURRENCY:-8}
+      # Requests per minute the gateway accepts from one caller, a guard rail against a
+      # runaway loop spending the credit. Every local job is the same caller, and parallel
+      # embedding can reach 60 batches a minute, so 120 here; the cluster keeps 60.
+      # Answers replayed from the cache do not count.
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-120}
       # Per-route overrides. Phase 2 points chat at self-hosted vLLM while
       # embeddings stay on Gemini.
       CHAT_UPSTREAM_BASE_URL: ${CHAT_UPSTREAM_BASE_URL:-}
@@ -110,10 +132,12 @@ services:
       # No incoming auth locally. Must be set before any public deployment.
       GATEWAY_API_KEY: ${GATEWAY_API_KEY:-}
     volumes:
-      # Where gcloud keeps your login. On Windows set GCLOUD_CONFIG_DIR to
-      # %APPDATA%\gcloud in the repo-root .env. With no login there the
-      # gateway falls back to stub mode.
+      # Where gcloud keeps your login. On Windows put GCLOUD_CONFIG_DIR=${APPDATA}\gcloud
+      # in the repo-root .env, written exactly so: a literal %APPDATA% is not expanded
+      # and compose refuses to start. With no login there the gateway falls back to
+      # stub mode.
       - ${GCLOUD_CONFIG_DIR:-~/.config/gcloud}:/gcloud:ro
+      - ${LOCAL_CACHE_DIR:-./.cache}/llm-service:/cache
     ports:
       - "8001:8001"
     healthcheck:
@@ -138,10 +162,13 @@ services:
       EXTRACTOR_ARGS: ${EXTRACTOR_ARGS:-}
       # With llm-service in stub mode, LLM targets are skipped rather than fed invented events.
       LLM_ALLOW_STUB: ${LLM_ALLOW_STUB:-false}
+      # Seconds between model calls. 0 on Vertex (paid tier: 28 unpaced calls, 8 at once,
+      # drew no 429 on 2026-11-05); an AI Studio key needs 4 (15 a minute).
+      LLM_MIN_INTERVAL_S: ${LLM_MIN_INTERVAL_S:-0}
     volumes:
-      # Snapshots and cached LLM extractions survive restarts, so an unchanged page is not
-      # re-billed. `docker compose down -v` wipes it together with the database.
-      - extractor-cache:/cache
+      # Snapshots, cached LLM extractions and run reports, on the host so they survive
+      # `docker compose down -v`: an unchanged page is never re-billed, even after a wipe.
+      - ${LOCAL_CACHE_DIR:-./.cache}/extractor:/cache
     depends_on:
       backend:
         condition: service_healthy
@@ -169,8 +196,13 @@ services:
       # Extra CLI flags, e.g. "--force", "--all", "--limit 20", "--dry-run".
       ENRICH_ARGS: ${ENRICH_ARGS:-}
       # Seconds between model calls, for free-tier per-minute limits: 4.5 for gemini-3.5-flash-lite
-      # (15 a minute), 13 for gemini-3.6-flash (5 a minute); 0 on a paid key.
+      # (15 a minute), 13 for gemini-3.6-flash (5 a minute); 0 on Vertex or a paid key.
       LLM_MIN_INTERVAL_S: ${LLM_MIN_INTERVAL_S:-0}
+      # Each event's answer, kept on the host (app/enrich.py): a wiped database is re-tagged
+      # from it with no model call. Empty turns it off; --force ignores it.
+      ENRICH_CACHE_DIR: ${ENRICH_CACHE_DIR-/cache}
+    volumes:
+      - ${LOCAL_CACHE_DIR:-./.cache}/enricher:/cache
     depends_on:
       extractor:
         condition: service_completed_successfully
@@ -210,6 +242,27 @@ services:
         condition: service_healthy
     restart: "no"
 
+  ranker:
+    # The recommender's offline pass (backend/app/ranking.py --offline), same image as
+    # the backend. Runs once the embedder has finished: refits the engagement weights
+    # against the explicit outcomes (keeps the hand-set priors until there are enough
+    # pairs), rebuilds every user's totals under them, recomputes the population
+    # tastes new users are ranked by. No model call, so stub mode changes nothing.
+    # Re-run by hand: `docker compose run --rm --no-deps ranker`.
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    command: ["python", "-m", "app.ranking", "--offline"]
+    environment:
+      DATABASE_URL: postgresql://yardbird:yardbird@postgres:5432/yardbird
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    depends_on:
+      embedder:
+        condition: service_completed_successfully
+    restart: "no"
+
   frontend:
     build:
       context: .
@@ -232,4 +285,3 @@ services:
 
 volumes:
   pgdata:
-  extractor-cache:

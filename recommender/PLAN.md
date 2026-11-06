@@ -209,6 +209,12 @@ repo root. `backend.yml` already checks out the whole repo, so CI needs no chang
 
 ### v2: tag similarity
 
+*2026-11-05: the discount half is in without the encoder. The nightly pass writes
+`tag_similarity` from co-occurrence (`pecking.cooccurrence`) and the feed reads it
+for the discount only; inheritance and merging still wait for the encoder vectors
+below. The same pass writes `user_neighbours`, and a score now has a clock part and
+a neighbours part (`docs/decisions/0007-reasons-and-streams.md`).*
+
 - `tag_embeddings (slug PK, embedding vector(768), model, updated_at)`: one vector per tag
   from the gateway, same model and dimension as the chunks.
 - Retrofit with PPMI co-occurrence over the event tag bags, then store the top-k

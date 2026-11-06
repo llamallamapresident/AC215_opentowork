@@ -34,3 +34,6 @@ frontend/inspiration/
 
 # Extractor snapshots, cached extractions, and run reports
 extractor/.cache/
+
+# Local model-answer caches (docker-compose.yml): extractor pages, gateway replies, classifications
+.cache/

@@ -245,20 +245,31 @@ def extract_details(page: PreparedPage, *, title: str, client: httpx.Client) -> 
 _last_call = 0.0
 
 
-def _pace() -> None:
+def _pace() -> float:
     """Keep model calls LLM_MIN_INTERVAL_S apart. Gemini's free tier allows about 15 a
     minute per model, and a run reading every event's page would pass that in seconds;
-    the gateway's retries then give up with a 502. Pacing, not retrying: no call is repeated."""
+    the gateway's retries then give up with a 502. Pacing, not retrying: no call is repeated.
+    Compose sets 0 (Vertex, paid tier); an AI Studio .env sets 4. Returns the previous
+    call's time, so a reply the gateway replayed from its cache can give the slot back."""
     global _last_call
+    previous = _last_call
     wait = _last_call + config.LLM_MIN_INTERVAL_S - time.monotonic()
     if wait > 0:
         time.sleep(wait)
     _last_call = time.monotonic()
+    return previous
+
+
+def _unpace(previous: float) -> None:
+    """The gateway answered from its local cache (X-Yardbird-Cache: hit): no model call
+    happened, so it does not count against the pace."""
+    global _last_call
+    _last_call = previous
 
 
 def _chat(messages: list[dict], name: str, schema: dict, client: httpx.Client) -> tuple[object, dict, int]:
     """One chat completion constrained to `schema`: (parsed JSON, usage, gateway retries)."""
-    _pace()
+    previous = _pace()
     body = {
         "messages": messages,
         "response_format": {"type": "json_schema", "json_schema": {"name": name, "schema": schema}},
@@ -280,6 +291,8 @@ def _chat(messages: list[dict], name: str, schema: dict, client: httpx.Client) -
         raise LLMError("gateway rate limit (429); re-run this target later")
     if response.status_code != 200:
         raise LLMError(f"LLM returned HTTP {response.status_code}: {response.text[:300]}")
+    if response.headers.get("X-Yardbird-Cache") == "hit":
+        _unpace(previous)
 
     try:
         payload = response.json()

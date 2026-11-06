@@ -969,6 +969,16 @@ wheels = [
 ]
 
 [[package]]
+name = "recommender"
+version = "0.1.0"
+source = { editable = "../recommender" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.0" }]
+
+[[package]]
 name = "referencing"
 version = "0.37.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1520,6 +1530,7 @@ dependencies = [
     { name = "pwdlib", extra = ["argon2"] },
     { name = "pyjwt" },
     { name = "python-dotenv" },
+    { name = "recommender" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1539,6 +1550,7 @@ requires-dist = [
     { name = "pwdlib", extras = ["argon2"], specifier = ">=0.2" },
     { name = "pyjwt", specifier = ">=2.9" },
     { name = "python-dotenv", specifier = ">=1.0" },
+    { name = "recommender", editable = "../recommender" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 

@@ -176,3 +176,72 @@ export function ArrowUpIcon({ size = 18 }) {
     </svg>
   )
 }
+
+/** The next card in the deck. */
+export function ArrowDownIcon({ size = 18 }) {
+  return (
+    <svg {...base} width={size} height={size} strokeWidth={2.4}>
+      <path d="M12 5v14M5.5 12.5L12 19l6.5-6.5" />
+    </svg>
+  )
+}
+
+/** The event's details: the info mark people already read as "more about this". */
+export function InfoIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5" />
+      <circle cx="12" cy="7.6" r="0.7" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** Why a card is recommended: a small four-point sparkle. */
+export function SparkleIcon({ size = 14 }) {
+  return (
+    <svg {...base} width={size} height={size} fill="currentColor" stroke="none">
+      <path d="M12 2.5l2.1 6.4 6.4 2.1-6.4 2.1L12 19.5l-2.1-6.4L3.5 11l6.4-2.1z" />
+    </svg>
+  )
+}
+
+/** More, this way. */
+export function ChevronRightIcon({ size = 14 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <path d="M9.5 6l6 6-6 6" />
+    </svg>
+  )
+}
+
+/** Open the event's own page. */
+export function ExternalLinkIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <path d="M14 4h6v6M20 4l-9 9" />
+      <path d="M19 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4.5" />
+    </svg>
+  )
+}
+
+/** Take a swipe back. */
+export function UndoIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <path d="M8.5 5L4 9.5 8.5 14" />
+      <path d="M4 9.5h10a6 6 0 0 1 0 12h-3" />
+    </svg>
+  )
+}
+
+/** The Discover deck: a small bird on the wing. */
+export function BirdIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size} strokeWidth={1.8}>
+      <path d="M21 7.5c-1 .4-2 .5-3 .4A4.2 4.2 0 0 0 10.6 10L4 16.8c2.8 1.5 6.3 1.6 9.2.1l1.4-.8a9.5 9.5 0 0 0 4.6-5.6l1.8-2.6z" />
+      <path d="M10.6 10l2.3 2.2M3 20.5l3-3" />
+      <circle cx="16.4" cy="8.6" r="0.4" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}

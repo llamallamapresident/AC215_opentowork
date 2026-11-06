@@ -1,6 +1,6 @@
-// Narrowing Discover down: keyword search (?q=), types (?types=a,b) and tags (?tags=a,b)
+// Narrowing Catalog down: keyword search (?q=), types (?types=a,b) and tags (?tags=a,b)
 // to show only, and types and tags to hide (?hide_types=, ?hide_tags=).
-// Pure functions; Discover applies them to the feed it already has, so filtering needs no
+// Pure functions; Catalog applies them to the feed it already has, so filtering needs no
 // backend call.
 //
 // A *type* is the event's main kind, `category` in the API: academic, career, social or
@@ -144,7 +144,7 @@ export function matchesTypes(event, types) {
 
 // --- All together ----------------------------------------------------------------------
 
-/** The filters as Discover keeps them in the URL. */
+/** The filters as Catalog keeps them in the URL. */
 export const NO_FILTERS = { q: '', types: [], tags: [], hideTypes: [], hideTags: [] }
 
 /**

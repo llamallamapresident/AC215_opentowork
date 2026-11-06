@@ -131,6 +131,21 @@ means re-embedding everything, which is a large part of why the model is fixed.
 In stub mode vectors are deterministic and differ per input, so similarity
 ordering is exercisable before anyone has a key.
 
+## The local response cache
+
+With `LLM_CACHE_DIR` set (compose does), the gateway keeps every live answer on
+disk and replays it for the same request: embeddings one file per (model,
+dimensions, text), chat one file per (model, messages, schema, temperature, max
+tokens, thinking level), only answers that passed validation, never stub
+output. Responses carry `X-Yardbird-Cache: hit`, `miss` or (embeddings, some
+texts new) `partial`; `/health` reports `cache`, `cache_hits`, `cache_misses`.
+The provider is not part of a key, since Vertex and AI Studio return the same
+vectors, so switching between them keeps the cache. Callers that pace their
+calls (`LLM_MIN_INTERVAL_S`) do not wait after a hit. In compose the folder is
+`.cache/llm-service` on the host, so it survives `docker compose down -v`;
+delete it to start over. Measured 2026-11-05: re-embedding all 606 chunks took
+46 s from Vertex (8 at a time) and 5 s from the cache, with no model call.
+
 ## Configuration
 
 Everything is an environment variable; see `.env.example`.
@@ -145,7 +160,9 @@ Everything is an environment variable; see `.env.example`.
 | `EMBEDDING_DIM` | `768` | Team decision; do not change alone |
 | `THINKING_LEVEL` | `minimal` | `MINIMAL\|LOW\|MEDIUM\|HIGH`. A budget of `0` is rejected by Gemini 3.x |
 | `GATEWAY_API_KEY` | unset | Unset ⇒ no auth. **Must** be set before any public deployment |
-| `RATE_LIMIT_PER_MIN` | `60` | Per caller, per process |
+| `RATE_LIMIT_PER_MIN` | `60` (compose: `120`) | Per caller, per process. Counts only requests that reach the model (or the stub); cache hits are free |
+| `LLM_CACHE_DIR` | unset (compose: `/cache`, the host's `.cache/llm-service`) | Replay any request the model already answered, from disk. Unset means every request asks the model, which is what the cluster does |
+| `EMBED_CONCURRENCY` | `8` | Vertex embeds one text per call; this many run at once |
 | `REQUIRE_UPSTREAM` | `false` | When true, `/health` returns 503 if no model is reachable. Set in the Kubernetes manifests |
 
 ## Running and testing

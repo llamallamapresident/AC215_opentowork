@@ -19,6 +19,27 @@ that branch's PR.
 | 10-14 | Display fields, later items | Not started. Nothing breaks without them. |
 | `/ask` | RAG question box | **Done** 2026-10-19 on `milestone2`: `POST /ask` returns `{answer, events}`, the frontend page is `/chat`. |
 
+## Implicit signals: what the frontend now sends to `POST /signals` (2026-11-02)
+
+Added with the Discover deck (`/discover`; called Flit before 2026-11-03) and the
+engagement model. `src/signals.js` batches
+and posts `{signals: [{event_id, kind, ms?, surface, position?}]}`:
+
+- **Flush timing**: every 5 s while anything is queued, and immediately (with fetch
+  `keepalive: true`) when the tab hides or the page unloads. Batches are capped at 200.
+- **Coalescing**: several `dwell` rows for the same (event, surface) inside one batch
+  arrive summed as one row. Across batches the backend must sum them per pair itself.
+- **Kinds**: `impression` once per (event, surface) per page load at ≥50% visible;
+  `dwell` in genuine-attention ms (clock paused on hidden tab, ≥30 s idle, off-screen;
+  one continuous look capped at 120 s client-side — cap again server-side); `detail`
+  on panel open or deck expand; `link` on source/map clicks; `pass` when a deck card (held one to four seconds with no action)
+  was watched ≥1 s and flicked past with no action.
+- **`position`** is the card's zero-based rank as rendered, for position-bias
+  correction. **`surface`** is one of `deck, catalog, multiday, panel, list`
+  (renamed 2026-11-03 with the pages: the deck is Discover, the grid is Catalog).
+- Best-effort: the frontend swallows every error and never retries a batch. Unknown
+  event ids must be skipped by the backend (the feed may have changed), per the contract.
+
 ## Before any deployment
 
 Both sides agreed to track these here. Tick them in the PR that does each one.
@@ -178,7 +199,7 @@ cannot send them until they are added.
 - Errors as `{detail: "a sentence"}`. The frontend shows `detail` to the user word for word.
 - CORS allows `http://localhost:5173` and the `Authorization` header.
 - Timestamps in ISO 8601 with an offset. The frontend converts to the viewer's time zone.
-- Event `id`s are stable integers. They appear in shareable links like `/?event=14`.
+- Event `id`s are stable integers. They appear in shareable links like `/catalog?event=14`.
 
 ## Trying the real backend
 
@@ -195,3 +216,28 @@ interactions show up in Postgres:
 docker compose exec postgres psql -U yardbird -c "select * from rsvps"
 docker compose exec postgres psql -U yardbird -c "select * from interactions"
 ```
+
+## Why a card was recommended (`EventCard.reason` landed 2026-11-03; `EventCard.reasons` 2026-11-05)
+
+The recommended feed sets `reasons` on each card, strongest first, one `CardReason`
+per stream of evidence that placed it: `for-you` (the tags the user's own history
+favours and up to three events they saved that carry them), `people-like-you` (how
+many people with similar tastes saved it), `popular` (the tags the crowd likes and
+how many people on campus saved it), `soon` (within three days) and `explore` (the
+variety pass pulled it up for a category the feed knows little about). Each has a
+`label` written for the user, a `detail` sentence, `tags`, `events` and a `count`.
+Since the same day the entries are the card's score, term by term, each with a
+signed `weight` (score points added or taken away; null for `explore`) and kinds
+`for-you`, `popular`, `held-back`, `soon`, `people-like-you`, `explore`. `reason` is
+the first entry that pulls the card up. The deck shows that entry's `summary` as a
+small muted footnote under the card's tags (`whyHeadline` in `Discover.jsx`); a tap
+opens a small "Why this is recommended" box: one line per term (+ or -, its words, one
+to three dots for its weight against the strongest), pulling terms first, closed by
+its x, a tap outside, or Escape (`whyLines`, `whyGroups`, `whyDots`). `detail` is not
+shown. `tags` are not shown. An unknown kind keeps
+the label the backend sent, never an error.
+`sort=soonest` sends an empty list and `null`. See `docs/decisions/0007-reasons-and-streams.md`.
+
+The deck also hides cards the user has already decided on (`liked`, or any
+`rsvp_status` but `none`) on load. That is a frontend choice, not a feed change:
+Catalog still lists everything, My list holds the decisions.

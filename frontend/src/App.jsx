@@ -1,12 +1,13 @@
 // Routes. The sign-in pages are public. Everything else needs a session (RequireAuth)
 // and shares the top bar (Layout). The event panel is not a route: list pages open it
 // from ?event=<id> in their own URL. The admin pages add one more guard (RequireAdmin).
-import { Link, Route, createRoutesFromElements } from 'react-router-dom'
+import { Link, Navigate, Route, createRoutesFromElements } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import RequireAuth from './components/RequireAuth.jsx'
 import RequireAdmin from './components/RequireAdmin.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
+import Catalog from './pages/Catalog.jsx'
 import Discover from './pages/Discover.jsx'
 import MultiDay from './pages/MultiDay.jsx'
 import MyList from './pages/MyList.jsx'
@@ -38,7 +39,12 @@ export const routes = createRoutesFromElements(
     {/* Signed-in area: RequireAuth bounces visitors to /login, Layout adds the top bar. */}
     <Route element={<RequireAuth />}>
       <Route element={<Layout />}>
+        {/* The swipe deck is the landing page; the browsing grid lives at /catalog. */}
         <Route path="/" element={<Discover />} />
+        <Route path="/catalog" element={<Catalog />} />
+        {/* The deck's older addresses, from before the renames. */}
+        <Route path="/discover" element={<Navigate to="/" replace />} />
+        <Route path="/flit" element={<Navigate to="/" replace />} />
         <Route path="/multi-day" element={<MultiDay />} />
         <Route path="/mine" element={<MyList />} />
         {/* /chat, not /ask: the Ingress gives /ask to the backend (k8s/60-ingress.yaml). */}

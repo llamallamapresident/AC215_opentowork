@@ -67,6 +67,19 @@ const real = {
   setRsvp: (id, status) => request(`/events/${id}/rsvp`, { method: 'POST', body: { status } }),
   deleteRsvp: (id) => request(`/events/${id}/rsvp`, { method: 'DELETE' }),
   recordInteraction: (id, action) => request(`/events/${id}/interaction`, { method: 'POST', body: { action } }),
+  // Implicit signals (src/signals.js), batched and best-effort: a plain fetch rather
+  // than request(), so a failure or an expired token mid-batch never throws or signs
+  // the user out. `keepalive` lets the tab-hide flush outlive the page.
+  postSignals: (signals, { keepalive = false } = {}) => {
+    const token = getToken()
+    if (!token || signals.length === 0) return Promise.resolve(null)
+    return fetch(`${API_BASE_URL}/signals`, {
+      method: 'POST',
+      keepalive,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ signals }),
+    }).then(() => null, () => null)
+  },
   // RAG: the backend retrieves the nearest event chunks and the model answers from them.
   // Returns { answer, events }: the EventCards the answer relied on, in the model's order.
   ask: (question) => request('/ask', { method: 'POST', body: { question } }),

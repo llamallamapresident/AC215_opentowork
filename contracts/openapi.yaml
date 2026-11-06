@@ -11,7 +11,8 @@ info:
 
     **Implemented:** `GET /health`, `/auth/*`, `GET /me`, `GET /feed`,
     `POST /events/{id}/interaction`, `/events/{id}/rsvp`, `GET /me/rsvps`,
-    `GET /tags`, `POST /api/v1/events/ingest`, and every `/admin/*` route.
+    `GET /tags`, `POST /api/v1/events/ingest`, `POST /ask`, and every
+    `/admin/*` route.
 
     **Tags.** Every event carries topic tags from the fixed vocabulary in
     `contracts/taxonomy.json`: one primary category (`EventCard.category`),
@@ -20,7 +21,9 @@ info:
     later); admins adjust them with overrides. `GET /tags` serves the
     vocabulary and `GET /feed` filters on it. See `docs/decisions/0002-tagging.md`.
 
-    **Not implemented yet:** `/ask`.
+    **Not implemented yet:** the two recommenders planned in
+    `recommender/PLAN.md`. Scout: `GET`/`PUT /me/profile` and
+    `POST /me/picks`. Pecking Order: `sort` on `GET /feed`.
 
     **Roles.** Every account has a `role`, `user` or `admin`. The `/admin/*`
     routes need `admin` and answer 403 otherwise (never 401, which the
@@ -46,6 +49,8 @@ tags:
     description: Internal endpoint the extractor calls to load events.
   - name: ask
     description: Retrieval-augmented question answering over events (post-MVP).
+  - name: scout
+    description: Scout, the picks recommender. A profile the user writes, and a few picks from it with a reason each. See `recommender/PLAN.md`.
   - name: admin
     description: Moderation and bookkeeping. Every route needs the `admin` role.
   - name: ops
@@ -160,10 +165,24 @@ paths:
         an admin has hidden or marked as duplicates; saved events stay, with
         their status.
 
-        The current version orders soonest first, ignores `limit` and `cursor`,
-        and always returns `next_cursor: null`. The real version pages with an
-        opaque cursor and ranks events using the user's interactions.
+        `sort` chooses the order. The current version ignores `limit` and
+        `cursor` and always returns `next_cursor: null`; the real version
+        pages with an opaque cursor.
       parameters:
+        - name: sort
+          in: query
+          description: |
+            `recommended`, the default, is Pecking Order: the events this
+            user's going, interested and not-for-me history says they will
+            like come first, soonest first among equals, so a new user with
+            no history sees soonest first. `soonest` is plain chronological
+            order, the baseline the ranking is measured against. Until the
+            ranking lands both orders are soonest first. See
+            `recommender/PLAN.md`.
+          schema:
+            type: string
+            enum: [recommended, soonest]
+            default: recommended
         - name: limit
           in: query
           description: Maximum number of events to return.
@@ -291,6 +310,41 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /signals:
+    post:
+      tags: [feed]
+      operationId: recordSignals
+      summary: Record a batch of implicit signals
+      description: |
+        Stores what the user did short of an explicit action: which cards they
+        actually saw, how long they looked at each, which they opened, which
+        links they followed, which they actively passed over. The frontend
+        batches these (a flush every few seconds and on page hide) rather than
+        posting one at a time. The recommender reads them as weak evidence of
+        interest; an explicit like, dislike or RSVP on the same event always
+        outweighs them.
+
+        `ms` is required for `dwell` and is the time the card was genuinely on
+        screen: the client pauses the clock when the tab is hidden or the user
+        has been idle, and the server caps what it will believe, so a page left
+        open overnight does not read as fascination. `position` is the card's
+        rank in the list as shown, recorded so that learning from these signals
+        can control for position bias. Unknown event ids are skipped, not an
+        error: the feed may have changed under the client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignalBatch"
+      responses:
+        "204":
+          description: Recorded (events that no longer exist are skipped).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
   /me/rsvps:
     get:
       tags: [rsvp]
@@ -310,6 +364,91 @@ paths:
                   $ref: "#/components/schemas/EventCard"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /me/profile:
+    get:
+      tags: [scout]
+      operationId: getMyProfile
+      summary: The profile Scout reads
+      description: |
+        What this user has told Scout about themselves, in the shape of
+        `contracts/profile.schema.json`. `{}` when nothing has been saved.
+      responses:
+        "200":
+          description: The saved profile, possibly empty.
+          content:
+            application/json:
+              schema:
+                $ref: "./profile.schema.json"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [scout]
+      operationId: putMyProfile
+      summary: Save the profile
+      description: |
+        Replaces the whole profile with the body, so send every field to
+        keep. Validated against `contracts/profile.schema.json` exactly like
+        ingest validates events, so the form and the backend can never
+        disagree about the shape; otherwise 422 and nothing is stored. `{}`
+        clears it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./profile.schema.json"
+      responses:
+        "200":
+          description: The profile as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "./profile.schema.json"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /me/picks:
+    post:
+      tags: [scout]
+      operationId: scoutPicks
+      summary: Ask Scout for a few picks
+      description: |
+        One model call. Scout reads the profile and the upcoming events of
+        the next few weeks, minus anything this user has declined or is
+        already going to, and returns up to `count` of them, best first, each
+        with a one-sentence reason written to the user. Only events Scout was
+        shown can come back, so every pick is a real upcoming event. Fewer
+        than `count` is a valid answer when fewer fit; `requested` and
+        `candidates` say what was asked for and how many events were read.
+
+        Synchronous and a few seconds long. 422 when the profile is empty,
+        because there is nothing to pick from. 503 while llm-service is in
+        stub mode or unreachable, 502 when the model fails; both are final
+        for this request, since the gateway already retried.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScoutRequest"
+      responses:
+        "200":
+          description: Scout's picks.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScoutPicks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "502":
+          $ref: "#/components/responses/ModelFailed"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 
   /tags:
     get:
@@ -934,6 +1073,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    ModelFailed:
+      description: The model call failed after llm-service's own retries. Final; do not retry.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
 
   schemas:
     Credentials:
@@ -962,6 +1107,52 @@ components:
         action:
           type: string
           enum: [like, dislike, skip]
+
+    Signal:
+      type: object
+      required: [event_id, kind, surface]
+      properties:
+        event_id:
+          type: integer
+        kind:
+          type: string
+          enum: [impression, dwell, detail, link, pass]
+          description: |
+            `impression`: the card was actually rendered in the viewport.
+            `dwell`: the card held the user's attention for `ms` milliseconds
+            (sent when it leaves the screen). `detail`: the user opened the
+            event's panel or expanded its card. `link`: the user followed the
+            event's source or map link. `pass`: the user actively dismissed it
+            without a dislike: on a one-card-at-a-time surface, a look of one
+            to a few seconds with no action, then moving on. A longer read
+            with no action is reported as `dwell` only; it is not a pass.
+        ms:
+          type: integer
+          minimum: 0
+          description: Attention time in milliseconds. Required for `dwell`, ignored otherwise.
+        surface:
+          type: string
+          enum: [deck, catalog, multiday, panel, list]
+          description: |
+            Which part of the app the signal came from. `deck` is the
+            one-card-at-a-time swipe surface (the Discover page), `catalog`
+            the browsing grid (the Catalog page); the wire names describe the
+            surface's shape so a page rename never breaks stored data.
+        position:
+          type: integer
+          minimum: 0
+          description: The card's zero-based rank in the list as shown, for position-bias correction.
+
+    SignalBatch:
+      type: object
+      required: [signals]
+      properties:
+        signals:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/Signal"
 
     User:
       type: object
@@ -1491,6 +1682,65 @@ components:
           description: The classifier's open-vocabulary keywords, alphabetical. Empty until the classifier has run for the event.
           items:
             type: string
+        reason:
+          type: [string, "null"]
+          enum: [for-you, people-like-you, popular, soon, explore, null]
+          description: |
+            Optional. What placed the card, for a one-word mark: the kind of
+            the first of `reasons` when it pulls the card up (`explore` when
+            the variety pass moved it, else its strongest term). Null when
+            nothing does, and on `sort=soonest`, where order is just the clock.
+            Render unknown values as no mark rather than an error.
+        reasons:
+          type: array
+          description: |
+            Optional. Why the recommended feed put the event here: the event's
+            score split into the terms that make it (recommender/pecking.py
+            `attribution`, whose terms sum exactly to the score the feed sorts
+            by), each in words with its `weight`. First, when the variety pass
+            moved the card, an `explore` entry; then the terms that pull it up,
+            strongest first; then those that hold it back, most negative first.
+            Terms under a tenth of the card's strongest are left out, at most
+            four that pull and two that hold back. Empty on `sort=soonest`. See
+            `docs/decisions/0007-reasons-and-streams.md`.
+          items:
+            $ref: '#/components/schemas/CardReason'
+
+    CardReason:
+      type: object
+      description: One term of a card's score, written for the user.
+      required: [kind, label]
+      properties:
+        kind:
+          type: string
+          enum: [for-you, popular, held-back, soon, people-like-you, explore]
+          description: |
+            Which part of the ranking: `for-you` the user's own taste for one of
+            the event's attributes (its source, a topic, a keyword), `popular`
+            the crowd's taste for one where the user's own history says little,
+            `held-back` an attribute whose taste lowers the score, `soon` the
+            clock, `people-like-you` the neighbours who saved the event,
+            `explore` the variety pass that moved it up.
+        label:
+          type: string
+          description: The term in words ("You like Harvard Kennedy School events", "Starts in 2 days", "You often pass on evening events"; while little history backs it, "You've shown some interest in events about policy", "You've passed over evening events").
+        summary:
+          type: string
+          description: Optional. The same, for the card's footnote. Never the titles of the user's own saves.
+        detail:
+          type: [string, "null"]
+          description: One sentence on what this part of the ranking is, for the sheet ("Sooner events rank a little higher; the lift fades over about a week."); for `explore`, how many places the card moved.
+        weight:
+          type: [number, "null"]
+          description: The score points this term adds (positive) or takes away (negative); null for `explore`, which reorders rather than scores. For bars, not for display as a number.
+        tags:
+          type: array
+          items:
+            type: string
+          description: The tag slug behind a taste term (a taxonomy slug, a keyword, or `source:<source_id>`). Not meant for display. Empty for the clock and the neighbours.
+        count:
+          type: [integer, "null"]
+          description: How many neighbours saved the event, for `people-like-you`.
 
     RsvpRequest:
       type: object
@@ -1534,6 +1784,47 @@ components:
           description: The events the answer was grounded in.
           items:
             $ref: "#/components/schemas/EventCard"
+
+    ScoutRequest:
+      type: object
+      properties:
+        count:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
+          description: How many picks to ask for. The answer may hold fewer.
+
+    ScoutPick:
+      type: object
+      required: [event, reason]
+      properties:
+        event:
+          $ref: "#/components/schemas/EventCard"
+        reason:
+          type: string
+          maxLength: 200
+          description: One sentence to the user on why this event fits their profile.
+
+    ScoutPicks:
+      type: object
+      required: [picks, requested, candidates, generated_at]
+      properties:
+        picks:
+          type: array
+          description: Best first. Never longer than `requested`, shorter when fewer events fit.
+          items:
+            $ref: "#/components/schemas/ScoutPick"
+        requested:
+          type: integer
+          description: The `count` that was asked for.
+        candidates:
+          type: integer
+          description: How many upcoming events Scout read before choosing.
+        generated_at:
+          type: string
+          format: date-time
+          description: When the picks were made, with offset.
 
     Error:
       type: object

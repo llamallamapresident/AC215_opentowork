@@ -9,6 +9,8 @@ The agreements between services. Every service is built against these files, so 
 | `fixtures/events.json` | 25 fake university events that match `event.schema.json` | extractor (`--fixtures` posts them), the backend's classifier eval, the frontend's mock |
 | `target.schema.json` | JSON Schema for one target: the crawler's base fields plus optional extractor hints (`parse`, `fetch`, `timezone`, `category`, `name`) | crawler (produces), extractor (consumes) |
 | `fixtures/targets.json` | The sources the extractor reads (see `extractor/SOURCES.md`); the format the crawler emits | extractor, crawler |
+| `profile.schema.json` | JSON Schema for the profile a user writes for Scout, the picks recommender: five short optional fields, the body of `GET`/`PUT /me/profile` (see `recommender/PLAN.md`) | backend (validates on PUT, renders it into the prompt), frontend (the profile form) |
+| `fixtures/profiles.json` | Three example profiles that match `profile.schema.json` | the frontend's mock (the first is the default), Scout's tests and eval |
 | `validate_fixtures.py` | Checks the fixtures against the schema; same script CI runs | everyone, before pushing |
 
 ## Checking your changes

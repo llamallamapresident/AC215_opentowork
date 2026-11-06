@@ -32,22 +32,33 @@ LLM_MIN_INTERVAL_S = float(os.environ.get("LLM_MIN_INTERVAL_S", "0"))
 _last_call = 0.0
 
 
-def _pace() -> None:
+def _pace() -> float:
+    """Wait out LLM_MIN_INTERVAL_S since the last call; return that call's time."""
     global _last_call
+    previous = _last_call
     if LLM_MIN_INTERVAL_S <= 0:
-        return
+        return previous
     wait = _last_call + LLM_MIN_INTERVAL_S - time.monotonic()
     if wait > 0:
         time.sleep(wait)
     _last_call = time.monotonic()
+    return previous
+
+
+def _unpace(response: httpx.Response, previous: float) -> None:
+    """A reply the gateway replayed from its local cache (X-Yardbird-Cache: hit) made
+    no model call, so it gives its slot back: the next call need not wait for it."""
+    global _last_call
+    if response.headers.get("X-Yardbird-Cache") == "hit":
+        _last_call = previous
 
 
 class LLMError(Exception):
     """A failed model call. Final for this input; never retried here."""
 
 
-def gateway_mode(client: httpx.Client) -> str | None:
-    """'stub' or 'proxy' for llm-service; None if it cannot be reached or is some other endpoint."""
+def gateway_health(client: httpx.Client) -> dict | None:
+    """llm-service's /health body; None if it cannot be reached or is some other endpoint."""
     root = LLM_BASE_URL.removesuffix("/v1")
     try:
         response = client.get(f"{root}/health", timeout=10)
@@ -56,9 +67,15 @@ def gateway_mode(client: httpx.Client) -> str | None:
     if response.status_code != 200:
         return None
     try:
-        return response.json().get("mode")
-    except (ValueError, AttributeError):
+        body = response.json()
+    except ValueError:
         return None
+    return body if isinstance(body, dict) else None
+
+
+def gateway_mode(client: httpx.Client) -> str | None:
+    """'stub' or 'proxy' for llm-service; None if it cannot be reached or is some other endpoint."""
+    return (gateway_health(client) or {}).get("mode")
 
 
 def chat_json(client: httpx.Client, messages: list[dict], *, schema_name: str, schema: dict,
@@ -77,12 +94,13 @@ def chat_json(client: httpx.Client, messages: list[dict], *, schema_name: str, s
         body["model"] = LLM_MODEL
     headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
 
-    _pace()
+    previous = _pace()
     try:
         response = client.post(f"{LLM_BASE_URL}/chat/completions", json=body, headers=headers,
                                timeout=LLM_TIMEOUT_S)
     except httpx.HTTPError as exc:
         raise LLMError(f"could not reach the LLM at {LLM_BASE_URL}: {exc}") from exc
+    _unpace(response, previous)
 
     if response.status_code == 502:
         raise LLMError(f"gateway gave up after its own retry (502): {response.text[:300]}")
@@ -126,11 +144,12 @@ def embed(client: httpx.Client, texts: list[str]) -> tuple[list[list[float]], di
         body["model"] = EMBEDDING_MODEL
     headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
 
-    _pace()
+    previous = _pace()
     try:
         response = client.post(f"{LLM_BASE_URL}/embeddings", json=body, headers=headers, timeout=LLM_TIMEOUT_S)
     except httpx.HTTPError as exc:
         raise LLMError(f"could not reach the LLM at {LLM_BASE_URL}: {exc}") from exc
+    _unpace(response, previous)
 
     if response.status_code == 502:
         raise LLMError(f"gateway gave up after its own retry (502): {response.text[:300]}")

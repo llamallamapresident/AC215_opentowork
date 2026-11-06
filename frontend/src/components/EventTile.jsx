@@ -1,4 +1,4 @@
-// One row in Discover or My list: thumbnail left (with a corner icon when the event is on
+// One row in Catalog or My list: thumbnail left (with a corner icon when the event is on
 // the user's list: a check for I'm Going, a star for Maybe I'll Go, named again in words beside
 // the heart), then the date line (with its end, or the
 // date range of a multi-day event), title, organizer and place, as many tags as fit on
@@ -23,6 +23,7 @@ import { CheckIcon, HeartIcon, StarIcon } from './icons.jsx'
 import { mustGo, removeFromList, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import { tileTransitionName, useNearViewport } from '../motion.js'
 import { celebrate } from '../celebrate.js'
+import { useCardSignals } from '../signals.js'
 
 // Said by the date line or the badge already.
 const TAGS_SHOWN_ELSEWHERE = new Set(['multi-day', 'all-day'])
@@ -44,12 +45,14 @@ export function StatusIcon({ status }) {
   )
 }
 
-export default function EventTile({ event, onChange, mode = 'discover', active = false }) {
+export default function EventTile({ event, onChange, mode = 'catalog', active = false, surface = 'catalog', position }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const location = useLocation()
   const ref = useRef(null)
   const near = useNearViewport(ref)
+  // Implicit signals: which tiles were actually seen, and for how long (signals.js).
+  useCardSignals(ref, { eventId: event.id, surface, position })
 
   const organizer = event.organizer ?? prettySourceId(event.source_id)
   const place = eventPlace(event)

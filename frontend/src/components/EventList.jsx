@@ -1,7 +1,7 @@
-// The tiles on Discover and My list: one grid in the page's own order, or, with
+// The tiles on Catalog and My list: one grid in the page's own order, or, with
 // ?sort=date, one section per day under a date header (format.js groupByDay). Switching
 // between the two is a view transition, so each tile glides to its place in the new
-// layout and the day headers fade in (motion.js, styles.css). On Discover, each day's
+// layout and the day headers fade in (motion.js, styles.css). On Catalog, each day's
 // header also has a menu of the multi-day events running that day (MultiDayMenu), since
 // those are not tiles there.
 import { useRef } from 'react'
@@ -44,7 +44,10 @@ export function SortToggle({ byDate, onChange, defaultLabel }) {
 }
 
 /** `multiDay`: multi-day events to offer on each day's header, in the By date view. */
-export default function EventList({ events, byDate, mode, activeId, onChange, multiDay = [] }) {
+export default function EventList({ events, byDate, mode, activeId, onChange, multiDay = [], surface }) {
+  // The tile's rank in the page's own order, sent with its implicit signals so the
+  // recommender can correct for position bias. Stable across the By date regrouping.
+  const positions = new Map(events.map((e, i) => [e.id, i]))
   const tile = (event) => (
     <EventTile
       key={event.id}
@@ -52,6 +55,8 @@ export default function EventList({ events, byDate, mode, activeId, onChange, mu
       mode={mode}
       active={activeId === event.id}
       onChange={(next) => onChange(event.id, next)}
+      surface={surface ?? (mode === 'mine' ? 'list' : 'catalog')}
+      position={positions.get(event.id)}
     />
   )
 
@@ -76,7 +81,7 @@ function DayHeader({ group, multiDay }) {
   const ref = useRef(null)
   const near = useNearViewport(ref) // named only near the screen, like tiles (motion.js)
   return (
-    // The id is what "Jump to day" scrolls to (Discover).
+    // The id is what "Jump to day" scrolls to (Catalog).
     <header
       ref={ref}
       id={`day-${group.key}`}

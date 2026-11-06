@@ -71,6 +71,24 @@ endpoint costs $0.30 per million input tokens and $2.50 per million output.
   otherwise keep them on the free tier. No key.
 - Everyone's local runs spend the shared credit, with no per-person cap.
 
+## Amended 2026-11-05: local runs pay once
+
+- **No pacing on Vertex.** 28 unpaced calls, 8 of them at once, drew no 429,
+  so compose's default `LLM_MIN_INTERVAL_S` is 0 for the extractor too (it was
+  4). The AI Studio opt-out sets `LLM_MIN_INTERVAL_S=4` beside its two lines.
+- **Embeddings in parallel on Vertex**: `EMBED_CONCURRENCY` (8) of the
+  one-text calls run at once, results in input order.
+- **Model answers are cached on the host**, in `.cache/` (gitignored), so
+  neither a re-run nor `docker compose down -v` pays twice for the same
+  answer: the gateway replays any request it already answered
+  (`LLM_CACHE_DIR`, llm-service/cache.py), the enricher keeps each event's
+  classification by content hash and model (`ENRICH_CACHE_DIR`), and the
+  extractor's existing page cache moved from a Docker volume to
+  `.cache/extractor`. The cluster sets none of this and always asks the model.
+- **The gateway's rate limit counts only requests that reach the model.** A
+  burst of cache hits used to trip it (60 a minute, every local job one
+  caller); compose's limit is now 120, the cluster's stays 60.
+
 ## Not yet proven
 
 - Workload Identity on the cluster: written, not yet run on GKE. If direct

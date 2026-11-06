@@ -378,3 +378,57 @@ export function formatDateLine(iso) {
   const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   return `${date} · ${time}`
 }
+
+/**
+ * The day as event apps say it: "Today", "Tomorrow", the bare weekday within the
+ * next six days ("Friday"), then "Fri, Nov 13" (with the year only when it is not
+ * this year). Compared on calendar days in the viewer's time zone.
+ */
+export function relativeDay(iso, now = new Date()) {
+  const d = new Date(iso)
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const that = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const diff = Math.round((that - today) / 86_400_000)
+  if (diff === 0) return 'Today'
+  if (diff === 1) return 'Tomorrow'
+  if (diff > 1 && diff <= 6) return d.toLocaleDateString(undefined, { weekday: 'long' })
+  const opts = { weekday: 'short', month: 'short', day: 'numeric' }
+  if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric'
+  return d.toLocaleDateString(undefined, opts)
+}
+
+/** Whether the viewer's locale tells time with AM/PM (true) or on a 24-hour clock. */
+export const usesTwelveHours = () =>
+  new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 !== false
+
+/**
+ * "12–1 PM", "7:30–9 PM", "9 AM–2 PM", or "7 PM" with no end: minutes only when
+ * they are not :00, the meridiem once when both ends share it. On a 24-hour
+ * locale it is "14:00–16:00" instead, as the viewer expects.
+ */
+export function compactTimeRange(startIso, endIso, { hour12 = usesTwelveHours() } = {}) {
+  if (!hour12) {
+    const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    const s = hm(new Date(startIso))
+    return endIso ? `${s}–${hm(new Date(endIso))}` : s
+  }
+  const part = (d) => {
+    const h = d.getHours()
+    const m = d.getMinutes()
+    const hour = h % 12 || 12
+    return { text: m ? `${hour}:${String(m).padStart(2, '0')}` : `${hour}`, half: h >= 12 ? 'PM' : 'AM' }
+  }
+  const s = part(new Date(startIso))
+  if (!endIso) return `${s.text} ${s.half}`
+  const e = part(new Date(endIso))
+  return s.half === e.half ? `${s.text}–${e.text} ${s.half}` : `${s.text} ${s.half}–${e.text} ${e.half}`
+}
+
+/** The deck's date block: a calendar tile plus "Friday · 12–1 PM" (or "· All day"). */
+export function deckWhen(event, now = new Date(), opts = {}) {
+  const span = eventSpan(event)
+  const tile = monthDay(event.start_time)
+  if (span.multiDay) return { tile, line: formatWhen(event, now) }
+  if (span.allDay) return { tile, line: `${relativeDay(event.start_time, now)} · All day` }
+  return { tile, line: `${relativeDay(event.start_time, now)} · ${compactTimeRange(event.start_time, event.end_time, opts)}` }
+}

@@ -1,7 +1,7 @@
 // "Jump to a day": a button that opens a month calendar. Each day with events shows how
 // many (after the current search and filters) under its date and can be picked; the rest
 // are dimmed. Picking one hands
-// its key ('2026-10-24') to `onJump`; Discover then shows By date and scrolls to it.
+// its key ('2026-10-24') to `onJump`; Catalog then shows By date and scrolls to it.
 import { useMemo, useState } from 'react'
 import Dropdown from './Dropdown.jsx'
 import { CalendarIcon, ChevronIcon } from './icons.jsx'
@@ -11,7 +11,7 @@ const WEEKDAYS = Array.from({ length: 7 }, (_, i) =>
   new Date(2026, 0, 4 + i).toLocaleDateString(undefined, { weekday: 'narrow' }), // Jan 4 2026 is a Sunday
 )
 
-/** `events` are the tiles Discover shows (filtered, no multi-day). */
+/** `events` are the tiles Catalog shows (filtered, no multi-day). */
 export default function JumpToDay({ events, onJump }) {
   // How many events each day has, by day key. "Happening now" counts toward today.
   const counts = useMemo(() => {

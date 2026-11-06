@@ -336,3 +336,28 @@ def test_admin_retag_uses_the_gateway_and_reports_its_mode(client, auth, admin, 
     assert body["keywords"] == ["brattle", "documentary-film", "film-festival"]
     assert client.post(f"/admin/events/{event_id}/retag", headers=auth).status_code == 403
     assert client.post("/admin/events/999999999/retag", headers=admin).status_code == 404
+
+
+def test_a_wiped_database_is_retagged_from_the_answer_cache(client, auth, ingest, tmp_path, monkeypatch):
+    """With ENRICH_CACHE_DIR set, an event the model already classified is
+    classified again from disk, no call, when its hash no longer matches (a fresh
+    database, here: the stored hash cleared). force and dry runs still call."""
+    monkeypatch.setattr(enrich, "ENRICH_CACHE_DIR", str(tmp_path))
+    (event_id,) = ingest(make_event())
+    gateway = fake_gateway(arts_answer)
+    first = run(gateway, event_ids=[event_id])
+    assert first["calls"] == 1 and first["cache_hits"] == 0
+    assert any(tmp_path.rglob("*.json"))
+
+    with db.connect() as conn:   # as if the database had been wiped and the event re-ingested
+        conn.execute("UPDATE events SET enriched_hash = NULL WHERE id = %s", (event_id,))
+        conn.execute("DELETE FROM event_tags WHERE event_id = %s AND set_by = 'llm'", (event_id,))
+    refusing = fake_gateway(arts_answer, status=502)
+    again = run(refusing, event_ids=[event_id])
+    assert again["calls"] == 0 and again["cache_hits"] == 1 and again["classified"] == 1
+    assert refusing[1] == []                                  # the model was never asked
+    c = card(client, auth, event_id)
+    assert c["category"] == "arts" and c["keywords"] == ["brattle", "documentary-film", "film-festival"]
+    assert enrichment(event_id)["enriched_model"] == "fake-model"
+
+    assert run(gateway, force=True, event_ids=[event_id])["calls"] == 1
