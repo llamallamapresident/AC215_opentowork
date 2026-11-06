@@ -1684,16 +1684,63 @@ components:
             type: string
         reason:
           type: [string, "null"]
-          enum: [for-you, popular, explore, null]
+          enum: [for-you, people-like-you, popular, soon, explore, null]
           description: |
-            Optional. Why the recommended feed put the event here, so the UI
-            can say so. `for-you` means the user's own history scored it up,
-            `popular` means the crowd's tastes did (the population prior, for
-            users with little history), `explore` means the exploration pass
-            pulled it up for variety. Null when none of those apply, and on
-            `sort=soonest`, where order is just the clock. More reasons may be
-            added later (for example nearby-popularity), so render unknown
-            values as no mark rather than an error.
+            Optional. What placed the card, for a one-word mark: the kind of
+            the first of `reasons` when it pulls the card up (`explore` when
+            the variety pass moved it, else its strongest term). Null when
+            nothing does, and on `sort=soonest`, where order is just the clock.
+            Render unknown values as no mark rather than an error.
+        reasons:
+          type: array
+          description: |
+            Optional. Why the recommended feed put the event here: the event's
+            score split into the terms that make it (recommender/pecking.py
+            `attribution`, whose terms sum exactly to the score the feed sorts
+            by), each in words with its `weight`. First, when the variety pass
+            moved the card, an `explore` entry; then the terms that pull it up,
+            strongest first; then those that hold it back, most negative first.
+            Terms under a tenth of the card's strongest are left out, at most
+            four that pull and two that hold back. Empty on `sort=soonest`. See
+            `docs/decisions/0007-reasons-and-streams.md`.
+          items:
+            $ref: '#/components/schemas/CardReason'
+
+    CardReason:
+      type: object
+      description: One term of a card's score, written for the user.
+      required: [kind, label]
+      properties:
+        kind:
+          type: string
+          enum: [for-you, popular, held-back, soon, people-like-you, explore]
+          description: |
+            Which part of the ranking: `for-you` the user's own taste for one of
+            the event's attributes (its source, a topic, a keyword), `popular`
+            the crowd's taste for one where the user's own history says little,
+            `held-back` an attribute whose taste lowers the score, `soon` the
+            clock, `people-like-you` the neighbours who saved the event,
+            `explore` the variety pass that moved it up.
+        label:
+          type: string
+          description: The term in words ("You like Harvard Kennedy School events", "Starts in 2 days", "You often pass on evening events"; while little history backs it, "You've shown some interest in events about policy", "You've passed over evening events").
+        summary:
+          type: string
+          description: Optional. The same, for the card's footnote. Never the titles of the user's own saves.
+        detail:
+          type: [string, "null"]
+          description: One sentence on what this part of the ranking is, for the sheet ("Sooner events rank a little higher; the lift fades over about a week."); for `explore`, how many places the card moved.
+        weight:
+          type: [number, "null"]
+          description: The score points this term adds (positive) or takes away (negative); null for `explore`, which reorders rather than scores. For bars, not for display as a number.
+        tags:
+          type: array
+          items:
+            type: string
+          description: The tag slug behind a taste term (a taxonomy slug, a keyword, or `source:<source_id>`). Not meant for display. Empty for the clock and the neighbours.
+        count:
+          type: [integer, "null"]
+          description: How many neighbours saved the event, for `people-like-you`.
 
     RsvpRequest:
       type: object

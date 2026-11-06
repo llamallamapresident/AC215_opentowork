@@ -114,3 +114,59 @@ def test_spread_allocates_slots_in_proportion_to_the_crowds_taste():
     assert sorted(e["id"] for e in pecking.spread(ranked, FACET)) == sorted(e["id"] for e in ranked)
     light = [FACET(e) for e in pecking.diversify(ranked, FACET, strength=0.2)]
     assert light[:8].count("wellness") == 8     # an established user keeps the light touch
+
+
+def _ev(i, score=1.0, **drivers):
+    return {"id": i, "score": score, "drivers": drivers}
+
+
+def _vary(events, **kw):
+    return pecking.vary(events, lambda e: e["score"], lambda e: e["drivers"], **kw)
+
+
+def test_vary_lets_something_else_in_once_a_run_goes_on():
+    """Eight cards resting on one school's taste, well ahead of three resting on other
+    things: the favourite leads for a few cards, then the penalty for sameness has grown
+    enough to let another kind in, and the favourite comes back after it."""
+    loved = [_ev(i, 1.0 - i * 0.01, school=0.6, policy=0.3) for i in range(8)]
+    others = [_ev(10 + i, 0.5, **{f"topic{i}": 0.5}) for i in range(3)]
+    out = [e["id"] for e in _vary(loved + others)]
+    assert out[:2] == [0, 1]                         # the favourite leads
+    assert any(i >= 10 for i in out[2:5])           # then something else, after a while
+    assert out.index(2) < out.index(12)             # and the favourite comes back
+    assert sorted(out) == sorted(e["id"] for e in loved + others)   # nothing dropped
+
+
+def test_vary_waits_longer_when_the_favourite_is_far_ahead():
+    loved = [_ev(i, 1.0, school=0.8) for i in range(8)]
+    near = [_ev(20, 0.7, other=0.7)]
+    far = [_ev(20, 0.2, other=0.2)]
+    first_near = [e["id"] for e in _vary(loved + near)].index(20)
+    first_far = [e["id"] for e in _vary(loved + far)].index(20)
+    assert first_near < first_far
+
+
+def test_vary_never_pulls_in_what_the_user_scored_down():
+    loved = [_ev(i, 1.0, school=0.8) for i in range(6)]
+    rejected = [_ev(9, -0.4, other_school=0.4)]
+    assert [e["id"] for e in _vary(loved + rejected)][-1] == 9
+
+
+def test_vary_sees_any_tag_the_score_rests_on_not_one_facet():
+    """Cards from six different sources, all resting on one keyword, are a run too."""
+    same_topic = [_ev(i, 1.0 - i * 0.01, **{"machine-learning": 0.7, f"source{i}": 0.1}) for i in range(6)]
+    other = [_ev(20, 0.75, jazz=0.75)]
+    assert 20 in [e["id"] for e in _vary(same_topic + other)][:5]
+
+
+def test_vary_is_the_identity_without_weight_and_when_cards_already_differ():
+    mixed = [_ev(i, 1.0 - i * 0.01, **{f"t{i}": 0.5}) for i in range(8)]
+    assert _vary(mixed) == mixed
+    alike = [_ev(i, 1.0 - i * 0.01, a=0.5) for i in range(5)] + [_ev(9, 0.9, b=0.5)]
+    assert _vary(alike, weight=0) == alike
+
+
+def test_drivers_are_the_taste_terms_of_the_attribution():
+    terms = [{"part": "taste", "tag": "jazz", "value": 0.4}, {"part": "taste", "tag": "evening", "value": -0.2},
+             {"part": "time", "value": 0.1}]
+    assert pecking.drivers(terms) == {"jazz": 0.4, "evening": 0.2}

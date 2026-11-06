@@ -102,6 +102,7 @@ def test_signals_need_a_token(client):
 
 def test_engagement_lifts_an_event_and_the_totals_check_out(client, auth, events):
     a = events(1, "career-fair")
+    a2 = events(1.5, "career-fair")
     b = events(2, "lecture")
     c = events(3, "jazz")
     post_signals(client, auth,
@@ -110,12 +111,16 @@ def test_engagement_lifts_an_event_and_the_totals_check_out(client, auth, events
                  {"event_id": c, "kind": "detail", "surface": "deck"},
                  {"event_id": c, "kind": "link", "surface": "deck"},
                  {"event_id": a, "kind": "impression", "surface": "deck", "position": 0},
-                 {"event_id": a, "kind": "pass", "surface": "deck"})
+                 {"event_id": a, "kind": "pass", "surface": "deck"},
+                 {"event_id": a2, "kind": "impression", "surface": "deck", "position": 1},
+                 {"event_id": a2, "kind": "pass", "surface": "deck"})
     uid = user_id(client, auth)
     assert taste(uid, "jazz") > 0 > taste(uid, "career-fair")
     assert taste(uid, "lecture") == 0
-    # The engaged jazz event outranks the sooner neutral lecture; the passed fair sinks.
-    assert feed_ids(client, auth, events) == [c, b, a]
+    # The engaged jazz event outranks the sooner neutral lecture; the fairs the user
+    # passed over twice sink below it. (One quick pass by a brand-new user is a mild no,
+    # under the noise cut on its own: a glance is not a verdict. Decision 0007.)
+    assert feed_ids(client, auth, events) == [c, b, a, a2]
     row = pair(uid, c)
     assert row["impressions"] == 1 and row["dwell_ms"] == 25_000 and row["links"] == 1
     assert row["rank_n"] == 2 and row["rank_sum"] == 4 and row["applied_at"] is not None
@@ -205,29 +210,47 @@ def test_a_new_users_feed_spreads_the_categories(client, auth, events, monkeypat
     # Provenance: the pulled-up academic and career events say explore, the rest nothing.
     reasons = {r["id"]: r["reason"] for r in ranked_rows}
     assert reasons[events.ids[3]] == "explore" and reasons[events.ids[4]] == "explore"
-    assert reasons[events.ids[0]] is None
+    assert reasons[events.ids[0]] == "soon"  # tomorrow: the clock is all a no-history feed has to say
     assert feed_ids(client, auth, events, sort="soonest") == events.ids  # the baseline untouched
 
 
 def test_cards_say_why_they_were_recommended(client, auth, other_auth, events, monkeypatch):
     a = events(1, "career-fair")
     c = events(3, "jazz")
-    client.post(f"/events/{events(5, 'jazz')}/rsvp", headers=auth)
+    saved = events(5, "jazz")
+    client.post(f"/events/{saved}/rsvp", headers=auth)
+
+    def card_of(headers, event_id):
+        cards = client.get("/feed", headers=headers).json()["events"]
+        return next(card for card in cards if card["id"] == event_id)
 
     def reason_of(headers, event_id):
-        cards = client.get("/feed", headers=headers).json()["events"]
-        return next(card["reason"] for card in cards if card["id"] == event_id)
+        return card_of(headers, event_id)["reason"]
 
-    # The user's own going scored the other jazz event up.
+    # The user's own going scored the other jazz event up, and the card says which
+    # save did it: the tag, and the event the user saved that carries it.
     monkeypatch.setattr(ranking, "population", lambda conn: {})
     assert reason_of(auth, c) == "for-you"
-    assert reason_of(auth, a) is None
+    # The jazz event's reasons are its score's terms: the user's taste for the keyword and
+    # for the source, each its own line with its weight. Never the saved event's title.
+    rows = card_of(auth, c)["reasons"]
+    by_text = {r["summary"]: r for r in rows}
+    assert by_text["You like events about jazz"]["tags"] == [PREFIX + "jazz"]
+    assert by_text["You like Test Source events"]["tags"] == ["source:test_source"]
+    weights = [r["weight"] for r in rows]
+    assert all(w > 0 for w in weights) and weights == sorted(weights, reverse=True)
+    assert not any("Test event" in r["summary"] + (r["detail"] or "") for r in rows)
+    # The career fair shares only the source with the save, and starts tomorrow: two
+    # terms, both listed, in the order of their weight.
+    a_kinds = [r["kind"] for r in card_of(auth, a)["reasons"]]
+    assert set(a_kinds) == {"for-you", "soon"}
+    assert any(r["summary"] == "You like Test Source events" for r in card_of(auth, a)["reasons"])
     # A fresh user with a crowd prior sees the crowd's reason instead.
     monkeypatch.setattr(ranking, "population", lambda conn: {PREFIX + "jazz": 0.5})
     assert reason_of(other_auth, c) == "popular"
     # The plain clock order carries no marks.
     soonest = client.get("/feed", headers=auth, params={"sort": "soonest"}).json()["events"]
-    assert all(card["reason"] is None for card in soonest if card["id"] in set(events.ids))
+    assert all(card["reason"] is None and card["reasons"] == [] for card in soonest if card["id"] in set(events.ids))
 
 
 def test_offline_pass_builds_the_population_prior_for_new_users(client, auth, other_auth, events):

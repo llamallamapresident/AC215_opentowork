@@ -34,7 +34,7 @@ import logging
 import os
 import sys
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from recommender import engagement, pecking
 
@@ -70,17 +70,26 @@ FROM (SELECT user_id, event_id FROM rsvps UNION SELECT user_id, event_id FROM in
 WHERE %(user_id)s::int IS NULL OR p.user_id = %(user_id)s
 ORDER BY p.user_id, p.event_id
 """
-# The flat bag: keywords and taxonomy slugs together (see the module docstring).
+# The flat bag: keywords, taxonomy slugs and the event's source together (see the
+# module docstring). The source enters as `source:<source_id>`, so a user who keeps
+# saving one school's events and passing on the rest has a taste for that source
+# itself, not only for the topics it happens to carry (the MVP in CLAUDE.md:
+# weight events by which sources the user likes).
+SOURCE_PREFIX = "source:"
 BAG_SQL = """
 SELECT keyword_slug AS slug FROM event_keywords WHERE event_id = %(event_id)s
 UNION
 SELECT tag_slug FROM event_effective_tags WHERE event_id = %(event_id)s
+UNION
+SELECT 'source:' || source_id FROM events WHERE id = %(event_id)s
 ORDER BY slug
 """
 BAGS_SQL = """
 SELECT event_id, keyword_slug AS slug FROM event_keywords WHERE event_id = ANY(%(ids)s)
 UNION
 SELECT event_id, tag_slug FROM event_effective_tags WHERE event_id = ANY(%(ids)s)
+UNION
+SELECT id, 'source:' || source_id FROM events WHERE id = ANY(%(ids)s)
 """
 
 
@@ -112,10 +121,95 @@ def event_bags(conn, event_ids: list[int]) -> dict[int, list[str]]:
 
 
 def bag_of_row(row: dict) -> list[str]:
-    """The same, from a feed row (`keywords_json` and `tags_json`, db.CARD_TAGS_JOIN)."""
+    """The same, from a feed row (`keywords_json`, `tags_json`, `source_id`)."""
     keywords = list(row.get("keywords_json") or [])
     slugs = [t["slug"] for t in (row.get("tags_json") or [])]
-    return sorted(set(keywords) | set(slugs))
+    source = [SOURCE_PREFIX + row["source_id"]] if row.get("source_id") else []
+    return sorted(set(keywords) | set(slugs) | set(source))
+
+
+# -- what the feed reads besides the totals: similarity, neighbours, the crowd, own saves --
+
+SIMILARITY_SQL = "SELECT tag_a, tag_b, m FROM tag_similarity"
+
+# Every (user, event) with a positive outcome on one of these events: an RSVP (going
+# or interested) or a latest interaction that is a like.
+POSITIVE_PAIRS_SQL = """
+SELECT user_id, event_id FROM rsvps
+WHERE status IN ('going', 'interested') AND event_id = ANY(%(ids)s)
+UNION
+SELECT user_id, event_id FROM (
+    SELECT DISTINCT ON (user_id, event_id) user_id, event_id, action FROM interactions
+    WHERE event_id = ANY(%(ids)s)
+    ORDER BY user_id, event_id, created_at DESC, id DESC
+) li WHERE li.action = 'like'
+"""
+NEIGHBOUR_SUPPORT_SQL = f"""
+SELECT p.event_id, sum(n.similarity) AS support, count(*) AS n
+FROM ({POSITIVE_PAIRS_SQL}) p
+JOIN user_neighbours n ON n.neighbour_id = p.user_id AND n.user_id = %(user_id)s
+GROUP BY p.event_id
+"""
+# The events the discount table is learned from: everything visible from the last
+# six months, so a tag's company is judged on recent events, not a stale catalogue.
+RECENT_EVENT_IDS_SQL = """
+SELECT id FROM events_effective
+WHERE NOT hidden AND duplicate_of IS NULL AND start_time >= now() - interval '180 days'
+"""
+# The engagement fit's rows: every pair with signals, its explicit outcome if any, and
+# its aggregates CUT AT THE DECISION (the first RSVP or like/dislike, plus a grace
+# window for the look that was in progress when the button was pressed). Lifetime
+# aggregates leaked the label: people reopen and re-read what they saved, so the fit
+# learned that engagement follows a like instead of predicting it.
+FIT_SQL = f"""
+WITH pairs AS (SELECT DISTINCT user_id, event_id FROM event_signals),
+decided AS (
+    SELECT {_PAIR_COLUMNS}, LEAST(r.created_at, fi.first_at) AS decided_at
+    FROM pairs p
+    {_PAIR_JOINS}
+    LEFT JOIN LATERAL (
+        SELECT min(i.created_at) AS first_at FROM interactions i
+        WHERE i.user_id = p.user_id AND i.event_id = p.event_id AND i.action IN ('like', 'dislike')
+    ) fi ON true
+)
+SELECT d.user_id, d.event_id, d.rsvp_status, d.rsvp_at, d.interaction, d.interaction_at,
+       count(*) FILTER (WHERE s.kind = 'impression') AS impressions,
+       LEAST(COALESCE(sum(s.ms) FILTER (WHERE s.kind = 'dwell'), 0), %(cap)s) AS dwell_ms,
+       count(*) FILTER (WHERE s.kind = 'detail') AS details,
+       count(*) FILTER (WHERE s.kind = 'link') AS links,
+       count(*) FILTER (WHERE s.kind = 'pass') AS passes,
+       COALESCE(sum(s.position) FILTER (WHERE s.kind IN ('impression', 'dwell')), 0) AS rank_sum,
+       count(s.position) FILTER (WHERE s.kind IN ('impression', 'dwell')) AS rank_n
+FROM decided d
+JOIN event_signals s ON s.user_id = d.user_id AND s.event_id = d.event_id
+WHERE d.decided_at IS NULL OR s.created_at <= d.decided_at + %(grace)s
+GROUP BY d.user_id, d.event_id, d.rsvp_status, d.rsvp_at, d.interaction, d.interaction_at
+ORDER BY d.user_id, d.event_id
+"""
+FIT_GRACE = timedelta(minutes=2)
+
+
+def similarity(conn) -> dict[str, dict[str, float]]:
+    """The tag discount table the offline pass last wrote ({tag: {other: m}}); empty
+    until the first pass, which pecking reads as the identity."""
+    sim: dict[str, dict[str, float]] = {}
+    for r in conn.execute(SIMILARITY_SQL):
+        sim.setdefault(r["tag_a"], {})[r["tag_b"]] = r["m"]
+    return sim
+
+
+def neighbour_support(conn, user_id: int, event_ids: list[int]) -> dict[int, tuple[float, int]]:
+    """Per event, (the summed similarity of this user's neighbours who saved it, how
+    many of them did): the "people with tastes like yours" part of a score."""
+    if not event_ids:
+        return {}
+    rows = conn.execute(NEIGHBOUR_SUPPORT_SQL, {"user_id": user_id, "ids": sorted(set(event_ids))})
+    return {r["event_id"]: (float(r["support"]), int(r["n"])) for r in rows}
+
+
+def recent_bags(conn) -> dict[int, list[str]]:
+    """Every recent visible event's bag, what the discount table is learned from."""
+    return event_bags(conn, [r["id"] for r in conn.execute(RECENT_EVENT_IDS_SQL)])
 
 
 # -- the stored totals -----------------------------------------------------------------------
@@ -219,8 +313,8 @@ def tastes_for(conn, user_id: int, now: datetime | None = None) -> pecking.Taste
 
 
 def _typical_by_category(rows: list[dict], scores: dict[int, float]) -> dict[str, float]:
-    """The crowd's mean score over each category's rows: how the crowd rates the
-    category itself, which the spread turns into its share. (The best row's
+    """The crowd's mean score over each category's rows: the spread's fallback
+    weight for a category slug the crowd table has no entry for. (The best row's
     score would say more about that row's other tags than about the category.)"""
     total: dict[str, float] = {}
     count: dict[str, int] = {}
@@ -240,67 +334,271 @@ def _category_of_row(row: dict) -> str | None:
     return None
 
 
+# What each reason says, in the user's words; the kinds are EventCard.reason's enum.
+# Which reasons a card shows, and in what order, is the score's own breakdown
+# (pecking.attribution): every line is a term of the number the feed sorts by, with
+# its weight. These are display knobs only: a term must carry this share of the
+# card's strongest term to be listed, and the sheet lists at most this many of each sign.
+SHOWN_SHARE = 0.1
+MAX_PULLING = 4
+MAX_HOLDING = 2
+# How much of the user's own history (pecking.Tastes.weight: an explicit decision is 1,
+# a card seen 0.4, a card passed over 0.7, faded by age) a term must rest on before it
+# speaks for the user. Below, it is worded as the first guess it is: a brand-new
+# user's first glances move the feed a little, but one look is not "you like", and
+# one pass is not "you often pass on".
+SURE_LIKE = 0.9    # about one heart, or a few long looks
+SURE_OFTEN = 1.8   # about two decisions, or three cards passed over
+
+# What each part of the ranking is, for the line under a reason in the sheet.
+PART_DETAIL = {
+    "for-you": "From your hearts and saves, and from the cards you lingered on or passed.",
+    "for-you-thin": "A first guess from the few cards like this you spent time on. A heart tells the feed more than a look.",
+    "popular": "What students here tend to save, standing in while your own history says little.",
+    "held-back-own": "From the cards like this that you passed on or turned down.",
+    "held-back-thin": "A first guess from the few cards like this you looked at and moved past. Looking counts a little; Not for me counts more.",
+    "held-back-crowd": "Students here rarely save these, and your own history does not say otherwise.",
+    "soon": "Sooner events rank a little higher; the lift fades over about a week.",
+    "people-like-you": "People whose choices look like yours saved it.",
+    "explore": "The feed keeps a mix of kinds of events and sources, so it can notice a new interest.",
+}
+
+
+def _people(n: int) -> str:
+    return "1 person" if n == 1 else f"{n} people"
+
+
+# Short names for the reason text, the ones the cards already show (frontend/src/format.js).
+SOURCE_NAMES = {
+    "harvard_seas": "Harvard SEAS",
+    "harvard_hbs": "Harvard Business School",
+    "harvard_gazette": "Harvard Gazette",
+    "harvard_library": "Harvard Library",
+    "harvard_ocs": "Harvard Career Services",
+    "harvard_hks": "Harvard Kennedy School",
+    "harvard_ilab": "Harvard Innovation Labs",
+    "manual": "hand-added",
+}
+
+
+def source_name(source_id: str) -> str:
+    return SOURCE_NAMES.get(source_id) or " ".join(w.capitalize() for w in source_id.split("_"))
+
+
+KEYWORD_LABELS_SQL = "SELECT slug, label FROM keywords WHERE slug = ANY(%(slugs)s)"
+
+
+def attribute_labels(conn, slugs) -> dict[str, tuple[str, str]]:
+    """{slug: (kind, label)} for naming a bag's tags in words: a source, a taxonomy tag
+    (category, subcategory or general: "evening", "in person"), a keyword."""
+    out: dict[str, tuple[str, str]] = {}
+    taxonomy = db.tag_index(conn)
+    keyword_slugs = []
+    for slug in set(slugs):
+        if slug.startswith(SOURCE_PREFIX):
+            out[slug] = ("source", source_name(slug[len(SOURCE_PREFIX):]))
+        elif slug in taxonomy:
+            out[slug] = ("topic", taxonomy[slug]["label"])
+        else:
+            keyword_slugs.append(slug)
+    if keyword_slugs:
+        for r in conn.execute(KEYWORD_LABELS_SQL, {"slugs": keyword_slugs}):
+            out[r["slug"]] = ("keyword", r["label"])
+    return out
+
+
+# Words a label keeps capitalized inside a sentence.
+PROPER_WORDS = {"Harvard", "MIT", "Boston", "Cambridge"}
+
+
+def _lower_first(label: str) -> str:
+    """A taxonomy label inside a sentence: "Community & Civic" -> "community & civic",
+    acronyms and proper names kept ("Harvard ID required" stays as it is)."""
+    return " ".join(w if (len(w) > 1 and w.isupper()) or w in PROPER_WORDS else w.lower()
+                    for w in label.split())
+
+
+def _attribute(kind: str, label: str) -> str:
+    """A tag as the thing a user likes: "Harvard Kennedy School events", "evening events",
+    "events about machine learning"."""
+    if kind == "source":
+        return f"{label} events"
+    if kind == "topic":
+        return f"{_lower_first(label)} events"
+    return f"events about {_lower_first(label)}"
+
+
+def _starts(start_time: datetime, now: datetime) -> str:
+    hours = (start_time - now).total_seconds() / 3600.0
+    if hours <= 0:
+        return "Happening now"
+    if hours < 24:
+        return "Starts within a day"
+    days = round(hours / 24)
+    return "Starts tomorrow" if days <= 1 else f"Starts in {days} days"
+
+
+def _reason(kind: str, text: str, detail: str | None, tags: list[str] = (), *,
+            weight: float | None, count: int | None = None) -> dict:
+    return {"kind": kind, "label": text, "summary": text, "detail": detail, "tags": list(tags),
+            "count": count, "weight": None if weight is None else round(weight, 4)}
+
+
+def explain(terms: list[dict], *, labels: dict[str, tuple[str, str]], start_time, now: datetime,
+            neighbour_count: int = 0) -> list[dict]:
+    """A card's reasons: its score's terms (pecking.attribution), each in words, with its
+    weight, the number of score points it adds or takes away. Strongest pull first, then
+    what holds the card back. A tag's term reads as the user's own taste or the crowd's,
+    whichever share of it is larger, and the user's own in words as sure as the history
+    behind it (SURE_LIKE, SURE_OFTEN); the clock and the neighbours are their own terms.
+    Nothing here decides what matters: the breakdown does, and these only phrase it."""
+    rows = []
+    for term in terms:
+        value = term["value"]
+        if term["part"] == "taste":
+            tag = term["tag"]
+            what = _attribute(*(labels.get(tag) or ("keyword", tag.replace("-", " "))))
+            own_led = abs(term["own"]) >= abs(term["crowd"])
+            history = term.get("evidence", 0.0)
+            if value > 0 and not own_led:
+                kind, text, detail = "popular", f"Popular here: {what}", PART_DETAIL["popular"]
+            elif value > 0 and history >= SURE_LIKE:
+                kind, text, detail = "for-you", f"You like {what}", PART_DETAIL["for-you"]
+            elif value > 0:
+                kind, text, detail = "for-you", f"You've shown some interest in {what}", PART_DETAIL["for-you-thin"]
+            elif not own_led:
+                kind, text, detail = "held-back", f"Rarely saved here: {what}", PART_DETAIL["held-back-crowd"]
+            elif history >= SURE_OFTEN:
+                kind, text, detail = "held-back", f"You often pass on {what}", PART_DETAIL["held-back-own"]
+            else:
+                kind, text, detail = "held-back", f"You've passed over {what}", PART_DETAIL["held-back-thin"]
+            rows.append(_reason(kind, text, detail, [tag], weight=value))
+        elif term["part"] == "time" and start_time is not None:
+            rows.append(_reason("soon", _starts(start_time, now), PART_DETAIL["soon"], weight=value))
+        elif term["part"] == "neighbours":
+            who = _people(neighbour_count) if neighbour_count else "People"
+            rows.append(_reason("people-like-you", f"Saved by {who} with tastes like yours",
+                                PART_DETAIL["people-like-you"], weight=value, count=neighbour_count or None))
+    strongest = max((abs(r["weight"]) for r in rows), default=0.0)
+    rows = [r for r in rows if abs(r["weight"]) >= SHOWN_SHARE * strongest]
+    pulling = sorted((r for r in rows if r["weight"] > 0), key=lambda r: -r["weight"])[:MAX_PULLING]
+    holding = sorted((r for r in rows if r["weight"] < 0), key=lambda r: r["weight"])[:MAX_HOLDING]
+    return pulling + holding
+
+
+def _headline_kind(found: list[dict]) -> str | None:
+    """EventCard.reason: what placed the card, the variety pass or its strongest pull."""
+    first = found[0] if found else None
+    return first["kind"] if first and (first["weight"] is None or first["weight"] > 0) else None
+
+
 def ranked(conn, user_id: int, rows: list[dict], now: datetime | None = None) -> list[dict]:
-    """The feed rows in Pecking Order, with the exploration pass on top: while a
-    user has little evidence, categories are spread through the top of the list
-    (pecking.diversify) so their first sessions show the breadth of what exists
-    and their clicks teach the ranker faster; it fades out by ~10 outcomes. A
-    user with no tastes and no population to borrow from gets the soonest-first
-    rows, still spread."""
+    """The feed rows in Pecking Order, each saying why it is where it is.
+
+    The order is pecking.rank's total: the tag score (the user's tastes, shrunk toward
+    the crowd's, with the co-occurrence discount), the clock's small bonus for what is
+    coming up, and the support of the user's neighbours who saved the event. Then the
+    exploration pass on top: a user with no evidence at all gets categories spread by
+    the crowd's taste for them (pecking.spread); a user with some, explicit or implicit,
+    gets variety over what the cards' scores rest on (pecking.vary) and every fifth
+    card near the top given to a category the ranker knows least about or the crowd's
+    best pick (pecking.explore_slots). Each row leaves with `reasons` (CardReason,
+    strongest first) and `reason` (the first's kind) for the card's "why this?" sheet.
+    """
     totals = load_totals(conn, user_id)
     now = _now(now)
     if totals.as_of is not None and now > totals.as_of:
         pecking.decay(totals, now)
-    tastes = pecking.Tastes(totals, population=population(conn))
-    reasons: dict[int, str] = {}
-    if tastes.known() or tastes.population:
-        events = [{"id": r["id"], "start_time": r["start_time"], "tags": bag_of_row(r), "row": r} for r in rows]
-        ordered = [e["row"] for e in pecking.rank(events, tastes)]
-        # Why each event is where it is, for the card's provenance mark: scored up by
-        # the user's own history (for-you), or by the crowd's (popular). The noise
-        # cut mirrors scoring, so a mark never appears on a taste too small to rank.
-        tau = pecking.DEFAULT.tau
-        for e in events:
-            if pecking.score(e["tags"], tastes) > 0:
-                personal = any(tastes.evidence(t)[1] > 0 and abs(tastes(t)) >= tau for t in e["tags"])
-                reasons[e["id"]] = "for-you" if personal else "popular"
-    else:
-        ordered = rows
+    pop = population(conn)
+    tastes = pecking.Tastes(totals, population=pop)
+    sim = similarity(conn)
+    ids = [r["id"] for r in rows]
+    support = neighbour_support(conn, user_id, ids)
+    events = [{"id": r["id"], "start_time": r["start_time"], "tags": bag_of_row(r), "row": r} for r in rows]
+    labels = attribute_labels(conn, {t for e in events for t in e["tags"]})
+    scored = [e["row"] for e in pecking.rank(events, tastes, sim, now=now,
+                                            support={eid: s for eid, (s, _) in support.items()})]
+    # The exploration pass works on the cards the user has not decided on. The deck hides
+    # decided ones (hearted or saved), so picks spaced among them would bunch at the top
+    # of what the user actually sees: a user with twenty hearts on one school's events
+    # saw three other schools' events first. Decided cards go back afterwards, at their
+    # score's place, for the pages that list them.
+    decided = {r["id"] for r in scored if _is_decided(r)}
+    ordered = [r for r in scored if r["id"] not in decided]
+    # Each card's score, term by term: the same numbers rank() summed. The reasons are
+    # these terms in words, and the variety pass compares cards on what they rest on.
+    terms = {e["id"]: pecking.attribution(e["tags"], tastes, start_time=e["start_time"], now=now,
+                                          support=support.get(e["id"], (0.0, 0))[0], similarity=sim)
+             for e in events}
+    totals_by_id = {eid: sum(t["value"] for t in ts) for eid, ts in terms.items()}
+    reasons = {
+        e["id"]: explain(terms[e["id"]], labels=labels, start_time=e["start_time"], now=now,
+                         neighbour_count=support.get(e["id"], (0.0, 0))[1])
+        for e in events
+    }
     before = {row["id"]: i for i, row in enumerate(ordered)}
-    # The crowd's score for every row, once: what the spread, the crowd-pick slot
-    # and the provenance mark read.
+    # The crowd's score for every row, once: what the spread and the crowd-pick slot read.
     crowd_scores: dict[int, float] = {}
-    if tastes.population:
-        crowd_tastes = pecking.Tastes(pecking.Totals(), population=tastes.population)
-        crowd_scores = {r["id"]: pecking.score(bag_of_row(r), crowd_tastes) for r in ordered}
+    if pop:
+        crowd_tastes = pecking.Tastes(pecking.Totals(), population=pop)
+        crowd_scores = {r["id"]: pecking.score(bag_of_row(r), crowd_tastes, sim) for r in ordered}
     strength = pecking.explore_strength(totals)
     if strength >= 1.0:
-        # No evidence at all: slots go to categories by the crowd's typical score
-        # for the category's events (equal shares when there is no crowd table
-        # yet). The spread IS this feed's exploration: every category keeps a
-        # floor share, so the newcomer slot below would only duplicate it and
-        # hide how the shares move as the crowd's table moves.
+        # No evidence at all, explicit or implicit: slots go to categories by the
+        # crowd's typical score for the category's events (equal shares when there
+        # is no crowd table yet). The spread IS this feed's exploration: every
+        # category keeps a floor share, so the newcomer slot below would only
+        # duplicate it.
+        # Shares follow the crowd's taste for the category itself (its slug's entry in
+        # the crowd table, which moves only at the nightly pass, so the mix of a
+        # no-history feed is steady between passes); the crowd's mean score over the
+        # category's current events is the fallback for a slug the table lacks.
         typical = _typical_by_category(ordered, crowd_scores) if crowd_scores else {}
-        ordered = pecking.spread(ordered, _category_of_row, weight=(lambda c: typical.get(c, 0.0)) if typical else None)
+        weight = (lambda c: pop.get(c, typical.get(c, 0.0))) if (pop or typical) else None  # noqa: E731
+        ordered = pecking.spread(ordered, _category_of_row, weight=weight)
     else:
-        ordered = pecking.diversify(ordered, _category_of_row, strength)
+        # Variety over everything the scores rest on (pecking.vary): the longer a run of
+        # cards resting on the same tastes (one school, one topic, one keyword), the
+        # more a good card resting on something else is worth, so a few hearts on one
+        # school's events do not make the feed that school alone. The scores decide
+        # what comes in, so what the user keeps turning down is not pulled in.
+        ordered = pecking.vary(ordered, lambda row: totals_by_id.get(row["id"], 0.0),
+                               lambda row: pecking.drivers(terms.get(row["id"], ())), weight=VARY_WEIGHT)
         # And every fifth card near the top is a newcomer, alternating a category
-        # the ranker knows least about with the crowd's best remaining pick: the
-        # way a changed taste, or a campus-wide shift the user has no evidence
-        # for yet, gets on screen.
+        # the ranker knows least about with the crowd's best remaining pick.
         crowd = (lambda row: crowd_scores.get(row["id"], 0.0)) if crowd_scores else None  # noqa: E731
         known = lambda category: tastes.familiarity(category, now)  # noqa: E731  evidence, faded by its age
         ordered = pecking.explore_slots(ordered, _category_of_row, crowd=crowd, known=known)
     for i, row in enumerate(ordered):
-        reason = reasons.get(row["id"])
-        # Explore marks diversify's own picks: a category-carrying card pulled up
-        # for variety. A card that merely drifted up when others were delayed (no
-        # facet, so never actively chosen) carries no mark.
-        if reason is None and before[row["id"]] - i >= 2 and _category_of_row(row) is not None:
-            reason = "explore"
-        row["reason"] = reason
+        found = list(reasons.get(row["id"], []))
+        category = _category_of_row(row)
+        # A category-carrying card the exploration pass pulled up says so, first, with how
+        # far it moved: that is what put it here. One that merely drifted up when others
+        # were delayed (no facet, never chosen) does not.
+        moved = before[row["id"]] - i
+        if moved >= 2 and category is not None:
+            found.insert(0, _reason("explore", "Something different for you",
+                                    f"Moved up {moved} places to keep your feed varied. {PART_DETAIL['explore']}",
+                                    [category], weight=None))
+        row["reasons"] = found
+        row["reason"] = _headline_kind(found)
+    for i, row in enumerate(scored):
+        if row["id"] in decided:
+            row["reasons"] = list(reasons.get(row["id"], []))
+            row["reason"] = _headline_kind(row["reasons"])
+            ordered.insert(min(i, len(ordered)), row)
     return ordered
 
+
+# Score points a card loses per unit of resemblance to the cards just placed (pecking.vary);
+# the package's knob, so the feed and the synthetic harness use the same one.
+VARY_WEIGHT = pecking.DEFAULT.vary_weight
+
+
+def _is_decided(row: dict) -> bool:
+    """Hearted or saved: what the deck hides (frontend hideDecided). Not for me is
+    already out of the feed."""
+    return bool(row.get("liked")) or (row.get("rsvp_status") or "none") != "none"
 
 # -- rebuild and check -----------------------------------------------------------------------
 
@@ -414,6 +712,9 @@ def offline(conn, now: datetime | None = None) -> dict:
        re-tagged events or failed in-transaction updates).
     3. Recompute the population tastes from the rebuilt totals: the prior new and
        thin users are ranked by.
+    4. Learn which tags ride the same events (tag_similarity, the discount that
+       keeps a synonym pair from scoring twice) and who shares whose tastes
+       (user_neighbours, the "people with tastes like yours" part of a score).
 
     The online half stays in the request path: record_change and record_batch move
     one user's totals in the same transaction as their write.
@@ -421,7 +722,9 @@ def offline(conn, now: datetime | None = None) -> dict:
     from . import signals  # late: signals imports this module
 
     now = _now(now)
-    rows = conn.execute(IMPLICIT_SQL, {"user_id": None}).fetchall()
+    # The fit's features are each pair's signals up to its decision (FIT_SQL), never
+    # the re-reads that follow a save.
+    rows = conn.execute(FIT_SQL, {"cap": engagement.DWELL_PAIR_CAP_MS, "grace": FIT_GRACE}).fetchall()
     fit_rows = [(signals.aggregates_of(r), (_resolve(r) or ("", None))[0] in ("going", "interested"))
                 for r in rows]
     weights, fit_info = engagement.fit(fit_rows)
@@ -439,12 +742,31 @@ def offline(conn, now: datetime | None = None) -> dict:
     rebuilt = rebuild(conn, now=now)
 
     users = sorted(_users_with_totals(conn, None))
-    pop = pecking.population_tastes(pecking.Tastes(load_totals(conn, uid)) for uid in users)
+    tastes_by_user = {uid: pecking.Tastes(load_totals(conn, uid)) for uid in users}
+    pop = pecking.population_tastes(tastes_by_user.values())
     conn.execute("DELETE FROM population_tastes")
     if pop:
         with conn.cursor() as cur:
             cur.executemany("INSERT INTO population_tastes (tag_slug, taste, as_of) VALUES (%s, %s, %s)",
                             [(slug, taste, now) for slug, taste in pop.items()])
+
+    # Sources stay out of the similarity table: the discount is for tags that say the
+    # same thing (synonyms, a category and its own keywords). A source says who runs
+    # an event, not what it is about, and an organizer that specializes would otherwise
+    # look like a synonym of its topics and erase them.
+    sim = pecking.cooccurrence([t for t in bag if not t.startswith(SOURCE_PREFIX)]
+                               for bag in recent_bags(conn).values())
+    pairs = [(a, b, m, now) for a, others in sim.items() for b, m in others.items()]
+    conn.execute("DELETE FROM tag_similarity")
+    if pairs:
+        with conn.cursor() as cur:
+            cur.executemany("INSERT INTO tag_similarity (tag_a, tag_b, m, as_of) VALUES (%s, %s, %s, %s)", pairs)
+    links = [(uid, other, s, now) for uid, others in pecking.neighbours(tastes_by_user).items() for other, s in others]
+    conn.execute("DELETE FROM user_neighbours")
+    if links:
+        with conn.cursor() as cur:
+            cur.executemany("INSERT INTO user_neighbours (user_id, neighbour_id, similarity, as_of)"
+                            " VALUES (%s, %s, %s, %s)", links)
 
     summary = {
         "commit": os.environ.get("GIT_COMMIT", "unknown"),
@@ -452,6 +774,8 @@ def offline(conn, now: datetime | None = None) -> dict:
         "weights": "learned" if weights is not None else "priors",
         "rebuild": rebuilt,
         "population_tags": len(pop),
+        "similar_pairs": len(pairs) // 2,
+        "neighbour_links": len(links),
         "as_of": now.isoformat(),
     }
     log.info("offline pass: %s", json.dumps(summary, default=str))
