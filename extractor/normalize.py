@@ -124,10 +124,26 @@ def is_multi_day(start: datetime, end: datetime | None) -> bool:
 # -- urls -----------------------------------------------------------------
 
 _TRACKING = re.compile(r"^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$)")
+_ESCAPE = re.compile(r"%([0-9A-Fa-f]{2})")
+_FRONT_CONTROLLER = re.compile(r"^/index\.php(?=/)")
+
+
+def _unescape_unreserved(path: str) -> str:
+    """Decode %XX where XX is a letter, digit or one of -._~ (RFC 3986: the same URL
+    either way); every other escape stays, in upper case."""
+    def one(m: re.Match) -> str:
+        ch = chr(int(m.group(1), 16))
+        return ch if ch.isascii() and (ch.isalnum() or ch in "-._~") else m.group(0).upper()
+    return _ESCAPE.sub(one, path)
 
 
 def canonical_url(url: str | None) -> str | None:
-    """Lowercase scheme/host, no fragment, no tracking params, no trailing slash."""
+    """Lowercase scheme/host, no fragment, no tracking params, no trailing slash, the
+    harmless escapes decoded and a leading /index.php/ front controller dropped.
+
+    The last two because HKS links some events as /index%2Ephp/events/x as well as
+    /events/x (the same Drupal page): the model copies whichever the listing page
+    had, and each spelling became its own event, so the feed showed one seminar twice."""
     if not url:
         return None
     url = url.strip()
@@ -136,7 +152,8 @@ def canonical_url(url: str | None) -> str | None:
         return None
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
                        if not _TRACKING.match(k)])
-    path = parts.path.rstrip("/") or "/"
+    path = _FRONT_CONTROLLER.sub("", _unescape_unreserved(parts.path))
+    path = path.rstrip("/") or "/"
     return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, query, ""))
 
 

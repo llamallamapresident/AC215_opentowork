@@ -195,3 +195,18 @@ def test_cancelled_and_past_events_are_rejected(event_schema):
     assert "already over" in verdicts[1].reasons[0]
     assert "far ahead" in verdicts[2].reasons[0]
     assert "duplicate" in verdicts[4].reasons[0]
+
+
+def test_one_page_under_two_spellings_is_one_event():
+    """HKS links some events as /index%2Ephp/events/x and as /events/x, the same Drupal
+    page; the model copies whichever the listing had. Both must make the same id."""
+    from normalize import canonical_url
+
+    plain = "https://www.hks.harvard.edu/events/stone-inequality-seminar"
+    for spelling in ("https://www.hks.harvard.edu/index%2Ephp/events/stone-inequality-seminar",
+                     "https://www.hks.harvard.edu/index.php/events/stone-inequality-seminar/",
+                     "https://www.hks.harvard.edu/events/stone%2Dinequality%2Dseminar"):
+        assert canonical_url(spelling) == plain
+    # Escapes that change the meaning stay, and a bare /index.php is a page of its own.
+    assert canonical_url("https://example.edu/a%2Fb") == "https://example.edu/a%2Fb"
+    assert canonical_url("https://example.edu/index.php") == "https://example.edu/index.php"
