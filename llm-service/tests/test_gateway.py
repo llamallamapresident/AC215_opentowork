@@ -47,6 +47,7 @@ def build_client(monkeypatch, **env):
         "CHAT_UPSTREAM_BASE_URL", "CHAT_UPSTREAM_API_KEY",
         "EMBEDDING_UPSTREAM_BASE_URL", "EMBEDDING_UPSTREAM_API_KEY",
         "GATEWAY_API_KEY", "RATE_LIMIT_PER_MIN", "EMBEDDING_DIM", "THINKING_LEVEL",
+        "LLM_CACHE_DIR",
     ):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():

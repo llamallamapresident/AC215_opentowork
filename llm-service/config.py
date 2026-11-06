@@ -82,6 +82,13 @@ class Config:
         self.request_timeout = float(_get("UPSTREAM_TIMEOUT_SECONDS", "60"))
         self.max_backoff_attempts = int(_get("MAX_BACKOFF_ATTEMPTS", "3"))
 
+        # A folder for the on-disk response cache (cache.py): unset, the
+        # default and what the cluster does, means every request asks the model.
+        # Compose sets it, so local re-runs replay answers instead of paying again.
+        self.cache_dir = _get("LLM_CACHE_DIR")
+        # Vertex embeds one input per call; this many run at once. 1 is sequential.
+        self.embed_concurrency = max(1, int(_get("EMBED_CONCURRENCY", "8")))
+
         # Compose points everyone at Vertex, but a fresh clone or a teammate
         # without a gcloud login has no Google credentials. Locally that means
         # stub mode, exactly as a missing key always has; where the upstream

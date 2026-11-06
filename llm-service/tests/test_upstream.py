@@ -464,3 +464,29 @@ def test_retries_give_up_after_the_configured_number_of_attempts(monkeypatch):
         )
 
     assert len(record) == 3
+
+
+def test_vertex_embeds_in_parallel_and_keeps_the_order(monkeypatch):
+    """With concurrency, Vertex's one-input calls overlap; the vectors still come
+    back in input order."""
+    import threading
+    import time as _time
+
+    monkeypatch.setattr(upstream, "_google_token", lambda: "tok")
+    in_flight, peak, lock = [0], [0], threading.Lock()
+
+    def post(url, body, **kwargs):
+        with lock:
+            in_flight[0] += 1
+            peak[0] = max(peak[0], in_flight[0])
+        _time.sleep(0.05)
+        with lock:
+            in_flight[0] -= 1
+        text = body["content"]["parts"][0]["text"]
+        return {"embedding": {"values": [float(ord(text))]}}
+
+    monkeypatch.setattr(upstream, "_post", post)
+    vectors, _ = upstream.embed(list("abcdef"), base_url=VERTEX, api_key=None,
+                                model="gemini-embedding-2", dimensions=768, concurrency=4)
+    assert vectors == [[float(ord(c))] for c in "abcdef"]
+    assert peak[0] > 1

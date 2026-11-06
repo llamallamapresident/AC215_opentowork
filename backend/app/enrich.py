@@ -28,6 +28,14 @@ What one run does:
    through the keyword store; the hash is stored. One commit per batch, so a
    crash never makes a paid batch run again.
 
+With ENRICH_CACHE_DIR set (compose: a host folder that survives `docker
+compose down -v`), each event's answer is also kept on disk, keyed by its
+content hash and the chat model. A pending event whose answer is already
+there is classified from it with no model call, so a wiped database is
+re-tagged for free. The cache is per event, not per batch, because a batch's
+prompt also lists the most-used keywords, which change as the run goes, so
+whole requests rarely repeat. --force and --dry-run ask the model regardless.
+
 Admin overrides (event_tag_overrides) are never touched; they apply on top.
 No retries here: the gateway owns them, and a 502 is final for that batch.
 """
@@ -306,9 +314,49 @@ ORDER BY e.start_time, e.id
 """
 
 
+# The per-event answer cache (see the module docstring). Unset: every pending event asks the model.
+ENRICH_CACHE_DIR = os.environ.get("ENRICH_CACHE_DIR") or None
+
+
+def _answer_key(row: dict, taxonomy_version: int, model: str) -> str:
+    return hashlib.sha256(f"{content_hash(row, taxonomy_version)}|{model}".encode("utf-8")).hexdigest()
+
+
+def _answer_path(key: str) -> str:
+    return os.path.join(ENRICH_CACHE_DIR, key[:2], f"{key}.json")
+
+
+def cached_answer(key: str) -> dict | None:
+    """{'model', 'item'} for an event the model already classified, or None."""
+    if not ENRICH_CACHE_DIR:
+        return None
+    try:
+        with open(_answer_path(key), encoding="utf-8") as fh:
+            hit = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return hit if isinstance(hit, dict) and isinstance(hit.get("item"), dict) else None
+
+
+def store_answer(key: str, item: dict, model: str) -> None:
+    """Keep one event's answer (without its database id, which a fresh database
+    reassigns). Written to a temporary name and renamed; a failure only logs."""
+    if not ENRICH_CACHE_DIR:
+        return
+    path = _answer_path(key)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"model": model, "item": {k: v for k, v in item.items() if k != "id"}}, fh)
+        os.replace(tmp, path)
+    except OSError as exc:
+        log.warning("could not cache the answer for %s: %s", key[:12], exc)
+
+
 def new_summary() -> dict:
     return {"mode": None, "note": None, "rules_backfilled": 0, "considered": 0, "pending": 0,
-            "classified": 0, "calls": 0, "failed_batches": 0, "prompt_tokens": 0,
+            "classified": 0, "cache_hits": 0, "calls": 0, "failed_batches": 0, "prompt_tokens": 0,
             "completion_tokens": 0, "gateway_retries": 0, "model": None,
             # Which code and data this run used (docs/data-versioning.md).
             "prompt_version": PROMPT_VERSION, "taxonomy_version": None,
@@ -323,7 +371,8 @@ def run(conn, client: httpx.Client, *, limit: int | None = None, force: bool = F
     summary["rules_backfilled"] = tagging.backfill(conn, known)
     conn.commit()
 
-    mode = llm.gateway_mode(client)
+    health = llm.gateway_health(client)
+    mode = (health or {}).get("mode")
     summary["mode"] = mode
     if mode is None:
         summary["note"] = f"llm-service at {llm.LLM_BASE_URL} is unreachable; rules only"
@@ -350,6 +399,24 @@ def run(conn, client: httpx.Client, *, limit: int | None = None, force: bool = F
 
     def resolve(slugs: list[str]) -> dict[str, str | None]:
         return keywords.resolve(conn, slugs)
+
+    # Answers the model already gave for exactly this text and model: no call.
+    cache_model = llm.LLM_MODEL or (health or {}).get("chat_model") or "default"
+    use_cache = bool(ENRICH_CACHE_DIR) and not dry_run
+    if use_cache and not force:
+        remaining = []
+        for row in pending:
+            hit = cached_answer(_answer_key(row, version, cache_model))
+            if hit is None:
+                remaining.append(row)
+                continue
+            decision = interpret({**hit["item"], "id": row["id"]}, known, resolve)
+            write_decision(conn, row["id"], decision, model=str(hit.get("model") or cache_model),
+                           digest=content_hash(row, version))
+            summary["classified"] += 1
+            summary["cache_hits"] += 1
+        conn.commit()
+        pending = remaining
 
     for start in range(0, len(pending), BATCH_SIZE):
         batch = pending[start:start + BATCH_SIZE]
@@ -388,6 +455,8 @@ def run(conn, client: httpx.Client, *, limit: int | None = None, force: bool = F
                 log.info("event %s %r -> %s", row["id"], row["title"][:60], decision.describe())
                 continue
             write_decision(conn, row["id"], decision, model=model, digest=content_hash(row, version))
+            if use_cache:
+                store_answer(_answer_key(row, version, cache_model), item, model)
             summary["classified"] += 1
         conn.commit()
     return summary

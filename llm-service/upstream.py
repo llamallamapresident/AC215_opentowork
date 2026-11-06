@@ -24,6 +24,7 @@ import logging
 import random
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
@@ -100,8 +101,13 @@ def embed(
     dimensions: int,
     timeout: float = 60.0,
     max_attempts: int = 3,
+    concurrency: int = 1,
 ) -> tuple[list[list[float]], dict]:
-    """Return (one vector per input, OpenAI-shaped usage dict)."""
+    """Return (one vector per input, OpenAI-shaped usage dict).
+
+    `concurrency` is how many of Vertex's one-input calls run at once; the
+    vectors come back in input order either way. Each call keeps its own
+    retries, and the token helper is locked, so the calls are independent."""
     root = base_url.rstrip("/")
 
     def embed_one(text: str) -> list[float]:
@@ -120,7 +126,11 @@ def embed(
     # Vertex has no batchEmbedContents, and several parts in one content are
     # pooled into a single vector, so each input is its own call there.
     if len(inputs) == 1 or is_vertex(base_url):
-        vectors = [embed_one(text) for text in inputs]
+        if concurrency > 1 and len(inputs) > 1:
+            with ThreadPoolExecutor(max_workers=min(concurrency, len(inputs))) as pool:
+                vectors = list(pool.map(embed_one, inputs))
+        else:
+            vectors = [embed_one(text) for text in inputs]
     else:
         payload = _post(
             f"{root}/models/{model}:batchEmbedContents",

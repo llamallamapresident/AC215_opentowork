@@ -42,12 +42,17 @@ from jsonschema import Draft202012Validator
 
 import schema_tools
 import upstream
+from cache import Cache
 from config import config
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("llm-service")
 
 app = FastAPI(title="Yardbird llm-service", version="1.0.0")
+
+# Replays answers the model already gave (cache.py). Off unless LLM_CACHE_DIR is
+# set: compose turns it on for local runs, the cluster leaves it off.
+response_cache = Cache(config.cache_dir)
 
 STUB_REPLY = (
     "This is a canned reply from the Yardbird llm-service running in stub mode. "
@@ -83,6 +88,11 @@ def _authenticate(authorization: str | None) -> str:
 
 def _check_rate_limit(identity: str) -> None:
     """Fixed-window limit per caller.
+
+    Counted only for requests that reach the model, or the stub: the limit
+    guards the project's spend, and an answer replayed from the local cache
+    spends nothing, so a burst of cache hits (an embedder rebuilding a wiped
+    index, say) must neither be refused nor starve the calls that do cost.
 
     This counter is per process, so behind several Cloud Run instances the
     effective ceiling is instances x limit. That is why max-instances is kept
@@ -138,6 +148,8 @@ def health():
         # api_key, google_credentials (Vertex with no key) or none.
         "chat_auth": config.chat_auth,
         "embedding_auth": config.embedding_auth,
+        # on/off, and how many requests it answered since start.
+        **response_cache.stats(),
     }
 
     problem = config.misconfigured
@@ -156,8 +168,6 @@ def health():
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request, authorization: str | None = Header(None)):
     identity = _authenticate(authorization)
-    _check_rate_limit(identity)
-
     body = await _json_body(request)
     messages = body.get("messages") or []
     if not isinstance(messages, list) or not messages:
@@ -170,6 +180,7 @@ async def chat_completions(request: Request, authorization: str | None = Header(
     model = body.get("model") or config.chat_model
 
     if not config.chat_is_live:
+        _check_rate_limit(identity)
         content = _stub_content(requested_schema, wants_json)
         return _chat_response(content, model, _empty_usage(), retries=0)
 
@@ -192,6 +203,19 @@ async def chat_completions(request: Request, authorization: str | None = Header(
                 len(dropped), "; ".join(dropped),
             )
 
+    # A request the model already answered is replayed from the local cache:
+    # same messages, schema, settings and model, same reply, no call, no cost.
+    cache_key = None
+    if response_cache.enabled:
+        cache_key = response_cache.key(
+            "chat", model, messages, requested_schema, wants_json, body.get("temperature"),
+            body.get("max_tokens") or body.get("max_completion_tokens"), config.thinking_level,
+        )
+        cached = response_cache.get("chat", cache_key)
+        if isinstance(cached, dict) and isinstance(cached.get("text"), str):
+            return _chat_response(cached["text"], model, _empty_usage(), 0, cache="hit")
+
+    _check_rate_limit(identity)
     attempt_messages = list(messages)
     retries = 0
     last_errors: list[str] = []
@@ -214,11 +238,15 @@ async def chat_completions(request: Request, authorization: str | None = Header(
             raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
 
         if not wants_json:
-            return _chat_response(text, model, usage, retries)
+            if cache_key:
+                response_cache.put("chat", cache_key, {"text": text})
+            return _chat_response(text, model, usage, retries, cache=_miss(cache_key))
 
         parsed, errors = _parse_and_validate(text, validator)
         if not errors:
-            return _chat_response(text, model, usage, retries, parsed=parsed)
+            if cache_key:
+                response_cache.put("chat", cache_key, {"text": text})
+            return _chat_response(text, model, usage, retries, parsed=parsed, cache=_miss(cache_key))
 
         last_errors = errors
         if attempt == 0:
@@ -305,7 +333,18 @@ def _stub_content(schema: dict | None, wants_json: bool) -> str:
     return STUB_REPLY
 
 
-def _chat_response(content: str, model: str, usage: dict, retries: int, parsed=None):
+def _miss(cache_key: str | None) -> str | None:
+    return "miss" if cache_key else None
+
+
+def _chat_response(content: str, model: str, usage: dict, retries: int, parsed=None,
+                   cache: str | None = None):
+    # X-Yardbird-Cache says whether the reply came from the local cache (hit),
+    # was fetched and stored (miss), or the cache is off (absent). A hit costs
+    # nothing, so callers that pace their calls do not wait after one.
+    headers = {"X-Yardbird-Retries": str(retries)}
+    if cache:
+        headers["X-Yardbird-Cache"] = cache
     return JSONResponse(
         content={
             "id": f"chatcmpl-{uuid.uuid4().hex[:24]}",
@@ -321,7 +360,7 @@ def _chat_response(content: str, model: str, usage: dict, retries: int, parsed=N
             ],
             "usage": usage,
         },
-        headers={"X-Yardbird-Retries": str(retries)},
+        headers=headers,
     )
 
 
@@ -336,8 +375,6 @@ def _empty_usage() -> dict:
 @app.post("/v1/embeddings")
 async def embeddings(request: Request, authorization: str | None = Header(None)):
     identity = _authenticate(authorization)
-    _check_rate_limit(identity)
-
     body = await _json_body(request)
     raw_input = body.get("input")
     if isinstance(raw_input, str):
@@ -354,33 +391,56 @@ async def embeddings(request: Request, authorization: str | None = Header(None))
     model = body.get("model") or config.embedding_model
     dim = config.embedding_dim
 
+    headers = {}
     if not config.embeddings_are_live:
+        _check_rate_limit(identity)
         vectors = [_stub_vector(text, dim) for text in inputs]
         usage = {"prompt_tokens": 0, "total_tokens": 0}
     else:
-        try:
-            vectors, usage = upstream.embed(
-                inputs,
-                base_url=config.embedding_base_url,
-                api_key=config.embedding_api_key,
-                model=model,
-                dimensions=dim,
-                timeout=config.request_timeout,
-                max_attempts=config.max_backoff_attempts,
+        # Each text is its own cache entry, so a batch mixing old and new
+        # texts only sends the new ones upstream.
+        keys = [response_cache.key("embed", model, dim, text) for text in inputs] \
+            if response_cache.enabled else [None] * len(inputs)
+        vectors = [response_cache.get("embed", k) if k else None for k in keys]
+        missing = [i for i, v in enumerate(vectors)
+                   if not (isinstance(v, list) and len(v) == dim)]
+        usage = {"prompt_tokens": 0, "total_tokens": 0}
+        if missing:
+            _check_rate_limit(identity)
+            try:
+                fresh, usage = upstream.embed(
+                    [inputs[i] for i in missing],
+                    base_url=config.embedding_base_url,
+                    api_key=config.embedding_api_key,
+                    model=model,
+                    dimensions=dim,
+                    timeout=config.request_timeout,
+                    max_attempts=config.max_backoff_attempts,
+                    concurrency=config.embed_concurrency,
+                )
+            except upstream.UpstreamError as exc:
+                raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+            for i, vector in zip(missing, fresh):
+                vectors[i] = _enforce_dimension(vector, dim, i)
+                if keys[i]:
+                    response_cache.put("embed", keys[i], vectors[i])
+        if response_cache.enabled:
+            headers["X-Yardbird-Cache"] = (
+                "hit" if not missing else "miss" if len(missing) == len(inputs) else "partial"
             )
-        except upstream.UpstreamError as exc:
-            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
-        vectors = [_enforce_dimension(v, dim, i) for i, v in enumerate(vectors)]
 
-    return {
-        "object": "list",
-        "data": [
-            {"object": "embedding", "index": i, "embedding": v}
-            for i, v in enumerate(vectors)
-        ],
-        "model": model,
-        "usage": usage,
-    }
+    return JSONResponse(
+        content={
+            "object": "list",
+            "data": [
+                {"object": "embedding", "index": i, "embedding": v}
+                for i, v in enumerate(vectors)
+            ],
+            "model": model,
+            "usage": usage,
+        },
+        headers=headers,
+    )
 
 
 def _enforce_dimension(vector: list[float], dim: int, index: int) -> list[float]:
