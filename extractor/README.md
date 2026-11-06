@@ -23,6 +23,8 @@ uv run python main.py --only harvard_seas,harvard_gazette
 uv run python main.py --targets path/to/crawler-output.json
 uv run python main.py --offline           # replay the last saved snapshots, no fetching
 uv run python main.py --force             # call the LLM even for pages whose text has not changed
+uv run python main.py --discover https://gsas.harvard.edu/calendar   # propose a target for a new site -> pending/
+uv run python main.py --heal harvard_hks  # propose a fix for a source flagged as broken -> pending/
 ```
 
 LLM targets need llm-service in proxy mode: put `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` in the repo-root `.env` (copy `.env.example`), which compose reads. A key in `llm-service/.env` is not seen by compose. Checked on 2026-10-15 with the real model: Career Services, HKS and the i-lab gave 44 events, none rejected, about 29k tokens (1–2 cents), in 40 s, with correct offsets after DST ends. With the gateway in stub mode they are **skipped**, because stub mode makes up values and those would reach the feed. The structured sources need no LLM and work from a fresh clone, given internet access.
@@ -118,6 +120,33 @@ Each run writes `CACHE_DIR/runs/<timestamp>/`:
 
 In Docker, `CACHE_DIR` is the `extractor-cache` volume; read it with `docker compose run --rm --entrypoint sh extractor -c 'ls /cache/runs'`. `docker compose down -v` wipes it along with the database.
 
+## New and broken sources: `--discover`, `--heal`
+
+Adding a site used to mean reading its page source for a platform, then writing a target by hand (the steps in [`SOURCES.md`](SOURCES.md)). [`discover.py`](discover.py) does that work and writes a **proposal** to [`pending/`](pending/) for a person to review. It never edits `targets.json`. [`pending/README.md`](pending/README.md) lists what to check.
+
+```
+url --sniff--> parse method + feed URL --profile--> name, category, timezone --trial--> sample events
+     (code: platform markers, each           (one model call: is this
+      confirmed by one request)               an event listing at all?)
+```
+
+- **Sniff, in code.** It tries methods in the order `SOURCES.md` prefers: a platform API (Localist, Trumba, Tribe), an iCalendar feed, schema.org Event markup, then the LLM. A platform counts only if one request to its API or feed answers like one. Markers alone are not enough: HSPH has Tribe markup, but its API returns 403. A page with several Trumba calendars uses the one it names most, so the Gazette's main `gazette` calendar wins over its `_ongoing_events` sidebar. A page with almost no text is flagged as possibly needing Playwright.
+- **Profile, one model call** on the first `DISCOVER_MAX_CHARS` of the cleaned page. It answers whether this is an event listing and gives the organization's name, a default category and the time zone. The model never picks the parse method. In stub mode the call is skipped and the name comes from `<title>`.
+- **Trial.** The proposed target runs through the real pipeline as a dry run, capped at `TRIAL_LISTING_PAGES` (1) listing pages and `TRIAL_DETAIL_PAGES` (0) event pages, so a proposal costs at most two model calls. The proposal shows sample events and the most common rejection reasons. `--no-trial` skips this.
+
+**Detecting breakage** ([`history.py`](history.py)). Every run except `--offline` appends each target's counts to `CACHE_DIR/history/<source_id>.jsonl`. Each target's latest run is then compared with the median of its previous `HISTORY_WINDOW` (5) usable runs, once it has `HISTORY_MIN_RUNS` (3). A target is flagged when:
+
+- it failed after succeeding before
+- its accepted events fell by `ANOMALY_DROP` (half) from a baseline of at least `ANOMALY_MIN_BASELINE` (5)
+- its rejection rate rose by `ANOMALY_REJECT_SPIKE` (30 points)
+- its parse method changed
+
+Runs skipped in stub mode are ignored. A flag is a warning in the log and an entry under `anomalies` in `summary.json`. It changes nothing.
+
+**Fixing** is on demand: `--heal <source_id>` re-sniffs and re-profiles the target's URL and proposes only the fields that changed (`url`, `parse`, `fetch`). It keeps the name, category and time zone a person set, and leaves `parse: auto` alone when the answer is still `jsonld` or `llm`. It runs the current and the proposed target as trials side by side. When nothing would change, it writes no proposal and says that the drop is probably on the site's side.
+
+Checked live on 2026-11-04, without a model (llm-service in stub mode): SEAS → `localist` (31 events in the trial), the Gazette page → `trumba` on `gazette.json`, HKS → `llm`, and `--heal harvard_library` → nothing to change (27 events accepted in the trial).
+
 ## Configuration
 
 Environment variables; see [`.env.example`](.env.example) and [`config.py`](config.py). The main ones are `BACKEND_URL`, `LLM_BASE_URL` (includes `/v1`), `LLM_API_KEY` (only once the gateway sets `GATEWAY_API_KEY`), `TARGETS_FILE`, `CACHE_DIR`, `PAST_DAYS` and `LOOKAHEAD_DAYS`. The extractor never holds a Gemini key.
@@ -128,3 +157,5 @@ Environment variables; see [`.env.example`](.env.example) and [`config.py`](conf
 - **Stale rows.** Ingest only upserts. An event the extractor stops sending (cancelled, or merged into a series) stays in the database until deleted. A prune step, or an ingest that replaces a source's events, would need Simon.
 - **Images and emails** (`kind: image | email`).
 - **Embeddings for RAG**, with Simon. The natural point is right after validation, through `POST {LLM_BASE_URL}/embeddings` at 768 dimensions, or in the backend on ingest. To be decided together.
+- **Reviewing proposals.** `pending/` is reviewed by hand, by copying the proposal into `targets.json`. A command or admin page to accept or reject proposals is the next step.
+- **Healing beyond re-detection.** `--heal` re-chooses how a site is read (URL, parse method, fetch). It does not rewrite prompts or follow a listing that moved to another URL.

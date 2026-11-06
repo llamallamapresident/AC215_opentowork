@@ -63,6 +63,8 @@ Notes on the active sources:
 
 ## Adding a source
 
+The quick way: `python main.py --discover <url>`. It does steps 1 to 3 and writes a proposal to [`pending/`](pending/) with sample events; review it as [`pending/README.md`](pending/README.md) says. By hand:
+
 1. Find the platform. Look in the page source for `localist`, `trumba`, `wp-json/tribe`, `.ics`/`webcal:` links, or `application/ld+json`.
 2. Add a target to `contracts/fixtures/targets.json` with the matching `parse` value. For a new site with none of the above, use `parse: auto` (or `llm`). The schema is `contracts/target.schema.json`.
 3. Try it without posting anything: `python main.py --only <source_id> --dry-run`. Then read `rejected.jsonl` in the run folder that the command prints.

@@ -58,3 +58,26 @@ DETAIL_MAX_AGE_HOURS = float(os.environ.get("DETAIL_MAX_AGE_HOURS", "72"))
 MAX_DETAIL_PAGES = int(os.environ.get("MAX_DETAIL_PAGES", "300"))
 
 DEFAULT_TIMEZONE = "America/New_York"
+
+# -- discovering and healing targets (discover.py, history.py) ---------------------
+# Targets proposed by --discover and --heal are written here for a person to review;
+# they never go into targets.json on their own. Git-tracked, so review is a PR diff.
+PENDING_DIR = Path(os.environ.get("PENDING_DIR", HERE / "pending"))
+# Characters of cleaned page text the model reads to profile a new site. The profile
+# needs the page's gist, not every event, so this is far below LLM_MAX_CHARS.
+DISCOVER_MAX_CHARS = int(os.environ.get("DISCOVER_MAX_CHARS", "15000"))
+# The trial extraction run on a proposed target: listing pages and event pages read.
+# Small, so a proposal costs a few model calls rather than a full first run.
+TRIAL_LISTING_PAGES = int(os.environ.get("TRIAL_LISTING_PAGES", "1"))
+TRIAL_DETAIL_PAGES = int(os.environ.get("TRIAL_DETAIL_PAGES", "0"))
+
+# Anomaly check after every run (history.py). A source's latest run is compared with
+# the median of its previous HISTORY_WINDOW usable runs, once it has HISTORY_MIN_RUNS.
+HISTORY_WINDOW = int(os.environ.get("HISTORY_WINDOW", "5"))
+HISTORY_MIN_RUNS = int(os.environ.get("HISTORY_MIN_RUNS", "3"))
+# Flag a drop in accepted events below (1 - this) of the baseline: 0.5 = lost half.
+ANOMALY_DROP = float(os.environ.get("ANOMALY_DROP", "0.5"))
+# ...but only when the baseline is at least this many events (3 -> 1 is noise).
+ANOMALY_MIN_BASELINE = int(os.environ.get("ANOMALY_MIN_BASELINE", "5"))
+# Flag a rejection rate this many points above the baseline rate (0.3 = 30 points).
+ANOMALY_REJECT_SPIKE = float(os.environ.get("ANOMALY_REJECT_SPIKE", "0.3"))
