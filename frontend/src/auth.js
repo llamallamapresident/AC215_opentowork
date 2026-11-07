@@ -9,6 +9,7 @@
 const TOKEN_KEY = 'yardbird.token'
 const EMAIL_KEY = 'yardbird.email'
 const ROLE_KEY = 'yardbird.role'
+const ONBOARDED_KEY = 'yardbird.onboarded'
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY)
@@ -23,10 +24,24 @@ export function getRole() {
   return localStorage.getItem(ROLE_KEY)
 }
 
-export function saveSession({ token, email, role = null }) {
+/** Whether the account has been through the onboarding questionnaire: true, false, or
+ *  null when not known yet (no /me answer, or a backend that does not report it). Kept
+ *  so a reload sends a new account straight back to /welcome without a flash of the feed. */
+export function getOnboarded() {
+  const value = localStorage.getItem(ONBOARDED_KEY)
+  return value === 'true' ? true : value === 'false' ? false : null
+}
+
+export function saveSession({ token, email, role = null, onboarded = null }) {
   localStorage.setItem(TOKEN_KEY, token)
   localStorage.setItem(EMAIL_KEY, email)
   saveRole(role)
+  saveOnboarded(onboarded)
+}
+
+export function saveOnboarded(onboarded) {
+  if (onboarded === true || onboarded === false) localStorage.setItem(ONBOARDED_KEY, String(onboarded))
+  else localStorage.removeItem(ONBOARDED_KEY)
 }
 
 export function saveRole(role) {
@@ -38,4 +53,5 @@ export function clearSession() {
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(EMAIL_KEY)
   localStorage.removeItem(ROLE_KEY)
+  localStorage.removeItem(ONBOARDED_KEY)
 }

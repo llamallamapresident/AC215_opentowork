@@ -46,7 +46,11 @@ export default function Layout() {
             ))}
           </nav>
           <div className="topbar-right">
-            <span>{session.email}</span>
+            {/* The account's email opens the profile page; on a phone the link reads "Profile". */}
+            <Link to="/profile" className="topbar-email" title="Your profile" viewTransition>
+              <span className="topbar-email-long">{session.email}</span>
+              <span className="topbar-email-short">Profile</span>
+            </Link>
             {/* Clearing the session makes RequireAuth redirect to /login by itself. */}
             <button type="button" className="btn btn-ghost" onClick={signOut}>
               Sign out

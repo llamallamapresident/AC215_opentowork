@@ -6,17 +6,21 @@
 // moment it changes. Nothing else in the app reads storage directly.
 import { createContext, useContext, useEffect, useState } from 'react'
 import api from './api.js'
-import { getToken, getEmail, getRole, saveSession, saveRole, clearSession } from './auth.js'
+import { getToken, getEmail, getRole, getOnboarded, saveSession, saveRole, saveOnboarded, clearSession } from './auth.js'
 
 const AuthContext = createContext(null)
 
-// The role decides whether the admin area is shown. It is a convenience: the backend
-// checks it on every /admin call anyway. So a failed /me is not an error here; the
-// session stands and the role stays what it was. The exception is a 401, which
-// request() already handles on its own (clears storage, back to /login).
-async function fetchRole() {
+// What /me says about the account. The role decides whether the admin area is shown;
+// `onboarded` whether the questionnaire at /welcome does. Both are conveniences: the
+// backend checks the role on every /admin call anyway, and the questionnaire is
+// offered, not enforced. So a failed /me is not an error here; the session stands and
+// both stay what they were. The exception is a 401, which request() already handles on
+// its own (clears storage, back to /login). A backend that does not report `onboarded`
+// yet leaves it null, and null never sends anyone to the questionnaire.
+async function fetchMe() {
   try {
-    return (await api.getMe()).role
+    const me = await api.getMe()
+    return { role: me.role, onboarded: typeof me.onboarded === 'boolean' ? me.onboarded : null }
   } catch {
     return undefined
   }
@@ -26,19 +30,20 @@ export function AuthProvider({ children }) {
   // Lazy initializer: read storage once, on first render, not on every render.
   const [session, setSession] = useState(() => {
     const token = getToken()
-    return token ? { token, email: getEmail(), role: getRole() } : null
+    return token ? { token, email: getEmail(), role: getRole(), onboarded: getOnboarded() } : null
   })
 
   // On a reload with an existing token, ask who we are once more: the role may have
   // changed since the last visit (ADMIN_EMAILS, or another admin changed it), and
-  // sessions saved before roles existed have none stored.
+  // sessions saved before roles or onboarding existed have neither stored.
   useEffect(() => {
     if (!getToken()) return undefined
     let cancelled = false
-    fetchRole().then((role) => {
-      if (cancelled || role === undefined) return
-      saveRole(role)
-      setSession((current) => (current ? { ...current, role } : current))
+    fetchMe().then((me) => {
+      if (cancelled || me === undefined) return
+      saveRole(me.role)
+      saveOnboarded(me.onboarded)
+      setSession((current) => (current ? { ...current, ...me } : current))
     })
     return () => {
       cancelled = true
@@ -47,9 +52,10 @@ export function AuthProvider({ children }) {
 
   async function start(email, { token }) {
     saveSession({ token, email }) // first, so that getMe() sends the new token
-    const role = (await fetchRole()) ?? null
-    saveRole(role)
-    setSession({ token, email, role })
+    const me = (await fetchMe()) ?? { role: null, onboarded: null }
+    saveRole(me.role)
+    saveOnboarded(me.onboarded)
+    setSession({ token, email, ...me })
   }
 
   // The backend lowercases emails, so Austin@X and austin@x are one account. Doing the
@@ -57,14 +63,20 @@ export function AuthProvider({ children }) {
   const normalize = (email) => email.trim().toLowerCase()
 
   const value = {
-    /** null when signed out, otherwise { token, email, role }. role is 'user', 'admin',
-     *  or null until /me has answered. */
+    /** null when signed out, otherwise { token, email, role, onboarded }. role is 'user',
+     *  'admin', or null until /me has answered; onboarded is true, false, or null (not
+     *  known, which RequireOnboarded treats as "do not redirect"). */
     session,
     signIn: async (email, password) => start(normalize(email), await api.login(normalize(email), password)),
     register: async (email, password) => start(normalize(email), await api.register(normalize(email), password)),
     signOut: () => {
       clearSession()
       setSession(null)
+    },
+    /** After the questionnaire was saved or skipped, so RequireOnboarded lets the user through. */
+    markOnboarded: () => {
+      saveOnboarded(true)
+      setSession((current) => (current ? { ...current, onboarded: true } : current))
     },
   }
 

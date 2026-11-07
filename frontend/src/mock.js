@@ -22,6 +22,7 @@ import { ApiError } from './errors.js'
 import { getEmail, getToken } from './auth.js'
 import { prettySourceId } from './format.js'
 import fixtures from '../../contracts/fixtures/events.json'
+import taxonomy from '../../contracts/taxonomy.json'
 
 const DELAY_MS = import.meta.env.MODE === 'test' ? 0 : 300 // visible loading states; instant tests
 const STORAGE_KEY = 'yardbird.mock'
@@ -73,6 +74,8 @@ const byStartTime = (a, b) => new Date(a.start_time) - new Date(b.start_time) ||
 //                     hidden: [eventId],                 latest interaction is a dislike
 //                     liked: { eventId: true } } }       latest interaction is a like
 //   roles: { email: 'user' | 'admin' }                 only the accounts whose role an admin changed
+//   profiles: { email: profile }                        users.profile (contracts/profile.schema.json)
+//   onboarded: { email: iso }                           users.onboarded_at: set by the first PUT /me/profile
 //   admin: { overrides: { eventId: {...} },            events.admin_overrides
 //            hidden: [eventId],                        events.hidden
 //            duplicates: { eventId: otherId },         events.duplicate_of
@@ -90,6 +93,8 @@ function load() {
   const data = saved?.users && saved?.lists ? saved : { users: {}, lists: {} }
   // Blobs saved before the admin area existed lack these.
   data.roles ??= {}
+  data.profiles ??= {}
+  data.onboarded ??= {}
   data.signals ??= [] // implicit signals (POST /signals), newest last, capped
   data.admin ??= {}
   for (const [key, empty] of Object.entries({ overrides: {}, hidden: [], duplicates: {}, updated: {}, manual: [] })) {
@@ -120,7 +125,9 @@ function roleOf(email) {
 
 /** The users table as User rows, oldest first. Ids are insertion order, like a SERIAL column. */
 function userRows() {
-  return Object.keys(db.users).map((email, i) => ({ id: i + 1, email, role: roleOf(email) }))
+  return Object.keys(db.users).map((email, i) => ({
+    id: i + 1, email, role: roleOf(email), onboarded: Object.hasOwn(db.onboarded, email),
+  }))
 }
 
 /** The signed-in account. 401 when nobody is signed in or the account does not exist. */
@@ -295,6 +302,70 @@ export async function login(email, password) {
 export async function getMe() {
   await sleep()
   return currentUser()
+}
+
+// -- the profile: the onboarding questionnaire's answers ------------------------
+
+// The taxonomy's slugs by kind, for the check the backend makes too: a topic slug the
+// taxonomy lacks is a 422. Sources are not checked, since targets come and go.
+const TOPIC_SLUGS = {
+  categories: new Set(taxonomy.categories.map((c) => c.slug)),
+  subcategories: new Set(taxonomy.categories.flatMap((c) => c.subcategories.map((s) => s.slug))),
+  tags: new Set(taxonomy.general.map((t) => t.slug)),
+}
+// contracts/profile.schema.json: each list's maxItems, each text's maxLength.
+const PROFILE_LISTS = { categories: 10, subcategories: 20, tags: 20, sources: 20, interests: 10, avoid: 10 }
+const PROFILE_TEXTS = { about: 300, looking_for: 300, availability: 200 }
+
+/** The schema, applied the way the backend's validator would: every problem listed, 422. */
+function checkProfile(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ApiError(422, [{ path: [], message: 'Profile must be an object' }])
+  }
+  const errors = []
+  const bad = (field, message) => errors.push({ path: [field], message })
+  for (const key of Object.keys(body)) {
+    if (!(key in PROFILE_LISTS) && !(key in PROFILE_TEXTS)) bad(key, 'Additional properties are not allowed')
+  }
+  for (const [key, max] of Object.entries(PROFILE_LISTS)) {
+    const list = body[key]
+    if (list === undefined) continue
+    if (!Array.isArray(list) || list.some((item) => typeof item !== 'string' || item === '')) {
+      bad(key, 'must be a list of non-empty strings')
+      continue
+    }
+    if (list.length > max) bad(key, `at most ${max} items`)
+    if (new Set(list).size !== list.length) bad(key, 'has duplicates')
+    for (const slug of list) {
+      if (TOPIC_SLUGS[key] && !TOPIC_SLUGS[key].has(slug)) bad(key, `${slug} is not in the taxonomy`)
+    }
+  }
+  for (const [key, max] of Object.entries(PROFILE_TEXTS)) {
+    const text = body[key]
+    if (text === undefined) continue
+    if (typeof text !== 'string') bad(key, 'must be a string')
+    else if (text.length > max) bad(key, `at most ${max} characters`)
+  }
+  if (errors.length) throw new ApiError(422, errors)
+}
+
+/** GET /me/profile */
+export async function getMyProfile() {
+  await sleep()
+  const { email } = currentUser()
+  return structuredClone(db.profiles[email] ?? {})
+}
+
+/** PUT /me/profile: replaces the whole profile. The first save, even {}, marks the
+ *  account onboarded (GET /me), which is what Skip on the questionnaire sends. */
+export async function putMyProfile(body) {
+  await sleep()
+  const { email } = currentUser()
+  checkProfile(body)
+  db.profiles[email] = structuredClone(body)
+  db.onboarded[email] ??= new Date().toISOString()
+  persist()
+  return structuredClone(body)
 }
 
 // -- feed, list, decisions ------------------------------------------------------

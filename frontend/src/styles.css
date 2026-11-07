@@ -1003,3 +1003,56 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
   .deck-card { transition: none; }
   .deck-details, .deck-why { animation: none; }
 }
+
+/* Onboarding (/welcome) and the profile page (/profile): the questionnaire's pickers.
+   A pick is a pill that is on or off; a category pick reveals its subcategories under it. */
+.wizard { width: 100%; max-width: 640px; }
+.wizard-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.wizard .eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.wizard h1 { margin: 0 0 4px; font-size: 22px; }
+.wizard .subtitle { margin: 0 0 18px; color: var(--muted); }
+.steps { display: flex; gap: 6px; list-style: none; margin: 0 0 16px; padding: 0; }
+.steps li { flex: 1; height: 4px; border-radius: 999px; background: var(--border); transition: background-color var(--move) var(--ease); }
+.steps li.done { background: rgba(165, 28, 48, 0.55); }
+.steps li.current { background: var(--crimson); }
+.wizard-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 22px; }
+.wizard .form-error { margin: 12px 0 0; }
+
+.pick-groups { display: flex; flex-direction: column; gap: 10px; }
+.pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick-subs { margin: 8px 0 2px 14px; padding-left: 12px; border-left: 2px solid var(--border); animation: pick-reveal 240ms var(--ease) both; }
+@keyframes pick-reveal { from { opacity: 0; transform: translateY(-4px); } }
+.pick-heading { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.pick-group + .pick-group .pick-heading { margin-top: 4px; }
+.pick {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font: inherit; font-size: 14px; line-height: 1.3; cursor: pointer;
+  transition: background-color var(--quick) ease, border-color var(--quick) ease, color var(--quick) ease;
+}
+.pick:hover { border-color: var(--muted); background: var(--surface-hover); }
+.pick.on { color: #ffd0d8; border-color: rgba(165, 28, 48, 0.8); background: rgba(165, 28, 48, 0.25); }
+.pick.on:hover { background: rgba(165, 28, 48, 0.4); }
+.pick:disabled { opacity: 0.45; cursor: default; }
+.pick:disabled:hover { border-color: var(--border); background: var(--surface); }
+.pick svg { flex: none; }
+.pick-small { padding: 4px 10px; font-size: 13px; }
+.pick-category { font-weight: 600; }
+.words .field:last-child { margin-bottom: 0; }
+
+.profile-form { display: flex; flex-direction: column; }
+.profile-section { padding: 18px 0 22px; border-top: 1px solid var(--border); }
+.profile-section h2 { margin: 0 0 2px; font-size: 17px; }
+.profile-section > .muted { margin: 0 0 12px; font-size: 14px; }
+.profile-section .field input { background: var(--surface); }
+.profile-form .form-actions { display: flex; align-items: center; gap: 12px; padding-top: 4px; }
+.profile-form .form-error { margin: 0 0 12px; }
+
+/* The email in the top bar is the way to the profile page; a phone shows "Profile" instead. */
+.topbar-email { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-email:hover { color: var(--text); }
+.topbar-email-short { display: none; }
+@media (max-width: 600px) {
+  .topbar-right .topbar-email-long { display: none; }
+  .topbar-right .topbar-email-short { display: inline; }
+}

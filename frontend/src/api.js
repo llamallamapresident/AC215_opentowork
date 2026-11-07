@@ -62,6 +62,10 @@ const real = {
   register: (email, password) => request('/auth/register', { method: 'POST', body: { email, password } }),
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
   getMe: () => request('/me'),
+  // The onboarding questionnaire's answers (contracts/profile.schema.json). PUT replaces
+  // the whole profile and, the first time, marks the account onboarded (GET /me).
+  getMyProfile: () => request('/me/profile'),
+  putMyProfile: (profile) => request('/me/profile', { method: 'PUT', body: profile }),
   getFeed: () => request('/feed'),
   getMyList: () => request('/me/rsvps'),
   setRsvp: (id, status) => request(`/events/${id}/rsvp`, { method: 'POST', body: { status } }),

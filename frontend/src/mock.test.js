@@ -155,9 +155,9 @@ const adminCalls = (m) => [
 describe('roles', () => {
   it('gives an account whose email starts with admin the admin role, everyone else user', async () => {
     await signUp('admin@college.edu')
-    expect(await mock.getMe()).toEqual({ id: 1, email: 'admin@college.edu', role: 'admin' })
+    expect(await mock.getMe()).toEqual({ id: 1, email: 'admin@college.edu', role: 'admin', onboarded: false })
     await signUp('a@college.edu')
-    expect(await mock.getMe()).toEqual({ id: 2, email: 'a@college.edu', role: 'user' })
+    expect(await mock.getMe()).toEqual({ id: 2, email: 'a@college.edu', role: 'user', onboarded: false })
   })
 
   it('answers 403, not 401, to a signed-in user on every admin call', async () => {
@@ -307,13 +307,13 @@ describe('admin users', () => {
 
   it('lists every account oldest first', async () => {
     expect(await mock.adminListUsers()).toEqual([
-      { id: 1, email: 'a@college.edu', role: 'user' },
-      { id: 2, email: 'admin@college.edu', role: 'admin' },
+      { id: 1, email: 'a@college.edu', role: 'user', onboarded: false },
+      { id: 2, email: 'admin@college.edu', role: 'admin', onboarded: false },
     ])
   })
 
   it('changes a role, which takes effect at once', async () => {
-    expect(await mock.adminSetRole(1, 'admin')).toEqual({ id: 1, email: 'a@college.edu', role: 'admin' })
+    expect(await mock.adminSetRole(1, 'admin')).toEqual({ id: 1, email: 'a@college.edu', role: 'admin', onboarded: false })
     saveSession({ token: 'mock-token-for-a@college.edu', email: 'a@college.edu' })
     expect((await mock.getMe()).role).toBe('admin')
     await expect(mock.adminListUsers()).resolves.toHaveLength(2)
@@ -350,5 +350,53 @@ describe('ask', () => {
     await expect(mock.ask('   ')).rejects.toMatchObject({ status: 422 })
     clearSession()
     await expect(mock.ask('anything')).rejects.toMatchObject({ status: 401 })
+  })
+})
+
+describe('profile and onboarding', () => {
+  beforeEach(() => signUp('a@college.edu'))
+
+  it('starts not onboarded, with an empty profile', async () => {
+    expect((await mock.getMe()).onboarded).toBe(false)
+    expect(await mock.getMyProfile()).toEqual({})
+  })
+
+  it('saves the whole profile and marks the account onboarded, even for {}', async () => {
+    const profile = {
+      categories: ['arts'], subcategories: ['film-screening'], tags: ['free'], sources: ['harvard_gazette'],
+      about: 'Junior.', interests: ['jazz'],
+    }
+    expect(await mock.putMyProfile(profile)).toEqual(profile)
+    expect(await mock.getMyProfile()).toEqual(profile)
+    expect((await mock.getMe()).onboarded).toBe(true)
+    // PUT replaces: {} clears the profile but the account stays onboarded.
+    expect(await mock.putMyProfile({})).toEqual({})
+    expect(await mock.getMyProfile()).toEqual({})
+    expect((await mock.getMe()).onboarded).toBe(true)
+  })
+
+  it('answers 422 to a slug the taxonomy lacks, an unknown key or an overfull field, and stores nothing', async () => {
+    await expect(mock.putMyProfile({ tags: ['free-food'] })).rejects.toMatchObject({ status: 422 }) // the extractor's word, not the taxonomy's
+    await expect(mock.putMyProfile({ categories: ['film-screening'] })).rejects.toMatchObject({ status: 422 }) // a subcategory, wrong kind
+    await expect(mock.putMyProfile({ nickname: 'x' })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.putMyProfile({ interests: Array.from({ length: 11 }, (_, i) => `i${i}`) })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.putMyProfile({ about: 'x'.repeat(301) })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.putMyProfile({ sources: ['a', 'a'] })).rejects.toMatchObject({ status: 422 })
+    expect((await mock.getMe()).onboarded).toBe(false)
+    expect(await mock.getMyProfile()).toEqual({})
+  })
+
+  it('keeps an unknown source, since targets come and go', async () => {
+    await expect(mock.putMyProfile({ sources: ['harvard_hsph'] })).resolves.toEqual({ sources: ['harvard_hsph'] })
+  })
+
+  it('keeps each account apart and needs a session', async () => {
+    await mock.putMyProfile({ categories: ['arts'] })
+    await signUp('b@college.edu')
+    expect(await mock.getMyProfile()).toEqual({})
+    expect((await mock.getMe()).onboarded).toBe(false)
+    clearSession()
+    await expect(mock.getMyProfile()).rejects.toMatchObject({ status: 401 })
+    await expect(mock.putMyProfile({})).rejects.toMatchObject({ status: 401 })
   })
 })

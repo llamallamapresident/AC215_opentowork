@@ -53,6 +53,28 @@ Both sides agreed to track these here. Tick them in the PR that does each one.
   `docker-compose.yml` is a 21-byte dev placeholder and must never be the deployed one.
 - [x] **Frontend built with `VITE_USE_MOCK=false`.** The compose default is now false.
 
+## Onboarding: the profile and `User.onboarded` (2026-11-07)
+
+A new account answers a short questionnaire at `/welcome` before its first feed, and
+`/profile` shows the same questions later. The answers are the profile in
+`contracts/profile.schema.json`, extended on `austin/onboarding` with four pick lists next
+to Scout's five text fields: `categories`, `subcategories` and `tags` hold taxonomy slugs,
+`sources` holds `source_id` values. The frontend offers the whole vocabulary from the
+contracts themselves (`src/profile.js` imports `taxonomy.json` and `targets.json`), so it
+makes no `/tags` call for this. What it needs, as `openapi.yaml` now says:
+
+- `GET /me/profile`: the saved profile, `{}` when there is none.
+- `PUT /me/profile`: replaces the whole profile and returns it. 422, nothing stored, for a
+  shape the schema rejects or a topic slug the taxonomy lacks; an unknown `sources` entry
+  is kept, since targets come and go.
+- `GET /me` gains `onboarded`: false until the first successful PUT, even of `{}` (that is
+  what Skip sends), then true for good. The frontend sends an account with
+  `onboarded: false` to `/welcome` and never anywhere else; a `/me` without the field
+  never redirects, so a backend without it still works, it just never shows the questionnaire.
+- The picks are slugs the ranking already scores on, so the PUT is the natural place to
+  seed a new user's tastes. How much they weigh is the ranking's call (Russell).
+- Mock reference: `getMyProfile()`, `putMyProfile()`; `mock.test.js` "profile and onboarding".
+
 ## `/me` exists now (2026-10-18)
 
 `GET /me` returns `{id, email, role}`. The frontend did not need it for the feed (it shows
