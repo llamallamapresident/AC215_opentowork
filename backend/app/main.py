@@ -14,6 +14,8 @@ Routes:
     GET  /me/rsvps                  the caller's list, upcoming only, soonest first
     GET  /me/profile                the onboarding questionnaire's answers (contracts/profile.schema.json)
     PUT  /me/profile                replace them; the first save marks the account onboarded (GET /me)
+    POST /me/picks                  Scout: one model call over the profile and the upcoming events,
+                                    a few picks with a reason each, one set per user per day (app/scout.py)
     GET  /tags                      the taxonomy (contracts/taxonomy.json) with per-tag counts
     POST /ask                       a question about upcoming events: retrieval over pgvector
                                     (app/rag.py), then the model answers from the retrieved chunks
@@ -59,7 +61,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 load_dotenv()
 
-from . import db, enrich, keywords, llm, rag, ranking, security, signals, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
+from . import db, enrich, keywords, llm, rag, ranking, scout, security, signals, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
 from . import cursor as cursor_codec  # noqa: E402
 
 CONTRACTS_DIR = Path(os.environ.get("CONTRACTS_DIR", Path(__file__).resolve().parents[2] / "contracts"))
@@ -204,6 +206,11 @@ class EventTagSet(BaseModel):
 class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     question: str = Field(min_length=1, max_length=2000)
+
+
+class ScoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    count: int = Field(scout.DEFAULT_COUNT, ge=1, le=scout.MAX_COUNT)
 
 
 class ManualEvent(BaseModel):
@@ -685,6 +692,36 @@ def ask(body: AskRequest, user: dict = Depends(get_current_user)):
         except llm.LLMError as exc:
             raise HTTPException(status_code=502, detail=f"the model could not answer: {exc}") from exc
     return {"answer": result.answer, "events": [to_event_card(r) for r in result.events]}
+
+
+@app.post("/me/picks")
+def scout_picks(body: ScoutRequest | None = None, user: dict = Depends(get_current_user)):
+    """Scout's picks for today (app/scout.py): the cache, or one model call over the
+    profile and the upcoming events. 422 with an empty profile, 503 while llm-service
+    is in stub mode or unreachable, 502 when the model fails; the last two are final
+    for this request, since the gateway already retried."""
+    count = body.count if body else scout.DEFAULT_COUNT
+    with db.connect() as conn, llm_client() as client:
+        mode = llm.gateway_mode(client)
+        if mode is None:
+            raise HTTPException(status_code=503, detail="llm-service is unreachable")
+        if mode == "stub" and not rag.ALLOW_STUB:
+            raise HTTPException(status_code=503, detail="llm-service is in stub mode; set UPSTREAM_* on it for "
+                                                        "the real model (LLM_ALLOW_STUB=true on the backend accepts "
+                                                        "placeholder answers for development)")
+        try:
+            result = scout.picks(conn, client, user["id"], count)
+        except scout.EmptyProfile:
+            raise HTTPException(status_code=422, detail="Scout needs a profile first: answer the questionnaire "
+                                                        "or fill in /profile") from None
+        except llm.LLMError as exc:
+            raise HTTPException(status_code=502, detail=f"the model could not pick: {exc}") from exc
+    return {
+        "picks": [{"event": to_event_card(row), "reason": reason} for row, reason in result.picks],
+        "requested": result.requested,
+        "candidates": result.candidates,
+        "generated_at": result.generated_at.isoformat(),
+    }
 
 
 # -- admin --------------------------------------------------------------------
