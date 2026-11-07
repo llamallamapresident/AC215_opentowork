@@ -16,6 +16,7 @@ migration 0009 creates it.
 What the real version should do: pool connections.
 """
 import os
+from datetime import datetime
 
 import psycopg
 from psycopg.rows import dict_row
@@ -107,36 +108,59 @@ def upsert_event_with_id(conn, event: dict) -> tuple[int, bool]:
 
 # -- users ------------------------------------------------------------------
 
+# What a User (contracts/openapi.yaml) is made of. `onboarded` is whether the account
+# has saved a profile yet (migration 0016), which decides whether the frontend shows
+# the onboarding questionnaire.
+USER_COLUMNS = "id, email, role, created_at, (onboarded_at IS NOT NULL) AS onboarded"
+
+
 def create_user(conn, email: str, password_hash: str, role: str = "user") -> dict:
     """Insert one account. Raises psycopg.errors.UniqueViolation if the email is taken."""
     return conn.execute(
-        "INSERT INTO users (email, password_hash, role) VALUES (%s, %s, %s) RETURNING id, email, role, created_at",
+        f"INSERT INTO users (email, password_hash, role) VALUES (%s, %s, %s) RETURNING {USER_COLUMNS}",
         (email, password_hash, role),
     ).fetchone()
 
 
 def get_user_by_email(conn, email: str) -> dict | None:
     return conn.execute(
-        "SELECT id, email, role, password_hash FROM users WHERE email = %s", (email,)
+        f"SELECT {USER_COLUMNS}, password_hash FROM users WHERE email = %s", (email,)
     ).fetchone()
 
 
 def get_user_by_id(conn, user_id: int) -> dict | None:
     return conn.execute(
-        "SELECT id, email, role FROM users WHERE id = %s", (user_id,)
+        f"SELECT {USER_COLUMNS} FROM users WHERE id = %s", (user_id,)
     ).fetchone()
 
 
 def list_users(conn) -> list[dict]:
-    return conn.execute("SELECT id, email, role, created_at FROM users ORDER BY id").fetchall()
+    return conn.execute(f"SELECT {USER_COLUMNS} FROM users ORDER BY id").fetchall()
 
 
 def set_user_role(conn, user_id: int, role: str) -> dict | None:
     """Change one account's role. Returns the account, or None if there is no such id."""
     return conn.execute(
-        "UPDATE users SET role = %s WHERE id = %s RETURNING id, email, role, created_at",
+        f"UPDATE users SET role = %s WHERE id = %s RETURNING {USER_COLUMNS}",
         (role, user_id),
     ).fetchone()
+
+
+# -- the profile: the onboarding questionnaire's answers --------------------------
+
+def get_profile(conn, user_id: int) -> dict:
+    """The profile as PUT /me/profile last stored it (contracts/profile.schema.json), {} until then."""
+    row = conn.execute("SELECT profile FROM users WHERE id = %s", (user_id,)).fetchone()
+    return dict(row["profile"]) if row and row["profile"] else {}
+
+
+def set_profile(conn, user_id: int, profile: dict, now: datetime) -> None:
+    """Replace the profile whole. The first save, whatever it holds, marks the account
+    onboarded; `profile_at` is the date the picks count from in the ranking."""
+    conn.execute(
+        "UPDATE users SET profile = %s, profile_at = %s, onboarded_at = COALESCE(onboarded_at, %s) WHERE id = %s",
+        (Jsonb(profile), now, now, user_id),
+    )
 
 
 # -- events as users see them ------------------------------------------------

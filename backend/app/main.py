@@ -12,6 +12,8 @@ Routes:
     POST /events/{id}/rsvp          save to the caller's list as going or interested
     DELETE /events/{id}/rsvp        remove from the caller's list
     GET  /me/rsvps                  the caller's list, upcoming only, soonest first
+    GET  /me/profile                the onboarding questionnaire's answers (contracts/profile.schema.json)
+    PUT  /me/profile                replace them; the first save marks the account onboarded (GET /me)
     GET  /tags                      the taxonomy (contracts/taxonomy.json) with per-tag counts
     POST /ask                       a question about upcoming events: retrieval over pgvector
                                     (app/rag.py), then the model answers from the retrieved chunks
@@ -66,6 +68,13 @@ EVENT_SCHEMA = json.loads((CONTRACTS_DIR / "event.schema.json").read_text(encodi
 # log says which data versions this process ran with (docs/data-versioning.md).
 EVENT_SCHEMA_SHA256 = hashlib.sha256((CONTRACTS_DIR / "event.schema.json").read_bytes()).hexdigest()
 event_validator = Draft202012Validator(EVENT_SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER)
+# The profile (the onboarding questionnaire's answers) is validated the same way, so the
+# form and the backend can never disagree about its shape.
+PROFILE_SCHEMA = json.loads((CONTRACTS_DIR / "profile.schema.json").read_text(encoding="utf-8"))
+profile_validator = Draft202012Validator(PROFILE_SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER)
+# The profile's pick lists and the kind of taxonomy slug each must hold. `sources` is
+# not checked: targets come and go, and the ranking ignores a source it never sees.
+PROFILE_TOPIC_FIELDS = {"categories": "category", "subcategories": "subcategory", "tags": "general"}
 # Version and group labels come from the file; the tags themselves are read
 # from the table, which startup keeps in step with the file.
 TAXONOMY = taxonomy.load()
@@ -355,7 +364,8 @@ def to_admin_event(row: dict) -> dict:
 
 
 def to_user(row: dict) -> dict:
-    return {"id": row["id"], "email": row["email"], "role": row["role"]}
+    """users row (db.USER_COLUMNS) -> User from contracts/openapi.yaml."""
+    return {"id": row["id"], "email": row["email"], "role": row["role"], "onboarded": bool(row.get("onboarded", False))}
 
 
 def schema_record(flat: dict) -> dict:
@@ -579,6 +589,53 @@ def list_my_rsvps(user: dict = Depends(get_current_user)):
     with db.connect() as conn:
         rows = db.my_rsvp_rows(conn, user["id"])
     return [to_event_card(r) for r in rows]
+
+
+@app.get("/me/profile")
+def get_my_profile(user: dict = Depends(get_current_user)):
+    with db.connect() as conn:
+        return db.get_profile(conn, user["id"])
+
+
+def _profile_follow(conn, user_id: int, now: datetime) -> None:
+    """The ranking totals follow a profile save (app/ranking.py profile_changed), inside
+    a savepoint like _totals_follow: the profile is stored whatever the ranking does."""
+    try:
+        with conn.transaction():
+            ranking.profile_changed(conn, user_id, now)
+    except Exception:
+        logger.exception("ranking totals not updated for user %s after a profile save; "
+                         "run python -m app.ranking --rebuild", user_id)
+
+
+@app.put("/me/profile")
+def put_my_profile(body: dict, user: dict = Depends(get_current_user)):
+    """Replace the whole profile. The schema first (shape, lengths, spelling), like
+    ingest; then the topic slugs against the taxonomy, which a schema cannot know.
+    422 lists every problem and stores nothing. The first successful save, even of
+    {} (a skipped questionnaire), marks the account onboarded."""
+    errors = []
+    for err in profile_validator.iter_errors(body):
+        if err.validator == "additionalProperties" and not err.absolute_path:
+            # jsonschema reports an unknown key at the root; name the key, so the
+            # frontend's error text (errors.js) can say which field is wrong.
+            errors += [{"path": [key], "message": "is not a profile field"}
+                       for key in body if key not in PROFILE_SCHEMA["properties"]]
+        else:
+            errors.append({"path": list(err.absolute_path), "message": err.message})
+    with db.connect() as conn:
+        if not errors:
+            known = db.tag_index(conn)
+            for field, kind in PROFILE_TOPIC_FIELDS.items():
+                for i, slug in enumerate(body.get(field, [])):
+                    if known.get(slug, {}).get("kind") != kind:
+                        errors.append({"path": [field, i], "message": f"{slug!r} is not a {kind} slug in the taxonomy"})
+        if errors:
+            raise HTTPException(status_code=422, detail=errors)
+        now = datetime.now(timezone.utc)
+        db.set_profile(conn, user["id"], body, now)
+        _profile_follow(conn, user["id"], now)
+    return body
 
 
 @app.get("/tags")
