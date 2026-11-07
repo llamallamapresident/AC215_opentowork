@@ -2,7 +2,9 @@
 
     fixtures/events.json   against event.schema.json
     fixtures/targets.json  against target.schema.json
-    fixtures/profiles.json against profile.schema.json
+    fixtures/profiles.json against profile.schema.json, plus its picks against
+                           the taxonomy and the targets (a slug must name a real
+                           category, subcategory, general tag or source)
     taxonomy.json          against taxonomy.schema.json, plus the cross-checks
                            JSON Schema cannot express (unique slugs, known
                            groups, exactly one fallback category)
@@ -98,12 +100,30 @@ if not taxonomy_errors:
     tag_count = len(seen_slugs)
 errors += taxonomy_errors
 
+if not taxonomy_errors:
+    # A profile's picks must name real things, of the kind the field says. The
+    # schema can only check the spelling; the backend makes the same check on
+    # PUT /me/profile (422 for a topic slug the taxonomy lacks).
+    picks = {
+        "categories": ("category in taxonomy.json", {c["slug"] for c in taxonomy["categories"]}),
+        "subcategories": ("subcategory in taxonomy.json",
+                          {s["slug"] for c in taxonomy["categories"] for s in c["subcategories"]}),
+        "tags": ("general tag in taxonomy.json", {t["slug"] for t in taxonomy["general"]}),
+        "sources": ("source_id in fixtures/targets.json", {t["source_id"] for t in targets}),
+    }
+    for i, profile in enumerate(profiles):
+        for field, (what, known) in picks.items():
+            for slug in profile.get(field, []):
+                if slug not in known:
+                    print(f"profile[{i}]: {field}: {slug!r} is not a {what}")
+                    errors += 1
+
 if errors:
     print(f"FAILED: {errors} problem(s) in {len(events)} events, {len(targets)} targets, "
           f"{len(profiles)} profiles, and the taxonomy")
     sys.exit(1)
 print(f"OK: {len(events)} events valid against event.schema.json")
 print(f"OK: {len(targets)} targets valid against target.schema.json")
-print(f"OK: {len(profiles)} profiles valid against profile.schema.json")
+print(f"OK: {len(profiles)} profiles valid against profile.schema.json, picks found in the taxonomy and targets")
 print(f"OK: taxonomy v{taxonomy['version']} valid, {tag_count} tags in "
       f"{len(taxonomy['categories'])} categories and {len(taxonomy['groups'])} general groups")
