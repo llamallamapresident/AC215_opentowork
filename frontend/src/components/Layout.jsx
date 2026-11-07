@@ -12,6 +12,7 @@ import { GearIcon, LogOutIcon, MoonIcon, SparkleIcon, SunIcon, UserIcon } from '
 // `end` stops "/" from counting as active on every other path.
 const NAV = [
   { to: '/', label: 'Discover', end: true },
+  { to: '/recommendations', label: 'AI Recommendations', end: true },
   { to: '/catalog', label: 'Catalog', end: true },
   { to: '/multi-day', label: 'Multi-day', end: true },
   { to: '/mine', label: 'My list', end: true },

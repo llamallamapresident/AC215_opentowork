@@ -14,6 +14,7 @@ import Onboarding from './pages/Onboarding.jsx'
 import Profile from './pages/Profile.jsx'
 import Catalog from './pages/Catalog.jsx'
 import Discover from './pages/Discover.jsx'
+import Scout from './pages/Scout.jsx'
 import MultiDay from './pages/MultiDay.jsx'
 import MyList from './pages/MyList.jsx'
 import Ask from './pages/Ask.jsx'
@@ -52,6 +53,9 @@ export const routes = createRoutesFromElements(
           {/* The swipe deck is the landing page; the browsing grid lives at /catalog. */}
           <Route path="/" element={<Discover />} />
           <Route path="/catalog" element={<Catalog />} />
+          {/* "AI Recommendations": Scout's picks for today (POST /me/picks). No backend prefix. */}
+          <Route path="/recommendations" element={<Scout />} />
+          <Route path="/scout" element={<Navigate to="/recommendations" replace />} />
           {/* The deck's older addresses, from before the renames. */}
           <Route path="/discover" element={<Navigate to="/" replace />} />
           <Route path="/flit" element={<Navigate to="/" replace />} />

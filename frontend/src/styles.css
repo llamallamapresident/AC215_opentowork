@@ -77,9 +77,12 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .brand img { width: 28px; height: 28px; }
-.nav { display: flex; gap: 4px; }
+/* Links never wrap; short of room (a narrow window, a phone) the nav scrolls sideways
+   under the thumb instead, with no scrollbar, and Settings stays in view on the right. */
+.nav { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
 /* isolation: the active link's pill (z-index -1) sits behind its text, not the top bar. */
-.nav a { position: relative; isolation: isolate; padding: 6px 12px; border-radius: 8px; color: var(--muted); }
+.nav a { position: relative; isolation: isolate; padding: 6px 12px; border-radius: 8px; color: var(--muted); white-space: nowrap; }
 .nav a:hover { color: var(--text); background: var(--surface-hover); }
 .nav a.active { color: var(--text); }
 .nav-pill { position: absolute; inset: 0; z-index: -1; border-radius: 8px; background: var(--pill); } /* translucent: it slides over the link text */
@@ -1097,3 +1100,17 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
 @media (max-width: 600px) {
   .topbar-settings-label { display: none; }
 }
+
+/* Scout (pages/Scout.jsx): the count picker beside the title, a note on where the picks
+   came from, and the reason under each tile. */
+.scout-count { grid-template-columns: repeat(3, 1fr); width: 150px; margin: 0; }
+.scout-note { margin: 0 0 16px; padding: 16px 18px; }
+.scout-note p { margin: 0; line-height: 1.5; }
+.scout-note p + p { margin-top: 6px; font-size: 14px; }
+.scout-made { margin: 0 0 14px; font-size: 13px; }
+.scout-pick { display: flex; flex-direction: column; }
+.scout-reason {
+  display: flex; align-items: flex-start; gap: 7px; margin: 2px 12px 0; padding: 0 0 4px;
+  font-size: 13px; line-height: 1.45; color: var(--muted);
+}
+.scout-reason svg { flex: none; margin-top: 3px; color: var(--accent-text); }

@@ -20,7 +20,7 @@
 
 import { ApiError } from './errors.js'
 import { getEmail, getToken } from './auth.js'
-import { prettySourceId } from './format.js'
+import { prettySourceId, prettyTag } from './format.js'
 import fixtures from '../../contracts/fixtures/events.json'
 import taxonomy from '../../contracts/taxonomy.json'
 
@@ -366,6 +366,73 @@ export async function putMyProfile(body) {
   db.onboarded[email] ??= new Date().toISOString()
   persist()
   return structuredClone(body)
+}
+
+// Words in a profile that say nothing about an event.
+const SCOUT_STOP = new Set(['and', 'the', 'for', 'with', 'that', 'this', 'from', 'new', 'student', 'year', 'like',
+  'want', 'meet', 'people', 'events', 'event', 'about', 'into', 'also', 'both', 'all', 'any', 'some', 'more'])
+
+/** POST /me/picks: the profile's words and picks matched against the fixture events, the
+ *  best `count` with a one-sentence reason each, in the backend's shape. 422 with an
+ *  empty profile, like the backend; no model, so no daily cache either: the same profile
+ *  gives the same picks. */
+export async function scoutPicks({ count = 5 } = {}) {
+  await sleep()
+  const { email } = currentUser()
+  if (!Number.isInteger(count) || count < 1 || count > 10) {
+    throw new ApiError(422, [{ loc: ['body', 'count'], msg: 'count must be between 1 and 10' }])
+  }
+  const profile = db.profiles[email] ?? {}
+  if (!Object.values(profile).some((v) => (Array.isArray(v) ? v.length > 0 : Boolean(v)))) {
+    throw new ApiError(422, 'Scout needs a profile first: answer the questionnaire or fill in /profile')
+  }
+  const list = currentList()
+  const words = [...new Set(
+    [profile.about, profile.looking_for, ...(profile.interests ?? [])].join(' ').toLowerCase().match(/[a-z0-9]{3,}/g) ?? [],
+  )].filter((w) => !SCOUT_STOP.has(w))
+  const picked = {
+    categories: new Set(profile.categories ?? []),
+    tags: new Set([...(profile.subcategories ?? []), ...(profile.tags ?? [])]),
+    sources: new Set(profile.sources ?? []),
+  }
+  const candidates = allRows()
+    .filter((row) => !isHidden(row.id) && duplicateOf(row.id) === null && !list.hidden.includes(row.id)
+      && list.rsvps[row.id] !== 'going')
+    .map(effective)
+  const scored = candidates
+    .map((e) => {
+      const text = `${e.title} ${e.description ?? ''} ${e.location_name ?? ''} ${e.tags.join(' ')}`.toLowerCase()
+      const reasons = []
+      let score = 0
+      const hits = words.filter((w) => text.includes(w))
+      if (hits.length) {
+        score += hits.length
+        reasons.push(`It mentions ${hits.slice(0, 2).join(' and ')}, which you wrote about`)
+      }
+      const tags = e.tags.filter((t) => picked.tags.has(t))
+      if (tags.length) {
+        score += tags.length
+        reasons.push(`It is tagged ${tags.map(prettyTag).join(' and ')}, which you asked for`)
+      }
+      if (e.category && picked.categories.has(e.category)) {
+        score += 2
+        reasons.push(`A ${e.category} event, one of the kinds you picked`)
+      }
+      if (picked.sources.has(e.source_id)) {
+        score += 1
+        reasons.push(`From ${prettySourceId(e.source_id)}, which you picked`)
+      }
+      return { e, score, reason: reasons.length ? `${reasons[0]}.` : '' }
+    })
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || byStartTime(a.e, b.e))
+    .slice(0, count)
+  return {
+    picks: scored.map(({ e, reason }) => ({ event: withStatus(toEventCard(e), list), reason })),
+    requested: count,
+    candidates: candidates.length,
+    generated_at: new Date().toISOString(),
+  }
 }
 
 // -- feed, list, decisions ------------------------------------------------------

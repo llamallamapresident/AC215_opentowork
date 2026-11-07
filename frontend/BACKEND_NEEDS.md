@@ -75,6 +75,20 @@ makes no `/tags` call for this. What it needs, as `openapi.yaml` now says:
   seed a new user's tastes. How much they weigh is the ranking's call (Russell).
 - Mock reference: `getMyProfile()`, `putMyProfile()`; `mock.test.js` "profile and onboarding".
 
+## Scout: `POST /me/picks` (2026-11-07)
+
+The `/recommendations` page ("AI Recommendations"; code name Scout) asks for today's picks on open, with `{count}` of 3, 5 or 10 (default 5),
+and shows each pick's `event` as a tile with its `reason` under it. What it expects:
+
+- 200 `{picks: [{event: EventCard, reason}], requested, candidates, generated_at}`, best
+  first, `picks` possibly shorter than `requested` (the page says so) or empty.
+- 422 with an empty profile: the page sends the user to the questionnaire. 503 while no
+  model is behind the gateway: the page shows the top `count` of `GET /feed` instead,
+  labelled as the feed's top. Anything else is shown as an error.
+- The backend serves one set per user per day from its cache, so reopening the page is
+  free; a bigger `count` than the day's set asks the model again.
+- Mock reference: `scoutPicks()`; `mock.test.js` "Scout picks".
+
 ## `/me` exists now (2026-10-18)
 
 `GET /me` returns `{id, email, role}`. The frontend did not need it for the feed (it shows

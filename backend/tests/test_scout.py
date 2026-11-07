@@ -125,6 +125,9 @@ def test_an_empty_profile_is_422(client, auth, gateway):
 
 
 def test_stub_mode_and_an_unreachable_gateway_are_503(client, auth, monkeypatch):
+    # An empty profile is the user's to fix, so it is reported before the gateway is asked.
+    monkeypatch.setattr(main, "llm_client", fake_gateway(mode="stub")[0])
+    assert client.post("/me/picks", headers=auth).status_code == 422
     set_profile(client, auth)
     monkeypatch.setattr(main, "llm_client", fake_gateway(mode="stub")[0])
     assert client.post("/me/picks", headers=auth).status_code == 503

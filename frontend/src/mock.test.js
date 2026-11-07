@@ -400,3 +400,47 @@ describe('profile and onboarding', () => {
     await expect(mock.putMyProfile({})).rejects.toMatchObject({ status: 401 })
   })
 })
+
+describe('Scout picks (POST /me/picks)', () => {
+  beforeEach(() => signUp('a@college.edu'))
+
+  it('needs a profile and a count from 1 to 10', async () => {
+    await expect(mock.scoutPicks()).rejects.toMatchObject({ status: 422 })
+    await mock.putMyProfile({ interests: ['music'] })
+    await expect(mock.scoutPicks({ count: 0 })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.scoutPicks({ count: 11 })).rejects.toMatchObject({ status: 422 })
+    clearSession()
+    await expect(mock.scoutPicks()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('picks the fixture events that match the profile, with a reason each, in the contract shape', async () => {
+    await mock.putMyProfile({ interests: ['music'], categories: ['social'] })
+    const body = await mock.scoutPicks({ count: 5 })
+    expect(body).toMatchObject({ requested: 5 })
+    expect(body.candidates).toBeGreaterThan(0)
+    expect(new Date(body.generated_at).toString()).not.toBe('Invalid Date')
+    expect(body.picks.length).toBeGreaterThan(0)
+    expect(body.picks.length).toBeLessThanOrEqual(5)
+    for (const pick of body.picks) {
+      expect(pick.event).toHaveProperty('id')
+      expect(pick.event).toHaveProperty('rsvp_status')
+      expect(pick.reason).toMatch(/\.$/)
+      const text = `${pick.event.title} ${pick.event.description ?? ''} ${pick.event.tags.join(' ')} ${pick.event.category}`.toLowerCase()
+      expect(text.includes('music') || pick.event.category === 'social').toBe(true)
+    }
+    // The best first: a music event that is also social outranks a social one that is not.
+    const first = body.picks[0]
+    expect(`${first.event.title} ${first.event.description ?? ''} ${first.event.tags.join(' ')}`.toLowerCase()).toContain('music')
+    expect((await mock.scoutPicks({ count: 1 })).picks).toHaveLength(1)
+  })
+
+  it('leaves out what the user turned down or is already going to', async () => {
+    await mock.putMyProfile({ categories: ['social'] })
+    const [first, second] = (await mock.scoutPicks({ count: 5 })).picks.map((p) => p.event.id)
+    await mock.setRsvp(first, 'going')
+    await mock.recordInteraction(second, 'dislike')
+    const ids = (await mock.scoutPicks({ count: 5 })).picks.map((p) => p.event.id)
+    expect(ids).not.toContain(first)
+    expect(ids).not.toContain(second)
+  })
+})

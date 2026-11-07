@@ -702,6 +702,11 @@ def scout_picks(body: ScoutRequest | None = None, user: dict = Depends(get_curre
     for this request, since the gateway already retried."""
     count = body.count if body else scout.DEFAULT_COUNT
     with db.connect() as conn, llm_client() as client:
+        # The profile before the gateway: an empty one is the user's to fix, and the
+        # answer should say so even on a machine with no model behind llm-service.
+        if scout.is_empty_profile(db.get_profile(conn, user["id"])):
+            raise HTTPException(status_code=422, detail="Scout needs a profile first: answer the questionnaire "
+                                                        "or fill in /profile")
         mode = llm.gateway_mode(client)
         if mode is None:
             raise HTTPException(status_code=503, detail="llm-service is unreachable")
