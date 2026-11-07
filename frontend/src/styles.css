@@ -1108,6 +1108,7 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
 .scout-note p { margin: 0; line-height: 1.5; }
 .scout-note p + p { margin-top: 6px; font-size: 14px; }
 .scout-made { margin: 0 0 14px; font-size: 13px; }
+.scout-failed { font-size: 12px; word-break: break-word; max-height: 4.5em; overflow: hidden; }
 .scout-pick { display: flex; flex-direction: column; }
 .scout-reason {
   display: flex; align-items: flex-start; gap: 7px; margin: 2px 12px 0; padding: 0 0 4px;

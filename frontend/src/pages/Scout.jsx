@@ -5,8 +5,10 @@
 // page is /recommendations; "Scout" never reaches the user, "the AI" does.
 //
 // Three things can stand in for the picks: an empty profile (422) sends the user to the
-// questionnaire; no model behind the gateway (503) shows the top of the user's feed
-// instead, said plainly as the feed's top and not Scout's; any other failure is an error.
+// questionnaire; no model behind the gateway (503), or a model that failed (502, final:
+// the gateway already retried), shows the top of the user's feed instead, said plainly
+// as the feed's top and not Scout's, with the failure in a quiet line for whoever is
+// debugging; any other failure is an error.
 // The tiles are the usual EventTile, so the heart, I'm Going and the panel (?event=<id>)
 // all work here.
 import { useEffect, useRef, useState } from 'react'
@@ -41,10 +43,10 @@ export default function Scout() {
       (result) => settle({ status: 'picks', result }),
       async (err) => {
         if (err.status === 422) return settle({ status: 'profile', message: err.message })
-        if (err.status !== 503) return settle({ status: 'error', message: err.message })
+        if (err.status !== 503 && err.status !== 502) return settle({ status: 'error', message: err.message })
         try {
           const { events } = await api.getFeed()
-          settle({ status: 'fallback', events: events.slice(0, count) })
+          settle({ status: 'fallback', events: events.slice(0, count), failed: err.status === 502 ? err.message : null })
         } catch (inner) {
           settle({ status: 'error', message: inner.message })
         }
@@ -110,7 +112,11 @@ export default function Scout() {
           {state.status === 'picks' && <PicksNote result={state.result} />}
           {state.status === 'fallback' && (
             <div className="card scout-note fade-in">
-              <p>The AI that picks for you is not connected right now, so these are the top {state.events.length} of your feed instead.</p>
+              <p>
+                {state.failed ? 'The AI could not pick right now' : 'The AI that picks for you is not connected right now'}, so these
+                are the top {state.events.length} of your feed instead.
+              </p>
+              {state.failed && <p className="muted scout-failed">{state.failed}</p>}
             </div>
           )}
           {state.status === 'picks' && state.result.picks.length > 0 && (
