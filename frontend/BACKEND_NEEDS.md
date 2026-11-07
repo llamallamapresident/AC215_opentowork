@@ -77,8 +77,9 @@ makes no `/tags` call for this. What it needs, as `openapi.yaml` now says:
 
 ## Scout: `POST /me/picks` (2026-11-07)
 
-The `/recommendations` page ("AI Recommendations"; code name Scout) asks for today's picks on open, with `{count}` of 3, 5 or 10 (default 5),
-and shows each pick's `event` as a tile with its `reason` under it. What it expects:
+The `/recommendations` page ("AI Recommendations"; code name Scout) asks for today's five on
+open (`{count: 5}`) and shows each pick's `event` as a Discover-style card with its `reason`
+as the card's why line. What it expects:
 
 - 200 `{picks: [{event: EventCard, reason}], requested, candidates, generated_at}`, best
   first, `picks` possibly shorter than `requested` (the page says so) or empty.

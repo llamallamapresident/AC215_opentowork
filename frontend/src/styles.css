@@ -1101,17 +1101,25 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
   .topbar-settings-label { display: none; }
 }
 
-/* Scout (pages/Scout.jsx): the count picker beside the title, a note on where the picks
-   came from, and the reason under each tile. */
-.scout-count { grid-template-columns: repeat(3, 1fr); width: 150px; margin: 0; }
-.scout-note { margin: 0 0 16px; padding: 16px 18px; }
-.scout-note p { margin: 0; line-height: 1.5; }
-.scout-note p + p { margin-top: 6px; font-size: 14px; }
-.scout-made { margin: 0 0 14px; font-size: 13px; }
-.scout-failed { font-size: 12px; word-break: break-word; max-height: 4.5em; overflow: hidden; }
-.scout-pick { display: flex; flex-direction: column; }
-.scout-reason {
-  display: flex; align-items: flex-start; gap: 7px; margin: 2px 12px 0; padding: 0 0 4px;
-  font-size: 13px; line-height: 1.45; color: var(--muted);
+/* AI Recommendations (pages/Scout.jsx): the Discover deck with a marker on every card.
+   The marker shimmers once in a while, since it is the one thing that says this deck
+   is the AI's; the fallback's marker is a plain chip. */
+.deck-ai {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; text-transform: none; color: #fff; white-space: nowrap;
+  background: linear-gradient(110deg, rgba(165, 28, 48, 0.92) 0%, rgba(255, 150, 110, 0.92) 45%, rgba(165, 28, 48, 0.92) 90%);
+  background-size: 220% 100%; animation: shimmer 3.2s linear infinite;
+  box-shadow: 0 0 16px rgba(255, 150, 110, 0.35);
 }
-.scout-reason svg { flex: none; margin-top: 3px; color: var(--accent-text); }
+.deck-ai svg { flex: none; }
+.deck-ai-plain { background: rgba(255, 255, 255, 0.16); animation: none; box-shadow: none; font-weight: 500; }
+@keyframes shimmer { to { background-position: -220% 0; } }
+/* Why the deck is not the AI's picks: a pill under the chip row, like the tuned cue, but it stays. */
+.deck-banner {
+  position: fixed; top: 118px; left: 50%; transform: translateX(-50%); z-index: 5;
+  max-width: calc(100vw - 32px); padding: 6px 14px; border-radius: 999px;
+  font-size: 13px; font-weight: 500; color: #fff; background: rgba(10, 11, 13, 0.72); backdrop-filter: blur(10px);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.deck-end-link { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .deck-ai { animation: none; } }
