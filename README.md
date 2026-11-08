@@ -11,7 +11,7 @@
 
 Yardbird scrapes event listings from websites, uses an LLM to turn the raw pages into clean event records, classifies them, and shows each user a personalized feed they can like, dislike, skip, and RSVP to, plus a question box that answers from the events themselves. AC215 course project; the repository keeps its original name, `opentowork`.
 
-**Current state (Milestone 2):** the whole pipeline runs end to end from one command, in containers, against seven real Harvard sources: scrape, extract, classify, embed, serve, and a working web app with sign-in, feed, RSVPs, an admin area and the Ask page. The write-up for the milestone, with run logs and a worked retrieval example, is [`docs/milestone2/README.md`](docs/milestone2/README.md).
+**Current state (Milestone 3):** the app is deployed on GKE and the feed is personalized: a recommender ranks every card and says why, an engagement model learns from what people read and pass over, and Scout picks a few events a day from a short questionnaire. The recommender's training and evaluation run as a Vertex AI pipeline and are tracked in Weights & Biases, and the backend writes structured request logs to Cloud Logging. The write-up, with what changed since Milestone 2, is [`docs/milestone3/README.md`](docs/milestone3/README.md); the Milestone 2 write-up is [`docs/milestone2/README.md`](docs/milestone2/README.md).
 
 ---
 
@@ -105,13 +105,18 @@ opentowork/
 ├── extractor/            Python job: targets -> events -> POST ingest (SOURCES.md: every event site and how it is read)
 ├── frontend/             React + Vite web app (DESIGN.md: the screens; BACKEND_NEEDS.md: what it needs from the backend)
 ├── llm-service/          OpenAI-compatible gateway in front of Gemini (eval/: measured JSON reliability)
+├── recommender/          the ranking math (Pecking Order, the engagement model), a pure package; DESIGN.md, PLAN.md
+├── synthetic/            simulated users with known tastes, run against the recommender to measure it; W&B tracking
+├── pipelines/            Vertex AI pipeline definitions: the recommender's simulate, evaluate and publish
 ├── crawler/              README only: will discover event pages and emit targets.json
 ├── k8s/                  Kubernetes manifests, one per service, and the GKE deploy script
-├── docs/decisions/       numbered decision records (LLM serving, tagging, RAG)
+├── docs/decisions/       numbered decision records (LLM serving, tagging, RAG, Vertex AI, retrieval, engagement signals, reasons)
 ├── docs/data-versioning.md   which data version each container uses, and how to trace a row to its run
+├── docs/monitoring.md    what is logged and monitored, and where to look
 ├── docs/milestone2/      the Milestone 2 write-up with run logs and the retrieval example
+├── docs/milestone3/      the Milestone 3 write-up: training, the pipeline, deployment, monitoring, the API
 ├── assets/logo/          brand assets (mark, wordmark, icon)
-├── .github/workflows/    contracts, backend (with Postgres), extractor and llm-service checks on every push
+├── .github/workflows/    contracts, backend (with Postgres), extractor, llm-service, recommender, synthetic and pipelines checks
 ├── docker-compose.yml    the whole stack for local development
 ├── CLAUDE.md             project context, conventions, stub-vs-real list
 └── README.md             this file
@@ -123,11 +128,11 @@ Each Python service has a `pyproject.toml` and `uv.lock` (managed with [uv](http
 
 | Service | Entry | Does now | Still to do |
 |---|---|---|---|
-| **backend** | `backend/app/main.py` | Every route in `contracts/openapi.yaml`: register and login (Argon2, JWTs), ingest with schema validation and upsert, the per-user feed with tag filters, interactions, RSVPs, the taxonomy with counts, the admin area (overrides that survive re-scrapes, hide, duplicates, manual events, sources, users, keywords), the classifier (`python -m app.enrich`), the RAG index (`python -m app.rag`) and `POST /ask`. Alembic migrations run on container start. | Cursor paging and ranking on `/feed` (MVP: weight by liked sources); a service credential on ingest. |
+| **backend** | `backend/app/main.py` | Every route in `contracts/openapi.yaml`: register and login (Argon2, JWTs), ingest with schema validation and upsert, the per-user feed with tag filters, interactions, RSVPs, the taxonomy with counts, the admin area (overrides that survive re-scrapes, hide, duplicates, manual events, sources, users, keywords), the classifier (`python -m app.enrich`), the RAG index (`python -m app.rag`) and `POST /ask`, the ranked feed with reasons and `POST /signals` (`app/ranking.py`), Scout (`/me/profile`, `/me/picks`), one structured log line per request. Alembic migrations run on container start. | Paging over the ranked order; a service credential on ingest. |
 | **extractor** | `extractor/main.py` | Reads each target through the best method available (Localist, Trumba or Tribe API, ICS, JSON-LD, or page text through llm-service, every page of a listing plus each event's own page), fixes time zones, dedupes series and cross-source repeats, assigns controlled tags, validates against the schema, posts, and writes a run report with its provenance. See [`extractor/README.md`](extractor/README.md). | Images and emails as inputs; sites that block Python clients. |
 | **frontend** | `frontend/src/App.jsx` | Sign in, Discover with search, type and tag filters, the By date view and Jump to day, multi-day events on their own page, the event panel with the three decisions and calendar links, My list, Ask (`/chat`), and the admin pages under `/manage`. A built-in mock of the backend is one build flag away. See [`frontend/README.md`](frontend/README.md). | Paging; the display fields in [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md). |
 | **llm-service** | `llm-service/main.py` | A gateway: OpenAI-shaped `POST /v1/chat/completions` and `POST /v1/embeddings` in, Gemini's native API out. Enforces JSON against the caller's schema, pins embeddings to 768 dimensions, owns retries, holds the key. Stub mode without a key, so compose and CI need no secret. See [`docs/decisions/0001-llm-serving.md`](docs/decisions/0001-llm-serving.md). | Chat on self-hosted vLLM (phase 2). |
-| **k8s** | `k8s/README.md` | A manifest per service, CronJobs for the extractor, enricher and embedder, one Ingress, and `deploy-gke.sh` for GKE Autopilot. | The crawler, when it exists. |
+| **k8s** | `k8s/README.md` | A manifest per service, CronJobs for the extractor, enricher, embedder and ranker, one Ingress, and `deploy-gke.sh` for GKE Autopilot. | The crawler, when it exists. |
 | **crawler** | `crawler/README.md` | Nothing yet. | Discover event pages and emit them in the `targets.json` format. |
 
 ## Working on it
@@ -159,15 +164,17 @@ cd extractor   && cp .env.example .env && uv sync && uv run python main.py
 cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 ```
 
-**Tests.** `uv run pytest` in `backend/` (against `docker compose up -d postgres`), `extractor/` and `llm-service/`; `npm test` in `frontend/`. The same four suites run in CI.
+**Tests.** `uv run pytest` in `backend/` (against `docker compose up -d postgres`), `extractor/`, `llm-service/`, `recommender/`, `synthetic/` and `pipelines/`; `npm test` in `frontend/`. The same suites run in CI.
+
+**Training, the pipeline and monitoring.** Track a simulation in W&B: `cd synthetic && uv sync --extra tracking && uv run --env-file ../.env python -m synth simulate`. Run the recommender's workflow on Vertex AI: [`pipelines/README.md`](pipelines/README.md). Deploy to GKE: [`k8s/README.md`](k8s/README.md). Read the logs: [`docs/monitoring.md`](docs/monitoring.md).
 
 **Conventions** and the full status list live in [`CLAUDE.md`](CLAUDE.md). Which data version each container uses, and how to trace any stored event back to the run and commit that produced it, is in [`docs/data-versioning.md`](docs/data-versioning.md).
 
 ## Roadmap
 
 1. **MVP (done).** Real extractor against seven Harvard sources, auth, feed, RSVPs, tags and the classifier, the admin area.
-2. **RAG (done, unmeasured).** Events are chunked and embedded after ingest; `POST /ask` retrieves by similarity and the model answers from the results. Next: a labelled question set to score retrieval ([`docs/decisions/0003-rag.md`](docs/decisions/0003-rag.md)).
-3. **Recommender.** Rank `/feed` from likes, dislikes and RSVPs, starting with source weights, then the embeddings.
+2. **RAG (done, measured).** Events are chunked and embedded after ingest; `POST /ask` retrieves by vector, full-text or hybrid search and the model answers from the results, scored on 33 labelled questions ([`backend/eval/RETRIEVAL_REPORT.md`](backend/eval/RETRIEVAL_REPORT.md)).
+3. **Recommender (done, measured on synthetic users).** `/feed` is ranked from hearts, RSVPs, passes and reading time, with a reason on every card, and Scout picks from a questionnaire. Next: real users, so the engagement model's nightly refit has data, and paging over the ranked order.
 4. **Beyond.** A crawler that discovers sources, image and email inputs, the self-hosted chat model on a GCE GPU instance via vLLM, Google Calendar, WhatsApp reminders and chatbot.
 
 ---
