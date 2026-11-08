@@ -34,4 +34,4 @@ EXPOSE 8000
 # Apply any pending migrations, then serve. Running this at container start
 # (rather than at image build) means the database is reachable and a redeploy
 # of the same image onto a fresh database still sets the schema up.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log"]

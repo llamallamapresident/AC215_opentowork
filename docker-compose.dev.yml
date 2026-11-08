@@ -42,7 +42,7 @@ services:
       - ./contracts:/app/contracts:ro
     environment:
       <<: *polling
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app"]
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app --no-access-log"]
 
   enricher:
     volumes:
