@@ -20,6 +20,23 @@ SYNTH_RESULTS=results/results.json uv run pytest -q   # the same tests on the sa
 
 On Windows keep the venv short, for example `UV_PROJECT_ENVIRONMENT=C:\venvs\yb-synthetic uv sync`.
 
+### Tracking runs in Weights & Biases
+
+```bash
+uv sync --extra tracking                                  # adds wandb; CI never installs it
+uv run --env-file ../.env python -m synth simulate        # WANDB_API_KEY from the repo-root .env
+```
+
+With a key set, each `simulate` logs one run to the `yardbird` project
+(`WANDB_PROJECT` and `WANDB_ENTITY` override; the team's entity is
+`dwang22-harvard-university`): the size, seeds, priors and git commit as config,
+one row per simulated day with every ranking method's top-ten hit rate and
+engagement, a summary with the lift over the crowd and chronological feeds, the
+engagement fit (n, AUC next to the priors' AUC, weights) and the adaptation days,
+and `results.json`, `report.md` and the charts as a versioned artifact. The run's
+URL is printed with the headline. Without a key, or with `WANDB_MODE=disabled`,
+nothing is logged and nothing else changes (`synth/tracking.py`).
+
 ## What is deliberately modeled, and why
 
 | Thing | Why it is there |

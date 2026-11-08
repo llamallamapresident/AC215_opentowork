@@ -16,6 +16,11 @@ Writes report.md, results.json and the SVGs to --out (default results/ next to
 this package). --quick is the CI size: small enough to run in seconds, big
 enough that the policies still separate.
 
+With a W&B key set (WANDB_API_KEY, and `uv sync --extra tracking`), `simulate`
+also logs the run to Weights & Biases (synth/tracking.py): `uv run --env-file
+../.env python -m synth simulate` reads the key from the repo-root .env. No key,
+no logging, nothing else changes.
+
 On Windows the workers are spawned processes, so this module keeps its work
 under the __main__ guard below and the worker function lives in synth/batch.py.
 """
@@ -26,7 +31,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import batch, report, simulate
+from . import batch, report, simulate, tracking
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,8 +70,11 @@ def main(argv: list[str] | None = None) -> int:
     learning, shifted = runs["learning"], runs["shift"]
     robust, robust_right = runs["robustness"], runs["robustness_right_reference"]
     head = report.write(learning, shifted, robust, robust_right, args.out)
+    url = tracking.log_run({"learning": learning, "shift": shifted, "robustness": robust,
+                            "robustness_right_reference": robust_right}, args.out)
     print(json.dumps({
         "out": str(args.out),
+        "wandb": url,
         "campuses": learning["config"]["seeds"],
         "headline": head,
         "adaptation_days": {"back_ahead": shifted["adaptation"]["back_ahead"],
