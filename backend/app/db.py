@@ -111,14 +111,35 @@ def upsert_event_with_id(conn, event: dict) -> tuple[int, bool]:
 # What a User (contracts/openapi.yaml) is made of. `onboarded` is whether the account
 # has saved a profile yet (migration 0016), which decides whether the frontend shows
 # the onboarding questionnaire.
-USER_COLUMNS = "id, email, role, created_at, (onboarded_at IS NOT NULL) AS onboarded"
+USER_COLUMNS = "id, email, username, role, created_at, (onboarded_at IS NOT NULL) AS onboarded"
 
 
-def create_user(conn, email: str, password_hash: str, role: str = "user") -> dict:
-    """Insert one account. Raises psycopg.errors.UniqueViolation if the email is taken."""
+def create_user(conn, email: str, username: str, password_hash: str, role: str = "user") -> dict:
+    """Insert one account.
+
+    Raises psycopg.errors.UniqueViolation if the email or the username is taken;
+    the caller reads `exc.diag.constraint_name` to tell which.
+    """
     return conn.execute(
-        f"INSERT INTO users (email, password_hash, role) VALUES (%s, %s, %s) RETURNING {USER_COLUMNS}",
-        (email, password_hash, role),
+        f"INSERT INTO users (email, username, password_hash, role) VALUES (%s, %s, %s, %s) RETURNING {USER_COLUMNS}",
+        (email, username, password_hash, role),
+    ).fetchone()
+
+
+def set_username(conn, user_id: int, username: str) -> dict | None:
+    """Change one account's handle. Raises psycopg.errors.UniqueViolation when it
+    is taken by someone else; setting it to its current value is a no-op update,
+    not a conflict, because it is the same row."""
+    return conn.execute(
+        f"UPDATE users SET username = %s WHERE id = %s RETURNING {USER_COLUMNS}",
+        (username, user_id),
+    ).fetchone()
+
+
+def get_user_by_username(conn, username: str) -> dict | None:
+    """The account with this username, or None. Usernames are stored lowercased."""
+    return conn.execute(
+        f"SELECT {USER_COLUMNS} FROM users WHERE username = %s", (username,)
     ).fetchone()
 
 

@@ -93,7 +93,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Credentials"
+              $ref: "#/components/schemas/Registration"
       responses:
         "201":
           description: Account created. The token can be used immediately.
@@ -102,7 +102,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Token"
         "409":
-          description: An account with this email already exists.
+          description: The email or the username is already taken.
           content:
             application/json:
               schema:
@@ -140,10 +140,11 @@ paths:
       operationId: getMe
       summary: Who the token belongs to
       description: |
-        The caller's id, email, role, and whether they have been through the
-        onboarding questionnaire. The frontend reads `role` to decide whether
-        to show the admin area; the backend enforces it regardless. It reads
-        `onboarded` to send a new account to the questionnaire once.
+        The caller's id, email, username, role, and whether they have been
+        through the onboarding questionnaire. The frontend reads `role` to
+        decide whether to show the admin area; the backend enforces it
+        regardless. It reads `onboarded` to send a new account to the
+        questionnaire once.
       responses:
         "200":
           description: The caller.
@@ -153,6 +154,43 @@ paths:
                 $ref: "#/components/schemas/User"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [auth]
+      operationId: changeUsername
+      summary: Change the caller's username
+      description: |
+        The only account field a user can change for now. The same rules as
+        registration: lowercased on the way in, 3 to 20 characters of lowercase
+        letters, digits or underscore, and the reserved names are refused.
+
+        Setting it to the value it already has succeeds. The old handle is
+        released immediately and can be taken by anyone.
+
+        The bearer token carries the account id, never the handle, so a change
+        does not end the session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsernameChange"
+      responses:
+        "200":
+          description: The account, with its new username.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: That username is taken.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /feed:
     get:
@@ -1103,11 +1141,43 @@ components:
   schemas:
     Credentials:
       type: object
+      description: Logging in. Registration also takes a username.
       required: [email, password]
       properties:
         email:
           type: string
           format: email
+        password:
+          type: string
+          minLength: 8
+
+    UsernameChange:
+      type: object
+      required: [username]
+      properties:
+        username:
+          type: string
+          pattern: "^[a-z0-9_]{3,20}$"
+
+    Registration:
+      type: object
+      description: |
+        Creating an account. The email is the login and stays private; the
+        username is the public handle other people see and search for.
+      required: [email, username, password]
+      properties:
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+          pattern: "^[a-z0-9_]{3,20}$"
+          description: |
+            Lowercase letters, digits and underscore, 3 to 20 characters.
+            Lowercased on the way in, so `Simon` and `simon` are one account.
+            A short list of names (admin, support, api, ...) is reserved and
+            answers 422.
+          examples: ["simon_k"]
         password:
           type: string
           minLength: 8
@@ -1176,13 +1246,16 @@ components:
 
     User:
       type: object
-      required: [id, email, role, onboarded]
+      required: [id, email, username, role, onboarded]
       properties:
         id:
           type: integer
         email:
           type: string
           format: email
+        username:
+          type: string
+          description: The account's public handle.
         role:
           type: string
           enum: [user, admin]

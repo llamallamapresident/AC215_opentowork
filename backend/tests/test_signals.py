@@ -59,7 +59,7 @@ def events():
 @pytest.fixture
 def other_auth(client):
     email = f"other-{uuid.uuid4().hex[:12]}@example.com"
-    token = client.post("/auth/register", json={"email": email, "password": "a-good-password"}).json()["token"]
+    token = client.post("/auth/register", json={"email": email, "username": email.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -279,7 +279,7 @@ def test_offline_pass_builds_the_population_prior_for_new_users(client, auth, ot
     crowd = [auth]
     for i in range(2):
         email = f"crowd-{uuid.uuid4().hex[:12]}@example.com"
-        token = client.post("/auth/register", json={"email": email, "password": "a-good-password"}).json()["token"]
+        token = client.post("/auth/register", json={"email": email, "username": email.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
         crowd.append({"Authorization": f"Bearer {token}"})
     for headers in crowd:
         for e in jazz_nights:

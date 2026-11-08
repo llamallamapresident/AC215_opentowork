@@ -59,9 +59,12 @@ async function request(path, { method = 'GET', body, params } = {}) {
 
 // The real backend. One function per endpoint the frontend uses.
 const real = {
-  register: (email, password) => request('/auth/register', { method: 'POST', body: { email, password } }),
+  register: (email, username, password) =>
+    request('/auth/register', { method: 'POST', body: { email, username, password } }),
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
   getMe: () => request('/me'),
+  // Change the account's handle. 409 when it is taken, 422 when it breaks the rules.
+  changeUsername: (username) => request('/me', { method: 'PATCH', body: { username } }),
   // The onboarding questionnaire's answers (contracts/profile.schema.json). PUT replaces
   // the whole profile and, the first time, marks the account onboarded (GET /me).
   getMyProfile: () => request('/me/profile'),

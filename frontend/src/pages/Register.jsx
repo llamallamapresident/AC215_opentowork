@@ -10,6 +10,7 @@ export default function Register() {
       subtitle="Then we'll show you what's on."
       buttonLabel="Create account"
       passwordAutoComplete="new-password"
+      withUsername
       action={register}
       footer={
         <>

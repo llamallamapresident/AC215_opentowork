@@ -47,10 +47,18 @@ def email():
 
 
 @pytest.fixture
-def registered(client, email):
+def username():
+    """A fresh handle per test, inside the 3-20 character rule."""
+    return f"u{uuid.uuid4().hex[:11]}"
+
+
+@pytest.fixture
+def registered(client, email, username):
     """An account that already exists. Returns (email, password, token)."""
     password = "correct-horse-battery"
-    response = client.post("/auth/register", json={"email": email, "password": password})
+    response = client.post(
+        "/auth/register", json={"email": email, "username": username, "password": password}
+    )
     assert response.status_code == 201, response.text
     return email, password, response.json()["token"]
 
@@ -59,3 +67,19 @@ def registered(client, email):
 def auth(registered):
     _, _, token = registered
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def auth_header_for():
+    """Bearer header for a token the test just obtained."""
+    return lambda token: {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def registered_with_username(client, email, username):
+    """An account that exists; returns its username, for conflict tests."""
+    response = client.post(
+        "/auth/register", json={"email": email, "username": username, "password": "a-good-password"}
+    )
+    assert response.status_code == 201, response.text
+    return username

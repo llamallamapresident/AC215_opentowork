@@ -17,32 +17,46 @@ beforeEach(async () => {
   mock = await import('./mock.js')
 })
 
+// A username derived from the email, so every sign-up in these tests gets a distinct,
+// valid handle without each call having to invent one. 'user' is appended so a one-letter
+// local part clears the 3-character floor and 'admin@...' does not land on a reserved name.
+const handleFor = (email) =>
+  `${email.toLowerCase().split('@')[0].replace(/[^a-z0-9_]/g, '')}user`.slice(0, 20)
+
 async function signUp(email, password = 'password123') {
-  const { token } = await mock.register(email, password)
+  const { token } = await mock.register(email, handleFor(email), password)
   saveSession({ token, email })
 }
 
 describe('accounts', () => {
   it('registers each email once', async () => {
-    await expect(mock.register('a@college.edu', 'password123')).resolves.toHaveProperty('token')
-    await expect(mock.register('a@college.edu', 'password123')).rejects.toMatchObject({ status: 409 })
+    await expect(mock.register('a@college.edu', 'ada', 'password123')).resolves.toHaveProperty('token')
+    await expect(mock.register('a@college.edu', 'adb', 'password123')).rejects.toMatchObject({ status: 409 })
   })
 
-  it('rejects short passwords and malformed emails', async () => {
-    await expect(mock.register('a@college.edu', 'short')).rejects.toMatchObject({ status: 422 })
-    await expect(mock.register('not-an-email', 'password123')).rejects.toMatchObject({ status: 422 })
+  it('registers each username once', async () => {
+    await expect(mock.register('a@college.edu', 'ada', 'password123')).resolves.toHaveProperty('token')
+    await expect(mock.register('b@college.edu', 'ADA', 'password123')).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('rejects short passwords, malformed emails and malformed usernames', async () => {
+    await expect(mock.register('a@college.edu', 'ada', 'short')).rejects.toMatchObject({ status: 422 })
+    await expect(mock.register('not-an-email', 'ada', 'password123')).rejects.toMatchObject({ status: 422 })
+    await expect(mock.register('a@college.edu', 'ab', 'password123')).rejects.toMatchObject({ status: 422 })
+    await expect(mock.register('a@college.edu', 'has space', 'password123')).rejects.toMatchObject({ status: 422 })
+    await expect(mock.register('a@college.edu', 'admin', 'password123')).rejects.toMatchObject({ status: 422 })
   })
 
   it('logs in only with the registered password', async () => {
-    await mock.register('a@college.edu', 'password123')
+    await mock.register('a@college.edu', 'ada', 'password123')
     await expect(mock.login('a@college.edu', 'wrongpass1')).rejects.toMatchObject({ status: 401 })
     await expect(mock.login('nobody@college.edu', 'password123')).rejects.toMatchObject({ status: 401 })
     await expect(mock.login('a@college.edu', 'password123')).resolves.toHaveProperty('token')
   })
 
   it('treats emails case-insensitively, like the backend', async () => {
-    await mock.register('Austin@College.edu', 'password123')
-    await expect(mock.register('austin@college.edu', 'password123')).rejects.toMatchObject({ status: 409 })
+    await mock.register('Austin@College.edu', 'austin', 'password123')
+    await expect(mock.register('austin@college.edu', 'austin2', 'password123')).rejects.toMatchObject({ status: 409 })
     await expect(mock.login('AUSTIN@college.edu', 'password123')).resolves.toHaveProperty('token')
   })
 
@@ -155,9 +169,9 @@ const adminCalls = (m) => [
 describe('roles', () => {
   it('gives an account whose email starts with admin the admin role, everyone else user', async () => {
     await signUp('admin@college.edu')
-    expect(await mock.getMe()).toEqual({ id: 1, email: 'admin@college.edu', role: 'admin', onboarded: false })
+    expect(await mock.getMe()).toEqual({ id: 1, email: 'admin@college.edu', username: 'adminuser', role: 'admin', onboarded: false })
     await signUp('a@college.edu')
-    expect(await mock.getMe()).toEqual({ id: 2, email: 'a@college.edu', role: 'user', onboarded: false })
+    expect(await mock.getMe()).toEqual({ id: 2, email: 'a@college.edu', username: 'auser', role: 'user', onboarded: false })
   })
 
   it('answers 403, not 401, to a signed-in user on every admin call', async () => {
@@ -307,13 +321,13 @@ describe('admin users', () => {
 
   it('lists every account oldest first', async () => {
     expect(await mock.adminListUsers()).toEqual([
-      { id: 1, email: 'a@college.edu', role: 'user', onboarded: false },
-      { id: 2, email: 'admin@college.edu', role: 'admin', onboarded: false },
+      { id: 1, email: 'a@college.edu', username: 'auser', role: 'user', onboarded: false },
+      { id: 2, email: 'admin@college.edu', username: 'adminuser', role: 'admin', onboarded: false },
     ])
   })
 
   it('changes a role, which takes effect at once', async () => {
-    expect(await mock.adminSetRole(1, 'admin')).toEqual({ id: 1, email: 'a@college.edu', role: 'admin', onboarded: false })
+    expect(await mock.adminSetRole(1, 'admin')).toEqual({ id: 1, email: 'a@college.edu', username: 'auser', role: 'admin', onboarded: false })
     saveSession({ token: 'mock-token-for-a@college.edu', email: 'a@college.edu' })
     expect((await mock.getMe()).role).toBe('admin')
     await expect(mock.adminListUsers()).resolves.toHaveLength(2)

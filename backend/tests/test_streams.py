@@ -63,7 +63,7 @@ def events():
 
 def register(client):
     email = f"stream-{uuid.uuid4().hex[:12]}@example.com"
-    token = client.post("/auth/register", json={"email": email, "password": "a-good-password"}).json()["token"]
+    token = client.post("/auth/register", json={"email": email, "username": email.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
     return {"Authorization": f"Bearer {token}"}
 
 
