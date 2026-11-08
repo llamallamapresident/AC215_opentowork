@@ -62,6 +62,14 @@ const real = {
   register: (email, password) => request('/auth/register', { method: 'POST', body: { email, password } }),
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
   getMe: () => request('/me'),
+  // The onboarding questionnaire's answers (contracts/profile.schema.json). PUT replaces
+  // the whole profile and, the first time, marks the account onboarded (GET /me).
+  getMyProfile: () => request('/me/profile'),
+  putMyProfile: (profile) => request('/me/profile', { method: 'PUT', body: profile }),
+  // Scout: a few picks for today from the profile and the upcoming events, with a reason
+  // each. One model call per user per day on the backend; the rest of the day is served
+  // from its cache. 422 with an empty profile, 503 while no model is behind the gateway.
+  scoutPicks: ({ count = 5 } = {}) => request('/me/picks', { method: 'POST', body: { count } }),
   getFeed: () => request('/feed'),
   getMyList: () => request('/me/rsvps'),
   setRsvp: (id, status) => request(`/events/${id}/rsvp`, { method: 'POST', body: { status } }),

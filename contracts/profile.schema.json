@@ -2,9 +2,37 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/llamallamapresident/opentowork/contracts/profile.schema.json",
   "title": "Profile",
-  "description": "What a user tells Scout about themselves, so it can pick events for them. Five optional fields, all short, because the whole object is rendered into one prompt and sits next to a few hundred events. GET and PUT /me/profile carry exactly this object; {} is a valid profile that says nothing, and the backend treats a profile with no content as absent. The frontend renders the fields as a form, the backend renders them as text for the model. Nothing parses the values: they are words for the model to read. See recommender/PLAN.md.",
+  "description": "What a user has told us about themselves: the onboarding questionnaire's answers, editable later on the profile page. Two kinds of field. The four slug arrays (categories, subcategories, tags, sources) are picks from fixed lists, spelled exactly as the taxonomy and the targets spell them, so the feed ranking can seed a new user's tastes from them before their first swipe and Scout can render them as words. The five text fields are free prose that only a model reads; nothing parses them. Everything is optional and short, because the whole object is rendered into one prompt next to a few hundred events. GET and PUT /me/profile carry exactly this object; {} is a valid profile that says nothing (a skipped questionnaire), and the backend treats a profile with no content as absent. The frontend renders the fields as a form, the backend renders them as text for the model. See recommender/PLAN.md.",
   "type": "object",
   "properties": {
+    "categories": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/topicSlug" },
+      "description": "Category slugs from contracts/taxonomy.json the user wants to see: \"career\", \"arts\". The questionnaire's first question."
+    },
+    "subcategories": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/topicSlug" },
+      "description": "Subcategory slugs from the taxonomy, under any category, not only the picked ones: \"career-fair\", \"film-screening\"."
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/topicSlug" },
+      "description": "General tag slugs from the taxonomy, from any of its groups (format, access, perks, audience, timing): \"food-provided\", \"virtual\", \"evening\"."
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 60 },
+      "description": "source_id values the user cares about, the schools and offices the extractor reads (contracts/fixtures/targets.json): \"harvard_seas\". Targets come and go, so a source that no longer exists stays in the profile and is ignored."
+    },
     "about": {
       "type": "string",
       "maxLength": 300,
@@ -35,5 +63,13 @@
       "description": "When they can go, in words: \"Weekday evenings after 6, most weekends.\" Scout reads it against each event's time; nothing turns it into a schedule."
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "topicSlug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 40,
+      "description": "A slug exactly as taxonomy.json spells it (same rule as taxonomy.schema.json). Slugs are permanent, so a saved profile never goes stale; the backend answers 422 to one the taxonomy does not have."
+    }
+  }
 }

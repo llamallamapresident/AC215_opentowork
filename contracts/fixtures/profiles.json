@@ -1,5 +1,9 @@
 [
   {
+    "categories": ["academic", "career", "social", "arts"],
+    "subcategories": ["industry-talk", "entrepreneurship", "music-concert", "party-mixer"],
+    "tags": ["food-provided", "grad-students", "evening"],
+    "sources": ["harvard_seas", "harvard_ilab", "harvard_gazette"],
     "about": "Second-year CS master's student, new to Boston.",
     "interests": ["jazz", "ML research talks", "startup pitch nights"],
     "looking_for": "Meet people outside SEAS. Free dinners are a plus.",
@@ -7,6 +11,10 @@
     "availability": "Weekday evenings after 6, most weekends."
   },
   {
+    "categories": ["arts", "social"],
+    "subcategories": ["exhibition", "film-screening", "music-concert", "games-trivia"],
+    "tags": ["free", "food-provided", "undergrads"],
+    "sources": ["harvard_gazette", "harvard_library"],
     "about": "Junior in the College, History of Art and Architecture, lives in Lowell.",
     "interests": ["gallery openings", "film screenings", "a cappella", "trivia nights"],
     "looking_for": "Low-key social things with people outside my house. Free food never hurts.",
@@ -14,10 +22,20 @@
     "availability": "Most evenings. Thursdays are out."
   },
   {
+    "categories": ["career", "academic", "wellness"],
+    "subcategories": ["industry-talk", "entrepreneurship", "panel-discussion", "seminar-colloquium", "outdoor-recreation"],
+    "tags": ["faculty-staff", "virtual"],
+    "sources": ["harvard_hbs", "harvard_ilab", "harvard_seas"],
     "about": "Postdoc in computational biology at the Medical School, thinking about industry.",
     "interests": ["biotech startups", "machine learning in biology", "career panels", "running"],
     "looking_for": "Career events for people leaving academia, and talks I can bring a question to.",
     "avoid": ["undergraduate-only events"],
     "availability": "Weekday lunchtimes and after 5. I am in Longwood, so Cambridge needs an hour's notice."
+  },
+  {
+    "categories": ["social", "community"],
+    "subcategories": ["festival-celebration", "volunteering-service", "cultural-affinity"],
+    "tags": ["free", "weekend", "open-to-public"],
+    "sources": ["harvard_gazette"]
   }
 ]

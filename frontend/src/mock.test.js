@@ -155,9 +155,9 @@ const adminCalls = (m) => [
 describe('roles', () => {
   it('gives an account whose email starts with admin the admin role, everyone else user', async () => {
     await signUp('admin@college.edu')
-    expect(await mock.getMe()).toEqual({ id: 1, email: 'admin@college.edu', role: 'admin' })
+    expect(await mock.getMe()).toEqual({ id: 1, email: 'admin@college.edu', role: 'admin', onboarded: false })
     await signUp('a@college.edu')
-    expect(await mock.getMe()).toEqual({ id: 2, email: 'a@college.edu', role: 'user' })
+    expect(await mock.getMe()).toEqual({ id: 2, email: 'a@college.edu', role: 'user', onboarded: false })
   })
 
   it('answers 403, not 401, to a signed-in user on every admin call', async () => {
@@ -307,13 +307,13 @@ describe('admin users', () => {
 
   it('lists every account oldest first', async () => {
     expect(await mock.adminListUsers()).toEqual([
-      { id: 1, email: 'a@college.edu', role: 'user' },
-      { id: 2, email: 'admin@college.edu', role: 'admin' },
+      { id: 1, email: 'a@college.edu', role: 'user', onboarded: false },
+      { id: 2, email: 'admin@college.edu', role: 'admin', onboarded: false },
     ])
   })
 
   it('changes a role, which takes effect at once', async () => {
-    expect(await mock.adminSetRole(1, 'admin')).toEqual({ id: 1, email: 'a@college.edu', role: 'admin' })
+    expect(await mock.adminSetRole(1, 'admin')).toEqual({ id: 1, email: 'a@college.edu', role: 'admin', onboarded: false })
     saveSession({ token: 'mock-token-for-a@college.edu', email: 'a@college.edu' })
     expect((await mock.getMe()).role).toBe('admin')
     await expect(mock.adminListUsers()).resolves.toHaveLength(2)
@@ -350,5 +350,97 @@ describe('ask', () => {
     await expect(mock.ask('   ')).rejects.toMatchObject({ status: 422 })
     clearSession()
     await expect(mock.ask('anything')).rejects.toMatchObject({ status: 401 })
+  })
+})
+
+describe('profile and onboarding', () => {
+  beforeEach(() => signUp('a@college.edu'))
+
+  it('starts not onboarded, with an empty profile', async () => {
+    expect((await mock.getMe()).onboarded).toBe(false)
+    expect(await mock.getMyProfile()).toEqual({})
+  })
+
+  it('saves the whole profile and marks the account onboarded, even for {}', async () => {
+    const profile = {
+      categories: ['arts'], subcategories: ['film-screening'], tags: ['free'], sources: ['harvard_gazette'],
+      about: 'Junior.', interests: ['jazz'],
+    }
+    expect(await mock.putMyProfile(profile)).toEqual(profile)
+    expect(await mock.getMyProfile()).toEqual(profile)
+    expect((await mock.getMe()).onboarded).toBe(true)
+    // PUT replaces: {} clears the profile but the account stays onboarded.
+    expect(await mock.putMyProfile({})).toEqual({})
+    expect(await mock.getMyProfile()).toEqual({})
+    expect((await mock.getMe()).onboarded).toBe(true)
+  })
+
+  it('answers 422 to a slug the taxonomy lacks, an unknown key or an overfull field, and stores nothing', async () => {
+    await expect(mock.putMyProfile({ tags: ['free-food'] })).rejects.toMatchObject({ status: 422 }) // the extractor's word, not the taxonomy's
+    await expect(mock.putMyProfile({ categories: ['film-screening'] })).rejects.toMatchObject({ status: 422 }) // a subcategory, wrong kind
+    await expect(mock.putMyProfile({ nickname: 'x' })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.putMyProfile({ interests: Array.from({ length: 11 }, (_, i) => `i${i}`) })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.putMyProfile({ about: 'x'.repeat(301) })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.putMyProfile({ sources: ['a', 'a'] })).rejects.toMatchObject({ status: 422 })
+    expect((await mock.getMe()).onboarded).toBe(false)
+    expect(await mock.getMyProfile()).toEqual({})
+  })
+
+  it('keeps an unknown source, since targets come and go', async () => {
+    await expect(mock.putMyProfile({ sources: ['harvard_hsph'] })).resolves.toEqual({ sources: ['harvard_hsph'] })
+  })
+
+  it('keeps each account apart and needs a session', async () => {
+    await mock.putMyProfile({ categories: ['arts'] })
+    await signUp('b@college.edu')
+    expect(await mock.getMyProfile()).toEqual({})
+    expect((await mock.getMe()).onboarded).toBe(false)
+    clearSession()
+    await expect(mock.getMyProfile()).rejects.toMatchObject({ status: 401 })
+    await expect(mock.putMyProfile({})).rejects.toMatchObject({ status: 401 })
+  })
+})
+
+describe('Scout picks (POST /me/picks)', () => {
+  beforeEach(() => signUp('a@college.edu'))
+
+  it('needs a profile and a count from 1 to 10', async () => {
+    await expect(mock.scoutPicks()).rejects.toMatchObject({ status: 422 })
+    await mock.putMyProfile({ interests: ['music'] })
+    await expect(mock.scoutPicks({ count: 0 })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.scoutPicks({ count: 11 })).rejects.toMatchObject({ status: 422 })
+    clearSession()
+    await expect(mock.scoutPicks()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('picks the fixture events that match the profile, with a reason each, in the contract shape', async () => {
+    await mock.putMyProfile({ interests: ['music'], categories: ['social'] })
+    const body = await mock.scoutPicks({ count: 5 })
+    expect(body).toMatchObject({ requested: 5 })
+    expect(body.candidates).toBeGreaterThan(0)
+    expect(new Date(body.generated_at).toString()).not.toBe('Invalid Date')
+    expect(body.picks.length).toBeGreaterThan(0)
+    expect(body.picks.length).toBeLessThanOrEqual(5)
+    for (const pick of body.picks) {
+      expect(pick.event).toHaveProperty('id')
+      expect(pick.event).toHaveProperty('rsvp_status')
+      expect(pick.reason).toMatch(/\.$/)
+      const text = `${pick.event.title} ${pick.event.description ?? ''} ${pick.event.tags.join(' ')} ${pick.event.category}`.toLowerCase()
+      expect(text.includes('music') || pick.event.category === 'social').toBe(true)
+    }
+    // The best first: a music event that is also social outranks a social one that is not.
+    const first = body.picks[0]
+    expect(`${first.event.title} ${first.event.description ?? ''} ${first.event.tags.join(' ')}`.toLowerCase()).toContain('music')
+    expect((await mock.scoutPicks({ count: 1 })).picks).toHaveLength(1)
+  })
+
+  it('leaves out what the user turned down or is already going to', async () => {
+    await mock.putMyProfile({ categories: ['social'] })
+    const [first, second] = (await mock.scoutPicks({ count: 5 })).picks.map((p) => p.event.id)
+    await mock.setRsvp(first, 'going')
+    await mock.recordInteraction(second, 'dislike')
+    const ids = (await mock.scoutPicks({ count: 5 })).picks.map((p) => p.event.id)
+    expect(ids).not.toContain(first)
+    expect(ids).not.toContain(second)
   })
 })

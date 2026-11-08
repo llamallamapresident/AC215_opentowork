@@ -5,12 +5,18 @@
 // on come back as EventCards and show as the usual tiles, with the panel, so I'm Going
 // and the heart work here too. The answer can hold line breaks (.ask-text is pre-line).
 //
+// When no model is behind the gateway (llm-service in stub mode, or unreachable) the
+// backend answers 503. The page then does what the mock does: the upcoming events whose
+// words match the question (filters.js wordMatches), said plainly as a word match, so
+// the user gets something and never the gateway's own message.
+//
 // The page is /chat, not /ask: behind the Kubernetes Ingress the /ask prefix goes to the
 // backend API (k8s/60-ingress.yaml), so a page at /ask would never reach the app on a reload.
 import { useState } from 'react'
 import api from '../api.js'
 import EventList from '../components/EventList.jsx'
 import EventPanel, { useOpenEvent } from '../components/EventPanel.jsx'
+import { wordMatches } from '../filters.js'
 import { withViewTransition } from '../motion.js'
 
 const EXAMPLES = [
@@ -21,7 +27,8 @@ const EXAMPLES = [
 
 export default function Ask() {
   const [question, setQuestion] = useState('')
-  // The last answered question, its answer, and the events the answer relied on.
+  // The last answered question, its answer, and the events the answer relied on; or,
+  // with no model to answer, the question and the events whose words match it.
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -36,9 +43,20 @@ export default function Ask() {
     setError(null)
     try {
       const { answer, events: found } = await api.ask(asked)
-      withViewTransition(() => setResult({ question: asked, answer, events: found }))
+      withViewTransition(() => setResult({ question: asked, answer, events: found, matched: false }))
     } catch (err) {
-      setError(err.message)
+      if (err.status !== 503) {
+        setError(err.message)
+      } else {
+        // No model right now. A word match over the feed instead of an answer.
+        try {
+          const { events: feed } = await api.getFeed()
+          const found = wordMatches(feed, asked)
+          withViewTransition(() => setResult({ question: asked, answer: null, events: found, matched: true }))
+        } catch (inner) {
+          setError(inner.message)
+        }
+      }
     } finally {
       setBusy(false)
     }
@@ -59,10 +77,14 @@ export default function Ask() {
     })
   }
 
+  const count = result?.events.length ?? 0
   const basedOn = !result ? null
-    : result.events.length === 0 ? 'No event in the feed was a match.'
-    : result.events.length === 1 ? 'Based on this event:'
-    : `Based on these ${result.events.length} events:`
+    : result.matched ? (count === 0 ? 'Nothing upcoming mentions those words.' : `${count} upcoming event${count === 1 ? '' : 's'} mention${count === 1 ? 's' : ''} them:`)
+    : count === 0 ? 'No event in the feed was a match.'
+    : count === 1 ? 'Based on this event:'
+    : `Based on these ${count} events:`
+  // What stands in for an answer while no model is connected.
+  const matchedNote = 'The part of Yardbird that writes answers is not connected right now, so this is a plain word match over the upcoming events instead.'
 
   return (
     <>
@@ -112,7 +134,7 @@ export default function Ask() {
           {result && (
             <section className="ask-answer fade-in" aria-live="polite">
               <p className="ask-question muted">You asked: {result.question}</p>
-              <p className="ask-text">{result.answer}</p>
+              <p className="ask-text">{result.matched ? matchedNote : result.answer}</p>
               <p className="muted small">{basedOn}</p>
             </section>
           )}

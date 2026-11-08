@@ -48,6 +48,35 @@ export function matchesQuery(event, query) {
   return words.every((word) => text.includes(word))
 }
 
+// Words a question is made of that say nothing about an event, dropped before matching
+// so "any talks next week?" is looked up as "talks" and "week", not "any".
+const STOP_WORDS = new Set([
+  'a', 'an', 'the', 'any', 'some', 'is', 'are', 'there', 'this', 'that', 'these', 'those', 'for', 'to', 'of',
+  'in', 'on', 'at', 'with', 'and', 'or', 'what', 'which', 'where', 'when', 'how', 'who', 'me', 'i', 'my', 'we',
+  'can', 'could', 'do', 'does', 'about', 'something', 'anything', 'events', 'event', 'going', 'happening',
+])
+
+/**
+ * The events whose searchable text holds the question's words, most matches first and
+ * soonest among equals: what the Ask page shows when no model is behind /ask (a 503),
+ * the way the mock answers. Stop words are dropped; one real word is enough to match.
+ */
+export function wordMatches(events, question, limit = 12) {
+  const words = queryWords(question)
+    .map((word) => word.replace(/[^\p{L}\p{N}]+/gu, ''))
+    .filter((word) => word.length > 1 && !STOP_WORDS.has(word))
+  if (words.length === 0) return []
+  return (events ?? [])
+    .map((event) => {
+      const text = searchText(event)
+      return { event, hits: words.filter((word) => text.includes(word)).length }
+    })
+    .filter(({ hits }) => hits > 0)
+    .sort((a, b) => b.hits - a.hits || new Date(a.event.start_time) - new Date(b.event.start_time))
+    .slice(0, limit)
+    .map(({ event }) => event)
+}
+
 // --- Tags ------------------------------------------------------------------------------
 
 // Said by the date line or the Multi-day page already; not worth filtering by.

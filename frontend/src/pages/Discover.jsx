@@ -12,6 +12,9 @@
 //
 // Cards without an image (most of them) get deterministic aurora art seeded by the
 // event (art.js); cards with one get the photo under a gradient scrim.
+//
+// The deck itself (Deck, below) is shared: AI Recommendations (pages/Scout.jsx) shows the
+// day's picks as the same cards, with a marker on each and the model's reason as the why.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../api.js'
@@ -43,6 +46,7 @@ export const REASON_LABEL = {
   'held-back': 'Held back',
   soon: 'Soon',
   explore: 'Worth a look',
+  ai: 'Picked for you', // the AI Recommendations deck (pages/Scout.jsx, picks.js)
 }
 export const reasonLabel = (reason) => REASON_LABEL[reason] ?? null
 
@@ -165,14 +169,26 @@ export function barAfter(bar, action) {
   }
 }
 
-export default function Discover() {
-  const { events, error, replaceEvent, setList } = useEventList('feed', () => api.getFeed().then((page) => page.events))
-  const acted = useRef(new Set()) // event ids touched this visit: no pass for these, and they stay in the deck
-  // Multi-day events read poorly as a single swipe (they have their own page), and
-  // decided cards belong to My list, so the deck is the rest in the backend's ranked order.
+/**
+ * The deck itself: the cards one per slide, the decisions, the sheets, the keyboard.
+ * Discover feeds it the ranked feed; AI Recommendations (pages/Scout.jsx) feeds it the
+ * day's picks. `events` is the page's list, already without what the page keeps out;
+ * with `hideDecidedCards` the deck also drops what the user has decided on
+ * (hideDecided), except cards touched this visit, which `acted` (a Set of ids the page
+ * may own) remembers. `onDecision` fires after every like, unlike, going, dislike or
+ * undo (Discover's retune); `onActiveIndex` reports the slide in view. `chip(event)`
+ * adds a marker to a card's chip row, `end` is the last slide's content, and
+ * `empty({ allDecided })` is what shows when no card is left.
+ */
+export function Deck({
+  events, replaceEvent, acted: actedProp, hideDecidedCards = false,
+  onDecision, onActiveIndex, chip, end, empty,
+}) {
+  const ownActed = useRef(new Set())
+  const acted = actedProp ?? ownActed.current // event ids touched this visit: no pass for these, and they stay in the deck
   const deck = useMemo(
-    () => hideDecided((events ?? []).filter((e) => !isMultiDay(e)), acted.current),
-    [events],
+    () => (hideDecidedCards ? hideDecided(events ?? [], acted) : (events ?? [])),
+    [events, hideDecidedCards, acted],
   )
   const allDecided = Boolean(events && events.length > 0 && deck.length === 0)
 
@@ -180,13 +196,168 @@ export default function Discover() {
   const [active, setActive] = useState(0)
   const [expandedId, setExpandedId] = useState(null)
   const [bar, setBar] = useState(null) // the RSVP bar: {id, phase: 'offer'|'saved'}
+
+  // The bar excuses itself: a missed offer should not nag.
+  useEffect(() => {
+    if (!bar) return undefined
+    const t = setTimeout(() => setBar((b) => barAfter(b, { type: 'dismiss' })), bar.phase === 'offer' ? 6000 : 4000)
+    return () => clearTimeout(t)
+  }, [bar])
+
+  function onScroll() {
+    const el = deckRef.current
+    if (!el) return
+    const index = Math.max(0, Math.round(el.scrollTop / el.clientHeight))
+    setActive(index)
+    onActiveIndex?.(index)
+  }
+
+  function advance(from) {
+    const next = deckRef.current?.children[from + 1]
+    next?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' })
+  }
+
+  function touched(event) {
+    acted.add(event.id)
+  }
+
+  async function like(event, burstFrom = null) {
+    touched(event)
+    if (event.liked) return // a second right-swipe has nothing to add
+    replaceEvent(event.id, { ...event, liked: true })
+    setBar((b) => barAfter(b, { type: 'liked', id: event.id }))
+    try {
+      await api.recordInteraction(event.id, 'like')
+      if (burstFrom) celebrate(burstFrom, 'going')
+      onDecision?.()
+    } catch {
+      replaceEvent(event.id, event) // flip the heart back; never an error state here
+      setBar((b) => barAfter(b, { type: 'left', id: event.id }))
+    }
+  }
+
+  async function unlike(event) {
+    touched(event)
+    replaceEvent(event.id, { ...event, liked: false })
+    setBar((b) => barAfter(b, { type: 'left', id: event.id }))
+    try {
+      await toggleInterest(event) // liked -> sends the withdrawing skip
+      onDecision?.()
+    } catch {
+      replaceEvent(event.id, event)
+    }
+  }
+
+  async function going(event, burstFrom = null) {
+    touched(event)
+    try {
+      replaceEvent(event.id, await mustGo(event)) // RSVP going + like: it lands on My list
+      setBar((b) => barAfter(b, { type: 'going', id: event.id }))
+      if (burstFrom) celebrate(burstFrom, 'going')
+      onDecision?.()
+    } catch {
+      /* the offer stays; pressing again retries */
+    }
+  }
+
+  async function dislike(event) {
+    touched(event)
+    setBar((b) => barAfter(b, { type: 'left', id: event.id }))
+    try {
+      replaceEvent(event.id, await notForMe(event))
+      onDecision?.()
+    } catch {
+      /* keep the card as it was */
+    }
+  }
+
+  async function undo(event) {
+    try {
+      replaceEvent(event.id, await undoNotForMe(event))
+      onDecision?.()
+    } catch {
+      /* the overlay stays; pressing again retries */
+    }
+  }
+
+  function expand(event) {
+    touched(event)
+    if (expandedId !== event.id) recordSignal({ event_id: event.id, kind: 'detail', surface: 'deck' })
+    setExpandedId(toggleExpanded(expandedId, event.id))
+  }
+
+  // The whole deck works from the keyboard: arrows decide and move, Enter toggles details.
+  useEffect(() => {
+    function onKey(e) {
+      const event = deck[active]
+      if (!event) return
+      if (e.key === 'ArrowRight') like(event)
+      else if (e.key === 'ArrowLeft') dislike(event)
+      else if (e.key === 'ArrowDown') advance(active)
+      else if (e.key === 'ArrowUp') advance(active - 2)
+      else if (e.key === 'Enter') expand(event)
+      else if (e.key === 'Escape') setExpandedId(null)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deck, active, expandedId])
+
+  if (deck.length === 0) return empty ? empty({ allDecided }) : null
+
+  return (
+    <div className="deck" ref={deckRef} onScroll={onScroll}>
+      {deck.map((event, i) => (
+        <div className="deck-slide" key={event.id}>
+          <DeckCard
+            event={event}
+            position={i}
+            expanded={expandedId === event.id}
+            bar={bar?.id === event.id ? bar : null}
+            acted={acted}
+            chip={chip?.(event)}
+            onLike={like}
+            onUnlike={unlike}
+            onGoing={going}
+            onDislike={dislike}
+            onUndo={undo}
+            onExpand={expand}
+            onCollapse={() => setExpandedId(null)}
+            onDone={() => advance(i)}
+            onNext={() => advance(i)}
+          />
+        </div>
+      ))}
+      {/* The end of the deck: everything here has been seen. */}
+      <div className="deck-slide" aria-hidden="true">
+        <div className="deck-card deck-end">
+          {end ?? (
+            <>
+              <BirdIcon size={44} />
+              <p className="muted">You're all caught up.</p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default function Discover() {
+  const { events, error, replaceEvent, setList } = useEventList('feed', () => api.getFeed().then((page) => page.events))
+  const acted = useRef(new Set()) // event ids touched this visit (the Deck adds to it; the retune reads it)
+  // Multi-day events read poorly as a single swipe (they have their own page), and
+  // decided cards belong to My list (the Deck hides them), so the deck is the rest in
+  // the backend's ranked order.
+  const deckEvents = useMemo(() => (events ?? []).filter((e) => !isMultiDay(e)), [events])
   const [tuned, setTuned] = useState(false) // the "✦ Tuned for you" cue, briefly
 
   // What the retune reads when its timer fires (state captured at schedule time is stale).
   const eventsRef = useRef(events)
   eventsRef.current = events
-  const activeRef = useRef(active)
-  activeRef.current = active
+  const activeRef = useRef(0)
   const retuneTimer = useRef(null)
   const latest = useRef(createLatest())
 
@@ -222,111 +393,6 @@ export default function Discover() {
     return () => clearTimeout(t)
   }, [tuned])
 
-  // The bar excuses itself: a missed offer should not nag.
-  useEffect(() => {
-    if (!bar) return undefined
-    const t = setTimeout(() => setBar((b) => barAfter(b, { type: 'dismiss' })), bar.phase === 'offer' ? 6000 : 4000)
-    return () => clearTimeout(t)
-  }, [bar])
-
-  function onScroll() {
-    const el = deckRef.current
-    if (el) setActive(Math.max(0, Math.round(el.scrollTop / el.clientHeight)))
-  }
-
-  function advance(from) {
-    const next = deckRef.current?.children[from + 1]
-    next?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' })
-  }
-
-  function touched(event) {
-    acted.current.add(event.id)
-  }
-
-  async function like(event, burstFrom = null) {
-    touched(event)
-    if (event.liked) return // a second right-swipe has nothing to add
-    replaceEvent(event.id, { ...event, liked: true })
-    setBar((b) => barAfter(b, { type: 'liked', id: event.id }))
-    try {
-      await api.recordInteraction(event.id, 'like')
-      if (burstFrom) celebrate(burstFrom, 'going')
-      scheduleRetune()
-    } catch {
-      replaceEvent(event.id, event) // flip the heart back; never an error state here
-      setBar((b) => barAfter(b, { type: 'left', id: event.id }))
-    }
-  }
-
-  async function unlike(event) {
-    touched(event)
-    replaceEvent(event.id, { ...event, liked: false })
-    setBar((b) => barAfter(b, { type: 'left', id: event.id }))
-    try {
-      await toggleInterest(event) // liked -> sends the withdrawing skip
-      scheduleRetune()
-    } catch {
-      replaceEvent(event.id, event)
-    }
-  }
-
-  async function going(event, burstFrom = null) {
-    touched(event)
-    try {
-      replaceEvent(event.id, await mustGo(event)) // RSVP going + like: it lands on My list
-      setBar((b) => barAfter(b, { type: 'going', id: event.id }))
-      if (burstFrom) celebrate(burstFrom, 'going')
-      scheduleRetune()
-    } catch {
-      /* the offer stays; pressing again retries */
-    }
-  }
-
-  async function dislike(event) {
-    touched(event)
-    setBar((b) => barAfter(b, { type: 'left', id: event.id }))
-    try {
-      replaceEvent(event.id, await notForMe(event))
-      scheduleRetune()
-    } catch {
-      /* keep the card as it was */
-    }
-  }
-
-  async function undo(event) {
-    try {
-      replaceEvent(event.id, await undoNotForMe(event))
-      scheduleRetune()
-    } catch {
-      /* the overlay stays; pressing again retries */
-    }
-  }
-
-  function expand(event) {
-    touched(event)
-    if (expandedId !== event.id) recordSignal({ event_id: event.id, kind: 'detail', surface: 'deck' })
-    setExpandedId(toggleExpanded(expandedId, event.id))
-  }
-
-  // The whole deck works from the keyboard: arrows decide and move, Enter toggles details.
-  useEffect(() => {
-    function onKey(e) {
-      const event = deck[active]
-      if (!event) return
-      if (e.key === 'ArrowRight') like(event)
-      else if (e.key === 'ArrowLeft') dislike(event)
-      else if (e.key === 'ArrowDown') advance(active)
-      else if (e.key === 'ArrowUp') advance(active - 2)
-      else if (e.key === 'Enter') expand(event)
-      else if (e.key === 'Escape') setExpandedId(null)
-      else return
-      e.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deck, active, expandedId])
-
   return (
     <div className="deck-page">
       {/* The page title exists for the transition and screen readers; the deck is the page. */}
@@ -337,48 +403,27 @@ export default function Discover() {
       {!events && !error && <p className="muted loading deck-note">Loading…</p>}
       {/* The order ahead just changed to follow the user's decisions. Brief, factual. */}
       {tuned && <div className="deck-tuned" role="status">✦ Tuned for you</div>}
-      {events && deck.length === 0 && (
-        <div className="deck-empty fade-in">
-          <BirdIcon size={44} />
-          {allDecided ? (
-            <p className="muted">
-              You've decided on everything here. <Link to="/catalog" viewTransition>Browse the Catalog \u2192</Link>
-            </p>
-          ) : (
-            <p className="muted">Nothing upcoming. Check back later.</p>
-          )}
-        </div>
-      )}
-      {deck.length > 0 && (
-        <div className="deck" ref={deckRef} onScroll={onScroll}>
-          {deck.map((event, i) => (
-            <div className="deck-slide" key={event.id}>
-              <DeckCard
-                event={event}
-                position={i}
-                expanded={expandedId === event.id}
-                bar={bar?.id === event.id ? bar : null}
-                acted={acted.current}
-                onLike={like}
-                onUnlike={unlike}
-                onGoing={going}
-                onDislike={dislike}
-                onUndo={undo}
-                onExpand={expand}
-                onCollapse={() => setExpandedId(null)}
-                onDone={() => advance(i)}
-                onNext={() => advance(i)}
-              />
-            </div>
-          ))}
-          {/* The end of the deck: everything upcoming has been seen. */}
-          <div className="deck-slide" aria-hidden="true">
-            <div className="deck-card deck-end">
+      {events && (
+        <Deck
+          events={deckEvents}
+          replaceEvent={replaceEvent}
+          acted={acted.current}
+          hideDecidedCards
+          onDecision={scheduleRetune}
+          onActiveIndex={(i) => { activeRef.current = i }}
+          empty={({ allDecided }) => (
+            <div className="deck-empty fade-in">
               <BirdIcon size={44} />
-              <p className="muted">You're all caught up.</p>
+              {allDecided ? (
+                <p className="muted">
+                  You've decided on everything here. <Link to="/catalog" viewTransition>Browse the Catalog \u2192</Link>
+                </p>
+              ) : (
+                <p className="muted">Nothing upcoming. Check back later.</p>
+              )}
             </div>
-          </div>
-        </div>
+          )}
+        />
       )}
     </div>
   )
@@ -394,7 +439,7 @@ const STATUS_CHIP = {
 }
 
 function DeckCard({
-  event, position, expanded, bar, acted,
+  event, position, expanded, bar, acted, chip = null,
   onLike, onUnlike, onGoing, onDislike, onUndo, onExpand, onCollapse, onDone, onNext,
 }) {
   const ref = useRef(null)
@@ -615,6 +660,7 @@ function DeckCard({
               {status.label}
             </span>
           )}
+          {chip}
         </span>
         {event.source_url && (
           <a

@@ -14,9 +14,35 @@
   --danger: #ff6b6b;
   --heart: #ff5c7a;           /* I'm interested */
   --maybe: #ffc145;           /* Maybe I'll Go */
+  --topbar-bg: rgba(19, 20, 22, 0.9);
+  --pill: rgba(255, 255, 255, 0.07);      /* the nav's active highlight, translucent over the link text */
+  --accent-text: #ffd0d8;                 /* text on a crimson-tinted chip: a picked tag, a chosen filter */
+  --accent-bg: rgba(165, 28, 48, 0.25);
+  --accent-bg-strong: rgba(165, 28, 48, 0.4);
+  --accent-border: rgba(165, 28, 48, 0.8);
   --radius: 12px;
   --page-width: 960px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+
+/* Light mode: theme.js puts data-theme on <html>. Only the tokens change. The deck's
+   poster art and its scrims keep their own dark palette, since they sit over imagery. */
+:root[data-theme="light"] {
+  --bg: #f4f4f6;
+  --surface: #ffffff;
+  --surface-hover: #ebecef;
+  --border: #d7d9de;
+  --text: #17191d;
+  --muted: #5d6470;
+  --danger: #c0392b;
+  --topbar-bg: rgba(244, 244, 246, 0.9);
+  --pill: rgba(0, 0, 0, 0.06);
+  --accent-text: #8f1527;
+  --accent-bg: rgba(165, 28, 48, 0.1);
+  --accent-bg-strong: rgba(165, 28, 48, 0.2);
+  --accent-border: rgba(165, 28, 48, 0.45);
+  color-scheme: light;
 }
 
 /* Base */
@@ -41,7 +67,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 /* Top bar */
 .topbar {
   position: sticky; top: 0; z-index: 10;
-  background: rgba(19, 20, 22, 0.9);
+  background: var(--topbar-bg);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
@@ -51,12 +77,15 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .brand img { width: 28px; height: 28px; }
-.nav { display: flex; gap: 4px; }
+/* Links never wrap; short of room (a narrow window, a phone) the nav scrolls sideways
+   under the thumb instead, with no scrollbar, and Settings stays in view on the right. */
+.nav { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
 /* isolation: the active link's pill (z-index -1) sits behind its text, not the top bar. */
-.nav a { position: relative; isolation: isolate; padding: 6px 12px; border-radius: 8px; color: var(--muted); }
+.nav a { position: relative; isolation: isolate; padding: 6px 12px; border-radius: 8px; color: var(--muted); white-space: nowrap; }
 .nav a:hover { color: var(--text); background: var(--surface-hover); }
 .nav a.active { color: var(--text); }
-.nav-pill { position: absolute; inset: 0; z-index: -1; border-radius: 8px; background: rgba(255, 255, 255, 0.07); } /* translucent: it slides over the link text */
+.nav-pill { position: absolute; inset: 0; z-index: -1; border-radius: 8px; background: var(--pill); } /* translucent: it slides over the link text */
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
 .topbar-right span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 600px) {
@@ -206,10 +235,10 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 .tag.tag-choice:hover { color: var(--text); border-color: var(--muted); background: var(--surface-hover); }
 .tag.tag-selected {
   display: inline-flex; align-items: center; gap: 6px;
-  color: #ffd0d8; border-color: rgba(165, 28, 48, 0.7); background: rgba(165, 28, 48, 0.22);
+  color: var(--accent-text); border-color: var(--accent-border); background: var(--accent-bg);
   animation: pop-in 280ms var(--ease) both;
 }
-.tag.tag-selected:hover { background: rgba(165, 28, 48, 0.4); }
+.tag.tag-selected:hover { background: var(--accent-bg-strong); }
 /* The active filters take their own line at the bottom of the toolbar (FilterChips.jsx). */
 .filter-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .filter-chips .link-button { font-size: 13px; color: var(--muted); }
@@ -357,7 +386,7 @@ button.tag { font: inherit; font-size: 13px; line-height: 1.4; padding: 3px 10px
 .day-header:first-child { margin-top: 0; }
 .day-header { scroll-margin-top: 64px; } /* lands under the top bar after Jump to day */
 .day-flash h2 { animation: day-flash 1400ms var(--ease) 250ms; }
-@keyframes day-flash { 0%, 40% { color: #ff8da1; text-shadow: 0 0 18px rgba(165, 28, 48, 0.9); } }
+@keyframes day-flash { 0%, 40% { color: var(--accent-text); text-shadow: 0 0 18px rgba(165, 28, 48, 0.9); } }
 .day-header h2 { margin: 0; font-size: 18px; }
 .day-subtitle { color: var(--muted); font-size: 14px; }
 .day-count { margin-left: auto; color: var(--muted); font-size: 13px; }
@@ -569,7 +598,7 @@ a.fact-main:hover { text-decoration: underline; }
 .interest-btn svg { color: var(--muted); transition: color var(--quick) ease; }
 .interest-btn.on { border-color: rgba(255, 92, 122, 0.45); background: rgba(255, 92, 122, 0.12); }
 .interest-btn.on svg { color: var(--heart); }
-.btn-outline { border-color: var(--crimson); color: #ff8da1; }
+.btn-outline { border-color: var(--crimson); color: var(--accent-text); }
 .section { margin-bottom: 22px; }
 .section h3 { margin: 0 0 6px; font-size: 15px; }
 .section p { margin: 0; white-space: pre-line; line-height: 1.55; }
@@ -1003,3 +1032,94 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
   .deck-card { transition: none; }
   .deck-details, .deck-why { animation: none; }
 }
+
+/* Onboarding (/welcome) and the profile page (/profile): the questionnaire's pickers.
+   A pick is a pill that is on or off; a category pick reveals its subcategories under it. */
+.wizard { width: 100%; max-width: 640px; }
+.wizard-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.wizard .eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.wizard h1 { margin: 0 0 4px; font-size: 22px; }
+.wizard .subtitle { margin: 0 0 18px; color: var(--muted); }
+.steps { display: flex; gap: 6px; list-style: none; margin: 0 0 16px; padding: 0; }
+.steps li { flex: 1; height: 4px; border-radius: 999px; background: var(--border); transition: background-color var(--move) var(--ease); }
+.steps li.done { background: rgba(165, 28, 48, 0.55); }
+.steps li.current { background: var(--crimson); }
+.wizard-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 22px; }
+.wizard .form-error { margin: 12px 0 0; }
+
+.pick-groups { display: flex; flex-direction: column; gap: 10px; }
+.pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick-subs { margin: 8px 0 2px 14px; padding-left: 12px; border-left: 2px solid var(--border); animation: pick-reveal 240ms var(--ease) both; }
+@keyframes pick-reveal { from { opacity: 0; transform: translateY(-4px); } }
+.pick-heading { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.pick-group + .pick-group .pick-heading { margin-top: 4px; }
+.pick {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font: inherit; font-size: 14px; line-height: 1.3; cursor: pointer;
+  transition: background-color var(--quick) ease, border-color var(--quick) ease, color var(--quick) ease;
+}
+.pick:hover { border-color: var(--muted); background: var(--surface-hover); }
+.pick.on { color: var(--accent-text); border-color: var(--accent-border); background: var(--accent-bg); }
+.pick.on:hover { background: var(--accent-bg-strong); }
+.pick:disabled { opacity: 0.45; cursor: default; }
+.pick:disabled:hover { border-color: var(--border); background: var(--surface); }
+.pick svg { flex: none; }
+.pick-small { padding: 4px 10px; font-size: 13px; }
+.pick-category { font-weight: 600; }
+.words .field:last-child { margin-bottom: 0; }
+
+.profile-form { display: flex; flex-direction: column; }
+.profile-section { padding: 18px 0 22px; border-top: 1px solid var(--border); }
+.profile-section h2 { margin: 0 0 2px; font-size: 17px; }
+.profile-section > .muted { margin: 0 0 12px; font-size: 14px; }
+.profile-section .field input { background: var(--surface); }
+.profile-form .form-actions { display: flex; align-items: center; gap: 12px; padding-top: 4px; }
+.profile-form .form-error { margin: 0 0 12px; }
+
+/* The settings menu (Layout.jsx SettingsMenu): the account's email, the theme, the
+   profile and the questionnaire, sign out. On a phone the button is the gear alone. */
+.topbar-settings { gap: 6px; }
+.dropdown-open > .topbar-settings { color: var(--text); }
+.settings-menu { width: 260px; padding: 6px; }
+.menu-email {
+  margin: 0 0 4px; padding: 8px 10px 10px; font-size: 13px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--border);
+}
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px 8px; font-size: 14px; }
+.menu-row-label { color: var(--muted); }
+.mode-switch-inline { margin: 0; }
+.menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 14px; text-align: left;
+  transition: background-color var(--quick) ease;
+}
+.menu-item:hover { background: var(--surface-hover); }
+.menu-item svg { color: var(--muted); flex: none; }
+.menu-item-last { margin-top: 4px; }
+@media (max-width: 600px) {
+  .topbar-settings-label { display: none; }
+}
+
+/* AI Recommendations (pages/Scout.jsx): the Discover deck with a marker on every card.
+   The marker shimmers once in a while, since it is the one thing that says this deck
+   is the AI's; the fallback's marker is a plain chip. */
+.deck-ai {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; text-transform: none; color: #fff; white-space: nowrap;
+  background: linear-gradient(110deg, rgba(165, 28, 48, 0.92) 0%, rgba(255, 150, 110, 0.92) 45%, rgba(165, 28, 48, 0.92) 90%);
+  background-size: 220% 100%; animation: shimmer 3.2s linear infinite;
+  box-shadow: 0 0 16px rgba(255, 150, 110, 0.35);
+}
+.deck-ai svg { flex: none; }
+.deck-ai-plain { background: rgba(255, 255, 255, 0.16); animation: none; box-shadow: none; font-weight: 500; }
+@keyframes shimmer { to { background-position: -220% 0; } }
+/* Why the deck is not the AI's picks: a pill under the chip row, like the tuned cue, but it stays. */
+.deck-banner {
+  position: fixed; top: 118px; left: 50%; transform: translateX(-50%); z-index: 5;
+  max-width: calc(100vw - 32px); padding: 6px 14px; border-radius: 999px;
+  font-size: 13px; font-weight: 500; color: #fff; background: rgba(10, 11, 13, 0.72); backdrop-filter: blur(10px);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.deck-end-link { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .deck-ai { animation: none; } }

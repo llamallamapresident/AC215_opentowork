@@ -11,6 +11,8 @@ is everything around it that does:
                       equals, which is plain soonest-first for a user with no history
     rebuild / check   the totals recomputed from the history tables, and the proof that
                       the incremental ones agree with them
+    profile_changed   after PUT /me/profile: that user's totals rebuilt, so the new
+                      profile's picks count and the old one's no longer do
 
     python -m app.ranking --check [--user N]     compare stored totals with a rebuild; exit 1 on a mismatch
     python -m app.ranking --rebuild [--user N]   recompute the totals from the history and store them
@@ -24,7 +26,9 @@ the taxonomy slugs (event_effective_tags). The taxonomy slugs were originally ke
 (2026-10-29); they were poured in with the engagement work because keywords are empty
 while llm-service is in stub mode, and the rule tags are all an event has then — see
 docs/decisions/0006-engagement-signals.md. Implicit engagement enters the same totals
-as pseudo-outcomes (app/signals.py); rebuild and check cover both.
+as pseudo-outcomes (app/signals.py), and so does the onboarding questionnaire
+(users.profile: one pseudo-outcome whose bag is every pick, PROFILE_* below);
+rebuild and check cover all three.
 """
 from __future__ import annotations
 
@@ -604,6 +608,32 @@ def _is_decided(row: dict) -> bool:
 
 # Every pair with implicit signals, with its explicit outcome (if any) joined on, so
 # one query says both what the engagement was and whether an explicit action owns it.
+# The onboarding questionnaire (users.profile, contracts/profile.schema.json) enters the
+# totals as ONE implicit pseudo-outcome whose bag is every pick: the taxonomy slugs as
+# they are, the sources as `source:<id>`. One outcome rather than one per pick, so the
+# picks shape the user's tag tastes without defining their typical reaction (the
+# user-level sums barely move). Dated at the save, so it decays like any other evidence
+# and the user's own behaviour takes over as it accumulates; saving the profile again
+# refreshes it. The text fields say nothing to the ranking. These two knobs are the whole
+# say the profile has: the place to tune.
+PROFILE_VALUE = 1.0        # the top of the implicit channel's [-1, 1]: the user said so
+PROFILE_CONFIDENCE = 1.0   # counted as a whole outcome, like an explicit decision
+PROFILE_SQL = """
+SELECT id AS user_id, profile, profile_at FROM users
+WHERE profile_at IS NOT NULL AND profile <> '{}'::jsonb
+  AND (%(user_id)s::int IS NULL OR id = %(user_id)s)
+ORDER BY id
+"""
+
+
+def profile_bag(profile: dict) -> list[str]:
+    """A profile's picks as the flat bag the totals speak: taxonomy slugs as they are,
+    sources as `source:<id>`. Empty when the profile holds only words."""
+    picks = [*profile.get("categories", ()), *profile.get("subcategories", ()), *profile.get("tags", ())]
+    picks += [SOURCE_PREFIX + source for source in profile.get("sources", ())]
+    return sorted(set(picks))
+
+
 IMPLICIT_SQL = f"""
 SELECT {_PAIR_COLUMNS}, ps.impressions, ps.dwell_ms, ps.details, ps.links, ps.passes,
        ps.rank_sum, ps.rank_n, ps.last_at
@@ -617,11 +647,12 @@ ORDER BY p.user_id, p.event_id
 
 def value_history(conn, user_id: int | None = None, weights: dict | None = None):
     """Everything the totals are made of, {user_id: [(value, when, confidence, bag)]}:
-    the explicit outcomes (latest action per pair, confidence 1) and, for pairs no
-    explicit outcome owns, the implicit pseudo-outcome from the pair's aggregates
-    under the current engagement weights. Also returns, for every pair with
-    signals, what its applied_* columns should say ({(user, event): (v, conf, at)
-    or None}), so a rebuild can leave them in sync."""
+    the explicit outcomes (latest action per pair, confidence 1), for pairs no
+    explicit outcome owns the implicit pseudo-outcome from the pair's aggregates
+    under the current engagement weights, and the profile's picks as one more
+    pseudo-outcome (PROFILE_SQL). Also returns, for every pair with signals, what
+    its applied_* columns should say ({(user, event): (v, conf, at) or None}), so a
+    rebuild can leave them in sync."""
     from . import signals  # late: signals imports this module
 
     weights = weights or signals.load_weights(conn)
@@ -646,6 +677,10 @@ def value_history(conn, user_id: int | None = None, weights: dict | None = None)
             applied[pair] = (value, confidence, r["last_at"])
         else:
             applied[pair] = None
+    for r in conn.execute(PROFILE_SQL, {"user_id": user_id}).fetchall():
+        bag = profile_bag(r["profile"] or {})
+        if bag:
+            out[r["user_id"]].append((PROFILE_VALUE, r["profile_at"], PROFILE_CONFIDENCE, bag, "implicit"))
     return out, applied
 
 
@@ -672,6 +707,14 @@ def rebuild(conn, user_id: int | None = None, now: datetime | None = None) -> di
                  for (uid, eid), entry in applied.items()])
     log.info("rebuilt totals for %d user(s) from %d outcome(s)", len(targets), sum(map(len, rows.values())))
     return {"users": len(targets), "outcomes": sum(map(len, rows.values())), "as_of": now.isoformat()}
+
+
+def profile_changed(conn, user_id: int, now: datetime | None = None) -> dict:
+    """After PUT /me/profile: the user's totals rebuilt from their history, which now
+    holds the new profile and no longer the old one. A rebuild rather than an
+    incremental move because the profile is replaced whole and one user's history is
+    small. Same transaction as the save, inside the route's savepoint."""
+    return rebuild(conn, user_id, now)
 
 
 def _difference(a: pecking.Totals, b: pecking.Totals) -> float:

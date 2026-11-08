@@ -140,8 +140,10 @@ paths:
       operationId: getMe
       summary: Who the token belongs to
       description: |
-        The caller's id, email, and role. The frontend reads `role` to decide
-        whether to show the admin area; the backend enforces it regardless.
+        The caller's id, email, role, and whether they have been through the
+        onboarding questionnaire. The frontend reads `role` to decide whether
+        to show the admin area; the backend enforces it regardless. It reads
+        `onboarded` to send a new account to the questionnaire once.
       responses:
         "200":
           description: The caller.
@@ -378,10 +380,12 @@ paths:
     get:
       tags: [scout]
       operationId: getMyProfile
-      summary: The profile Scout reads
+      summary: The profile, as the questionnaire filled it
       description: |
-        What this user has told Scout about themselves, in the shape of
-        `contracts/profile.schema.json`. `{}` when nothing has been saved.
+        What this user has told us about themselves, in the shape of
+        `contracts/profile.schema.json`: the onboarding questionnaire's picks
+        (category, subcategory, tag and source slugs) and the free-text
+        fields Scout reads. `{}` when nothing has been saved.
       responses:
         "200":
           description: The saved profile, possibly empty.
@@ -399,8 +403,15 @@ paths:
         Replaces the whole profile with the body, so send every field to
         keep. Validated against `contracts/profile.schema.json` exactly like
         ingest validates events, so the form and the backend can never
-        disagree about the shape; otherwise 422 and nothing is stored. `{}`
-        clears it.
+        disagree about the shape; otherwise 422 and nothing is stored. The
+        topic slugs (`categories`, `subcategories`, `tags`) must exist in the
+        taxonomy, also 422 otherwise; unknown `sources` are kept and ignored,
+        since targets come and go. `{}` clears it.
+
+        The first successful call, even with `{}`, marks the account
+        onboarded (`User.onboarded`). The feed ranking may read the picks to
+        seed a new user's tastes before their first swipe; how much they
+        weigh is the ranking's decision, not this route's.
       requestBody:
         required: true
         content:
@@ -1165,7 +1176,7 @@ components:
 
     User:
       type: object
-      required: [id, email, role]
+      required: [id, email, role, onboarded]
       properties:
         id:
           type: integer
@@ -1175,6 +1186,12 @@ components:
         role:
           type: string
           enum: [user, admin]
+        onboarded:
+          type: boolean
+          description: |
+            True once the account has saved a profile with `PUT /me/profile`,
+            even an empty one: a skipped questionnaire counts. The frontend
+            shows the questionnaire while this is false and never again after.
 
     RoleChange:
       type: object

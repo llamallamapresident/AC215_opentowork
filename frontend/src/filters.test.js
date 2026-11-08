@@ -14,6 +14,7 @@ import {
   toggleIn,
   typeCounts,
   typeOf,
+  wordMatches,
 } from './filters.js'
 
 const event = {
@@ -125,5 +126,32 @@ describe('hiding', () => {
     expect(toggleIn('ai', 'hide', { show: ['ai', 'art'], hide: [] })).toEqual({ show: ['art'], hide: ['ai'] })
     expect(toggleIn('ai', 'show', { show: [], hide: ['ai'] })).toEqual({ show: ['ai'], hide: [] })
     expect(toggleIn('ai', 'hide', { show: [], hide: ['ai'] })).toEqual({ show: [], hide: [] })
+  })
+})
+
+describe('wordMatches (the Ask page without a model)', () => {
+  const ev = (id, title, description = '', days = id) => ({
+    id, title, description, tags: [], source_id: 'harvard_seas',
+    start_time: new Date(Date.UTC(2026, 10, 1 + days)).toISOString(),
+  })
+  const events = [
+    ev(1, 'Machine learning reading group', 'Papers on transformers.'),
+    ev(2, 'Consulting careers panel', 'Talks from three firms.'),
+    ev(3, 'AI talks: alignment and safety', 'Three talks on machine learning safety.'),
+    ev(4, 'Pizza night', 'Free food in the lounge.'),
+  ]
+
+  it('finds the events that mention the real words, most matches first', () => {
+    expect(wordMatches(events, 'Any machine learning talks next week?').map((e) => e.id)).toEqual([3, 1, 2])
+  })
+
+  it('ignores stop words and punctuation, and matches nothing on them alone', () => {
+    expect(wordMatches(events, 'is there anything on?')).toEqual([])
+    expect(wordMatches(events, 'food!').map((e) => e.id)).toEqual([4])
+  })
+
+  it('caps the list and copes with no events', () => {
+    expect(wordMatches(events, 'talks', 1).map((e) => e.id)).toEqual([2]) // one hit each: the sooner one
+    expect(wordMatches(null, 'talks')).toEqual([])
   })
 })
