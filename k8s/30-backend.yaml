@@ -111,7 +111,7 @@ spec:
           # Overriding the image's command because the migration has already
           # happened in the initContainer. Running it twice would be harmless
           # but misleading about where the work takes place.
-          command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+          command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
           ports:
             - containerPort: 8000
           env:

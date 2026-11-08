@@ -63,6 +63,7 @@ load_dotenv()
 
 from . import db, enrich, keywords, llm, rag, ranking, scout, security, signals, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
 from . import cursor as cursor_codec  # noqa: E402
+from . import requestlog  # noqa: E402
 
 CONTRACTS_DIR = Path(os.environ.get("CONTRACTS_DIR", Path(__file__).resolve().parents[2] / "contracts"))
 EVENT_SCHEMA = json.loads((CONTRACTS_DIR / "event.schema.json").read_text(encoding="utf-8"))
@@ -113,7 +114,9 @@ async def lifespan(_: FastAPI):
     yield
 
 
+requestlog.configure()
 app = FastAPI(title="Yardbird backend", version="0.2.0", lifespan=lifespan)
+requestlog.install(app)  # one JSON line per request (app/requestlog.py)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_ORIGIN, "http://localhost:5173", "http://127.0.0.1:5173"],
