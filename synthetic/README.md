@@ -16,7 +16,11 @@ uv run python -m synth simulate --quick         # CI size, 2 small campuses, sec
 uv run python -m synth report                   # rewrite report.md and the charts from results.json
 uv run pytest -q                                # seeded regression tests (simulates all 8 campuses)
 SYNTH_RESULTS=results/results.json uv run pytest -q   # the same tests on the saved run, seconds
+uv run python -m synth evaluate --results results     # the pipeline's gate; exit 1 on a fail
 ```
+
+The Vertex AI pipeline in `pipelines/` runs `simulate`, `evaluate` and `publish`
+in this package's image (`Dockerfile`); see `pipelines/README.md`.
 
 On Windows keep the venv short, for example `UV_PROJECT_ENVIRONMENT=C:\venvs\yb-synthetic uv sync`.
 
