@@ -133,6 +133,17 @@ spec:
                 name: backend
                 port:
                   number: 8000
+          # POST /signals: the implicit signals (dwell, opens, passes) the
+          # engagement model learns from. The frontend posts them best-effort
+          # and ignores failures, so without this rule they went to the
+          # frontend's nginx and were lost without an error anywhere.
+          - path: /signals
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
           # POST /ask: the RAG answer, needs a token like the feed. The
           # frontend's page for it lives at /chat for this reason: a page at
           # /ask would never reach the app on a reload.
