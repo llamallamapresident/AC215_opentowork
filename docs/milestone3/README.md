@@ -110,12 +110,13 @@ to the backend and the rest to the frontend.
 One-time project setup, secrets (`k8s/SECRETS.md`) and redeploying are in
 [`k8s/README.md`](../../k8s/README.md).
 
-Why GKE rather than Cloud Run: Harvard's organisation policy
-(`iam.allowedPolicyMemberDomains`) blocks the `allUsers` binding a public Cloud
-Run service needs; this was verified against the project and is recorded in
-decision [0001](../decisions/0001-llm-serving.md). The app also needs a
-database, four scheduled jobs and a gateway that holds the model credentials
-next to each other, which one cluster provides.
+Why GKE rather than Cloud Run: the app is not one model endpoint but a
+database, the API, a gateway that holds the model credentials and four
+scheduled jobs that run next to each other, which one cluster provides, and our
+Milestone 1 feedback recommended Kubernetes for the deployment. (When the
+deployment was planned, in October, the project's organisation policy also
+blocked public Cloud Run; as of 9 November that restriction is no longer in
+effect, see decision [0001](../decisions/0001-llm-serving.md).)
 
 ## 3. ML workflow: Vertex AI Pipelines
 

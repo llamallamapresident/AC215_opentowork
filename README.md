@@ -74,7 +74,7 @@ Each run shows up in the Cloud console under Vertex AI → Pipelines (region `us
 
 ### Deploy
 
-The app runs on **GKE Autopilot** rather than Cloud Run. Harvard's organisation policy blocks the `allUsers` binding a public Cloud Run service needs (decision [0001](docs/decisions/0001-llm-serving.md)), and the app needs a database, four nightly jobs and the model gateway next to each other.
+The app runs on **GKE Autopilot** rather than Cloud Run: it is not one model endpoint but a database, the API, the model gateway and four nightly jobs that run next to each other, which one cluster provides, and our Milestone 1 feedback recommended Kubernetes for the deployment. The public endpoint is the cluster's Ingress.
 
 ```bash
 ./k8s/deploy-gke.sh vertex-iam   # once: lets llm-service call Vertex AI through Workload Identity
