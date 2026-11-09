@@ -162,7 +162,7 @@ counts drop; pipeline runs and their verdicts are in Vertex AI and W&B.
 
 ## 5. Working API
 
-The backend implements `contracts/openapi.yaml` (24 paths, linted in CI). The
+The backend implements `contracts/openapi.yaml` (25 paths, linted in CI). The
 routes that serve model output:
 
 | Route | Model behind it |
@@ -188,6 +188,10 @@ curl -s -H "Authorization: Bearer $TOKEN" 'localhost:8000/feed?sort=recommended'
 curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"signals":[{"event_id":1,"kind":"dwell","ms":5200,"surface":"deck","position":0}]}' localhost:8000/signals   # 204
 
+# Scout reads the questionnaire's answers, so a new account saves a profile first (/me/picks is 422 without one)
+curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"interests":["machine learning"]}' localhost:8000/me/profile
+
 # Scout's picks for today: {"picks":[{"event":{...},"reason":"..."}], "requested", "candidates", "generated_at"}
 curl -s -X POST -H "Authorization: Bearer $TOKEN" localhost:8000/me/picks
 
@@ -197,7 +201,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
 ```
 
 `/ask` and `/me/picks` answer 503 while llm-service has no Google credentials
-(stub mode). Request and response schemas are in `contracts/openapi.yaml`.
+(stub mode), and `/me/picks` answers 422 until the account has a profile. Request and response schemas are in `contracts/openapi.yaml`.
 
 **Tests.** The backend suite runs against a real Postgres with pgvector in CI
 (`backend.yml`): auth, admin, RSVPs, tags, the classifier with a mocked gateway,

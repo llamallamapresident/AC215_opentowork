@@ -94,3 +94,7 @@ endpoint costs $0.30 per million input tokens and $2.50 per million output.
 - Workload Identity on the cluster: written, not yet run on GKE. If direct
   principal grants turn out not to work for Vertex, the fallback is a Google
   service account with the role, impersonated by the Kubernetes one.
+  **Proven 2026-11-08** (Milestone 3): on GKE, `POST /ask` answered through
+  Vertex AI with no key in the cluster
+  (`docs/milestone3/screenshots/deployed-curl.png`). The direct principal grant
+  from `deploy-gke.sh vertex-iam` worked, so the fallback was not needed.
