@@ -224,6 +224,26 @@ export default function EventPanel({ event, onChange, onClose }) {
         </div>
       )}
 
+      {/* The event's headcount. Hidden at zero: "0 going" reads as a warning, and a
+          brand new event having nobody yet is not news. */}
+      {event.going_count > 0 && (
+        <div className="fact">
+          <div className="fact-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+          </div>
+          <div>
+            <div className="fact-main">
+              {event.going_count} {event.going_count === 1 ? 'person' : 'people'} going
+            </div>
+            {event.rsvp_status === 'going' && <span className="fact-sub">including you</span>}
+          </div>
+        </div>
+      )}
+
       {tags.length > 0 && (
         <div className="tags">
           {tags.map((tag) => (

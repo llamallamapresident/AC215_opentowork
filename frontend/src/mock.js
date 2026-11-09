@@ -73,6 +73,7 @@ const byStartTime = (a, b) => new Date(a.start_time) - new Date(b.start_time) ||
 //   lists: { email: { rsvps: { eventId: 'going' | 'interested' },   the rsvps table
 //                     hidden: [eventId],                 latest interaction is a dislike
 //                     liked: { eventId: true } } }       latest interaction is a like
+//   usernames: { email: username }                      users.username, set at registration
 //   roles: { email: 'user' | 'admin' }                 only the accounts whose role an admin changed
 //   profiles: { email: profile }                        users.profile (contracts/profile.schema.json)
 //   onboarded: { email: iso }                           users.onboarded_at: set by the first PUT /me/profile
@@ -92,6 +93,7 @@ function load() {
   }
   const data = saved?.users && saved?.lists ? saved : { users: {}, lists: {} }
   // Blobs saved before the admin area existed lack these.
+  data.usernames ??= {} // blobs saved before usernames existed
   data.roles ??= {}
   data.profiles ??= {}
   data.onboarded ??= {}
@@ -126,7 +128,13 @@ function roleOf(email) {
 /** The users table as User rows, oldest first. Ids are insertion order, like a SERIAL column. */
 function userRows() {
   return Object.keys(db.users).map((email, i) => ({
-    id: i + 1, email, role: roleOf(email), onboarded: Object.hasOwn(db.onboarded, email),
+    id: i + 1,
+    email,
+    // Accounts made before usernames existed fall back to the email's local part,
+    // the same shape migration 0018 backfills with.
+    username: db.usernames[email] ?? email.split('@')[0].replace(/[^a-z0-9_]/g, '').slice(0, 20),
+    role: roleOf(email),
+    onboarded: Object.hasOwn(db.onboarded, email),
   }))
 }
 
@@ -194,6 +202,7 @@ function toEventCard(e) {
     source_id: e.source_id,
     rsvp_url: e.rsvp_url,
     rsvp_status: 'none',
+    going_count: 0, // withStatus fills in the real count; see below
     reason: null, // the real feed sets these (why the card is where it is); getFeed below pretends
     reasons: [],
     // Requested additions (BACKEND_NEEDS.md). The UI treats each as optional.
@@ -228,11 +237,17 @@ function toAdminEvent(row) {
   }
 }
 
-/** The per-user fields of an EventCard: the list status, and "I'm interested" (liked). */
+/** The per-user fields of an EventCard: the list status, and "I'm interested" (liked),
+ *  plus the headcount, which is the same for everyone. The mock keeps one list per
+ *  account, so the count is how many of them say `going`. */
+const goingCount = (eventId) =>
+  Object.values(db.lists).filter((l) => l.rsvps?.[eventId] === 'going').length
+
 const withStatus = (card, list) => ({
   ...card,
   rsvp_status: list.rsvps[card.id] ?? 'none',
   liked: Boolean(list.liked[card.id]),
+  going_count: goingCount(card.id),
 })
 
 /** Record that an admin touched an event, and save. */
@@ -277,15 +292,46 @@ function rejectUnknownKeys(body) {
 // -- auth -----------------------------------------------------------------------
 
 /** POST /auth/register */
-export async function register(email, password) {
+export async function register(email, username, password) {
   await sleep()
   email = email.toLowerCase() // the backend treats emails case-insensitively
+  username = String(username ?? '').trim().toLowerCase()
   checkCredentials(email, password)
+  // The same rule as the backend (USERNAME_PATTERN in app/main.py) and the same
+  // reserved list, so the mock refuses what the real API would refuse.
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+    throw new ApiError(422, 'Username must be 3 to 20 characters: lowercase letters, digits or underscore.')
+  }
+  if (RESERVED_USERNAMES.has(username)) throw new ApiError(422, 'That username is reserved')
   if (Object.hasOwn(db.users, email)) throw new ApiError(409, 'An account with this email already exists')
+  if (Object.values(db.usernames).includes(username)) throw new ApiError(409, 'That username is taken')
   db.users[email] = password
+  db.usernames[email] = username
   persist()
   return { token: `mock-token-for-${email}` }
 }
+
+/** PATCH /me */
+export async function changeUsername(username) {
+  await sleep()
+  const user = currentUser() // 401 when signed out
+  username = String(username ?? '').trim().toLowerCase()
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+    throw new ApiError(422, 'Username must be 3 to 20 characters: lowercase letters, digits or underscore.')
+  }
+  if (RESERVED_USERNAMES.has(username)) throw new ApiError(422, 'That username is reserved')
+  // Taken by somebody else; keeping your own is a no-op, as in the backend.
+  const owner = Object.entries(db.usernames).find(([, name]) => name === username)
+  if (owner && owner[0] !== user.email) throw new ApiError(409, 'That username is taken')
+  db.usernames[user.email] = username
+  persist()
+  return { ...user, username }
+}
+
+const RESERVED_USERNAMES = new Set([
+  'admin', 'administrator', 'yardbird', 'support', 'help', 'api', 'root',
+  'me', 'you', 'staff', 'moderator', 'mod', 'official', 'system', 'team',
+])
 
 /** POST /auth/login */
 export async function login(email, password) {

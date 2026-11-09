@@ -111,14 +111,35 @@ def upsert_event_with_id(conn, event: dict) -> tuple[int, bool]:
 # What a User (contracts/openapi.yaml) is made of. `onboarded` is whether the account
 # has saved a profile yet (migration 0016), which decides whether the frontend shows
 # the onboarding questionnaire.
-USER_COLUMNS = "id, email, role, created_at, (onboarded_at IS NOT NULL) AS onboarded"
+USER_COLUMNS = "id, email, username, role, created_at, (onboarded_at IS NOT NULL) AS onboarded"
 
 
-def create_user(conn, email: str, password_hash: str, role: str = "user") -> dict:
-    """Insert one account. Raises psycopg.errors.UniqueViolation if the email is taken."""
+def create_user(conn, email: str, username: str, password_hash: str, role: str = "user") -> dict:
+    """Insert one account.
+
+    Raises psycopg.errors.UniqueViolation if the email or the username is taken;
+    the caller reads `exc.diag.constraint_name` to tell which.
+    """
     return conn.execute(
-        f"INSERT INTO users (email, password_hash, role) VALUES (%s, %s, %s) RETURNING {USER_COLUMNS}",
-        (email, password_hash, role),
+        f"INSERT INTO users (email, username, password_hash, role) VALUES (%s, %s, %s, %s) RETURNING {USER_COLUMNS}",
+        (email, username, password_hash, role),
+    ).fetchone()
+
+
+def set_username(conn, user_id: int, username: str) -> dict | None:
+    """Change one account's handle. Raises psycopg.errors.UniqueViolation when it
+    is taken by someone else; setting it to its current value is a no-op update,
+    not a conflict, because it is the same row."""
+    return conn.execute(
+        f"UPDATE users SET username = %s WHERE id = %s RETURNING {USER_COLUMNS}",
+        (username, user_id),
+    ).fetchone()
+
+
+def get_user_by_username(conn, username: str) -> dict | None:
+    """The account with this username, or None. Usernames are stored lowercased."""
+    return conn.execute(
+        f"SELECT {USER_COLUMNS} FROM users WHERE username = %s", (username,)
     ).fetchone()
 
 
@@ -193,7 +214,20 @@ LEFT JOIN LATERAL (
     WHERE k.event_id = e.id
 ) kw ON true
 """
-CARD_TAGS_COLUMNS = "tg.tags_json, kw.keywords_json"
+CARD_TAGS_COLUMNS = "tg.tags_json, kw.keywords_json, gc.going_count"
+
+# How many people are going, for the headcount on a card. `going` only: an
+# `interested` is a maybe, and counting maybes as attendance overstates it.
+# The count includes the caller when they are going, because it is a headcount
+# of the event, not of other people. Answered from rsvps_event_status_idx
+# (migration 0019) rather than by reading the rows.
+CARD_GOING_COUNT_JOIN = """
+LEFT JOIN LATERAL (
+    SELECT count(*) AS going_count
+    FROM rsvps g
+    WHERE g.event_id = e.id AND g.status = 'going'
+) gc ON true
+"""
 
 # "I'm interested": the user's latest signal about the event is a like. Every Must go
 # and Might go also sends one; a skip after it withdraws the interest without hiding
@@ -256,6 +290,7 @@ def feed_rows(conn, user_id: int, *, limit: int | None = None, after: tuple | No
     FROM events_effective e
     LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
     {CARD_TAGS_JOIN}
+    {CARD_GOING_COUNT_JOIN}
     WHERE {UPCOMING} AND {VISIBLE}
       -- Hidden while the user's latest signal about it is a dislike, so undoing Not for
       -- me (a like or skip after it) brings it back.
@@ -280,6 +315,7 @@ SELECT e.*, r.status AS rsvp_status, {CARD_TAGS_COLUMNS}, {LIKED}
 FROM rsvps r
 JOIN events_effective e ON e.id = r.event_id
 {CARD_TAGS_JOIN}
+{CARD_GOING_COUNT_JOIN}
 WHERE r.user_id = %(user_id)s AND {UPCOMING} AND NOT e.hidden
 ORDER BY e.start_time, e.id
 """
@@ -331,6 +367,7 @@ SELECT e.*,
 FROM events_effective e
 JOIN events raw ON raw.id = e.id
 {CARD_TAGS_JOIN}
+{CARD_GOING_COUNT_JOIN}
 """
 
 ADMIN_EVENTS_SQL = ADMIN_EVENT_SELECT + """

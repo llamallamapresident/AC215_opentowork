@@ -81,7 +81,7 @@ def test_the_profile_needs_a_token(client):
 def test_profiles_are_per_account(client, auth):
     client.put("/me/profile", json={"categories": ["arts"]}, headers=auth)
     other = f"other-{uuid.uuid4().hex[:12]}@example.com"
-    token = client.post("/auth/register", json={"email": other, "password": "a-good-password"}).json()["token"]
+    token = client.post("/auth/register", json={"email": other, "username": other.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
     other_auth = {"Authorization": f"Bearer {token}"}
     assert client.get("/me/profile", headers=other_auth).json() == {}
     assert client.get("/me", headers=other_auth).json()["onboarded"] is False
