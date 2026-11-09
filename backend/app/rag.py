@@ -303,6 +303,7 @@ FROM per_title
 JOIN events_effective e ON e.id = per_title.event_id
 LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
 {db.CARD_TAGS_JOIN}
+{db.CARD_GOING_COUNT_JOIN}
 ORDER BY per_title.title_score DESC, e.id
 LIMIT %(top_events)s
 """

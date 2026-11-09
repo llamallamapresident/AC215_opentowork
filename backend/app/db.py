@@ -214,7 +214,20 @@ LEFT JOIN LATERAL (
     WHERE k.event_id = e.id
 ) kw ON true
 """
-CARD_TAGS_COLUMNS = "tg.tags_json, kw.keywords_json"
+CARD_TAGS_COLUMNS = "tg.tags_json, kw.keywords_json, gc.going_count"
+
+# How many people are going, for the headcount on a card. `going` only: an
+# `interested` is a maybe, and counting maybes as attendance overstates it.
+# The count includes the caller when they are going, because it is a headcount
+# of the event, not of other people. Answered from rsvps_event_status_idx
+# (migration 0019) rather than by reading the rows.
+CARD_GOING_COUNT_JOIN = """
+LEFT JOIN LATERAL (
+    SELECT count(*) AS going_count
+    FROM rsvps g
+    WHERE g.event_id = e.id AND g.status = 'going'
+) gc ON true
+"""
 
 # "I'm interested": the user's latest signal about the event is a like. Every Must go
 # and Might go also sends one; a skip after it withdraws the interest without hiding
@@ -277,6 +290,7 @@ def feed_rows(conn, user_id: int, *, limit: int | None = None, after: tuple | No
     FROM events_effective e
     LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
     {CARD_TAGS_JOIN}
+    {CARD_GOING_COUNT_JOIN}
     WHERE {UPCOMING} AND {VISIBLE}
       -- Hidden while the user's latest signal about it is a dislike, so undoing Not for
       -- me (a like or skip after it) brings it back.
@@ -301,6 +315,7 @@ SELECT e.*, r.status AS rsvp_status, {CARD_TAGS_COLUMNS}, {LIKED}
 FROM rsvps r
 JOIN events_effective e ON e.id = r.event_id
 {CARD_TAGS_JOIN}
+{CARD_GOING_COUNT_JOIN}
 WHERE r.user_id = %(user_id)s AND {UPCOMING} AND NOT e.hidden
 ORDER BY e.start_time, e.id
 """
@@ -352,6 +367,7 @@ SELECT e.*,
 FROM events_effective e
 JOIN events raw ON raw.id = e.id
 {CARD_TAGS_JOIN}
+{CARD_GOING_COUNT_JOIN}
 """
 
 ADMIN_EVENTS_SQL = ADMIN_EVENT_SELECT + """

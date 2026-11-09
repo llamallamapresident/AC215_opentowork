@@ -202,6 +202,7 @@ function toEventCard(e) {
     source_id: e.source_id,
     rsvp_url: e.rsvp_url,
     rsvp_status: 'none',
+    going_count: 0, // withStatus fills in the real count; see below
     reason: null, // the real feed sets these (why the card is where it is); getFeed below pretends
     reasons: [],
     // Requested additions (BACKEND_NEEDS.md). The UI treats each as optional.
@@ -236,11 +237,17 @@ function toAdminEvent(row) {
   }
 }
 
-/** The per-user fields of an EventCard: the list status, and "I'm interested" (liked). */
+/** The per-user fields of an EventCard: the list status, and "I'm interested" (liked),
+ *  plus the headcount, which is the same for everyone. The mock keeps one list per
+ *  account, so the count is how many of them say `going`. */
+const goingCount = (eventId) =>
+  Object.values(db.lists).filter((l) => l.rsvps?.[eventId] === 'going').length
+
 const withStatus = (card, list) => ({
   ...card,
   rsvp_status: list.rsvps[card.id] ?? 'none',
   liked: Boolean(list.liked[card.id]),
+  going_count: goingCount(card.id),
 })
 
 /** Record that an admin touched an event, and save. */

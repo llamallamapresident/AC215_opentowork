@@ -372,6 +372,9 @@ def to_event_card(row: dict) -> dict:
         "rsvp_url": row["rsvp_url"],
         "tags": list(row["tags"] or []),
         # Filled in by the queries in db.py that join this user's RSVP and interactions.
+        # How many people are going, the event's own headcount. `going` only, and
+        # it includes the caller when they are going.
+        "going_count": int(row.get("going_count") or 0),
         "rsvp_status": row.get("rsvp_status", "none"),
         "liked": bool(row.get("liked", False)),
         # Set by ranking.ranked on the recommended feed: why the card is where it is

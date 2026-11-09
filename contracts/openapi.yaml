@@ -1698,6 +1698,7 @@ components:
         - source_id
         - rsvp_url
         - rsvp_status
+        - going_count
       properties:
         id:
           type: integer
@@ -1748,6 +1749,14 @@ components:
             Optional. Lowercase kebab-case tags from the extractor's controlled
             vocabulary (format, topic, audience, logistics), for example
             `workshop`, `ai`, `undergraduates`, `free-food`, `registration-required`.
+        going_count:
+          type: integer
+          minimum: 0
+          description: |
+            How many people are going to this event. `going` only -- an
+            `interested` is a maybe, not attendance. The caller is included
+            when they are going: it is the event's headcount, not a count of
+            other people. The same number for every caller.
         rsvp_status:
           type: string
           enum: [none, interested, going]

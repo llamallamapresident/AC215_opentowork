@@ -285,6 +285,7 @@ SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {db.CARD_TAGS_COLUMNS}, {
 FROM events_effective e
 LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
 {db.CARD_TAGS_JOIN}
+{db.CARD_GOING_COUNT_JOIN}
 WHERE e.id = ANY(%(ids)s) AND {db.UPCOMING} AND {db.VISIBLE}
 """
 

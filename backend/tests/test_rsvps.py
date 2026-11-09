@@ -190,3 +190,79 @@ def test_my_list_carries_liked(client, auth, make_events):
     client.post(f"/events/{event}/rsvp", headers=auth)
     client.post(f"/events/{event}/interaction", json={"action": "like"}, headers=auth)
     assert [c["liked"] for c in client.get("/me/rsvps", headers=auth).json()] == [True]
+
+
+# --- the headcount on a card -------------------------------------------------
+
+def card_for(client, headers, event_id):
+    body = client.get("/feed", headers=headers).json()
+    return next((e for e in body["events"] if e["id"] == event_id), None)
+
+
+def register_another(client):
+    """A second account with its own handle, and its auth header."""
+    token = client.post("/auth/register", json={
+        "email": f"other-{uuid.uuid4().hex[:12]}@example.com",
+        "username": f"u{uuid.uuid4().hex[:11]}",
+        "password": "a-good-password"}).json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_an_event_nobody_saved_has_a_count_of_zero(client, auth, make_events):
+    (event_id,) = make_events(3)
+    assert card_for(client, auth, event_id)["going_count"] == 0
+
+
+def test_going_raises_the_count_and_includes_the_caller(client, auth, make_events):
+    """It is the event's headcount, not a count of other people."""
+    (event_id,) = make_events(3)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    assert card_for(client, auth, event_id)["going_count"] == 1
+
+
+def test_interested_is_not_counted_as_going(client, auth, make_events):
+    """A maybe is not attendance."""
+    (event_id,) = make_events(3)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "interested"}, headers=auth)
+    assert card_for(client, auth, event_id)["going_count"] == 0
+
+
+def test_the_count_adds_up_across_users(client, auth, make_events):
+    (event_id,) = make_events(3)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    for _ in range(2):
+        other = register_another(client)
+        client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=other)
+    assert card_for(client, auth, event_id)["going_count"] == 3
+
+
+def test_cancelling_lowers_the_count(client, auth, make_events):
+    (event_id,) = make_events(3)
+    other = register_another(client)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=other)
+    client.delete(f"/events/{event_id}/rsvp", headers=auth)
+    assert card_for(client, auth, event_id)["going_count"] == 1
+
+
+def test_switching_going_to_interested_lowers_the_count(client, auth, make_events):
+    (event_id,) = make_events(3)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "interested"}, headers=auth)
+    assert card_for(client, auth, event_id)["going_count"] == 0
+
+
+def test_the_count_is_the_same_for_everyone(client, auth, make_events):
+    """A headcount is not per-user state: two people see the same number."""
+    (event_id,) = make_events(3)
+    other = register_another(client)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    assert card_for(client, auth, event_id)["going_count"] == 1
+    assert card_for(client, other, event_id)["going_count"] == 1
+
+
+def test_my_list_carries_the_count_too(client, auth, make_events):
+    (event_id,) = make_events(3)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    saved = client.get("/me/rsvps", headers=auth).json()
+    assert next(e for e in saved if e["id"] == event_id)["going_count"] == 1
