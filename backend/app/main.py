@@ -726,6 +726,84 @@ def put_my_profile(body: dict, user: dict = Depends(get_current_user)):
     return body
 
 
+# -- friends ------------------------------------------------------------------
+#
+# Mutual: one side asks, the other accepts (migration 0020). A friend object is
+# only an id and a username -- never the email, which stays the login and is not
+# something a friendship entitles anyone to.
+
+def to_friend(row: dict) -> dict:
+    return {"id": row["id"], "username": row["username"]}
+
+
+def _user_by_username_or_404(conn, username: str) -> dict:
+    user = db.get_user_by_username(conn, username.strip().lower())
+    if user is None:
+        raise HTTPException(status_code=404, detail="No account with this username")
+    return user
+
+
+@app.get("/users/search")
+def search_users(q: str = Query(min_length=1, max_length=20), user: dict = Depends(get_current_user)):
+    """Accounts whose username starts with `q`, with how the caller stands with each.
+
+    Never the caller, and never an email: this is how you find someone to add,
+    so it shows only what a stranger may see.
+    """
+    with db.connect() as conn:
+        rows = db.search_users(conn, user["id"], q.strip().lower())
+    return [{**to_friend(r), "friendship": r["friendship"], "direction": r["direction"]} for r in rows]
+
+
+@app.get("/friends")
+def list_friends(user: dict = Depends(get_current_user)):
+    with db.connect() as conn:
+        return [to_friend(r) for r in db.list_friends(conn, user["id"])]
+
+
+@app.get("/friends/requests")
+def list_friend_requests(user: dict = Depends(get_current_user)):
+    """Pending requests both ways, so one call fills the whole requests screen."""
+    with db.connect() as conn:
+        rows = db.list_requests(conn, user["id"])
+    return {
+        "incoming": [to_friend(r) for r in rows if r["direction"] == "incoming"],
+        "outgoing": [to_friend(r) for r in rows if r["direction"] == "outgoing"],
+    }
+
+
+@app.post("/friends/{username}", status_code=200)
+def add_friend(username: str, user: dict = Depends(get_current_user)):
+    """Ask to be friends, or accept if they already asked.
+
+    One route for both because that is what the button means: pressing "Add"
+    on someone who has already asked you is an acceptance, not a second request.
+    The response says which happened, so the client does not have to guess.
+    """
+    with db.connect() as conn:
+        other = _user_by_username_or_404(conn, username)
+        if other["id"] == user["id"]:
+            raise HTTPException(status_code=422, detail="You cannot add yourself")
+        try:
+            status = db.request_friendship(conn, user["id"], other["id"])
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+    return {"username": other["username"], "status": status}
+
+
+@app.delete("/friends/{username}", status_code=204)
+def remove_friend(username: str, user: dict = Depends(get_current_user)):
+    """Unfriend, decline, or cancel a request -- the same row going away.
+
+    204 whether or not there was anything there, so pressing it twice is not an
+    error. Nothing records the refusal, so they can ask again.
+    """
+    with db.connect() as conn:
+        other = _user_by_username_or_404(conn, username)
+        db.remove_friendship(conn, user["id"], other["id"])
+    return Response(status_code=204)
+
+
 @app.get("/tags")
 def get_tags(_: dict = Depends(get_current_user)):
     """The taxonomy as the filter bar needs it: nested, labelled, with a count

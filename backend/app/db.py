@@ -487,3 +487,118 @@ def set_tag_overrides(conn, event_id: int, adds: list[tuple[str, bool]], removes
         + [(event_id, slug, "remove", False, admin_user_id) for slug in removes],
     )
     conn.execute("UPDATE events SET admin_updated_at = now() WHERE id = %s", (event_id,))
+
+
+# -- friendships ----------------------------------------------------------------------
+#
+# One row per pair, user_lo always the smaller id (migration 0020). `pair()` is the only
+# place that ordering is decided, so every query below can treat a friendship as one row.
+
+def pair(a: int, b: int) -> tuple[int, int]:
+    """The canonical (lo, hi) for two user ids."""
+    return (a, b) if a < b else (b, a)
+
+
+FRIEND_COLUMNS = "u.id, u.username"
+
+
+def friendship(conn, me: int, other: int) -> dict | None:
+    """The row between two users, whichever of them asked, or None."""
+    lo, hi = pair(me, other)
+    return conn.execute(
+        "SELECT user_lo, user_hi, requested_by, status FROM friendships WHERE user_lo = %s AND user_hi = %s",
+        (lo, hi),
+    ).fetchone()
+
+
+def request_friendship(conn, me: int, other: int) -> str:
+    """Ask to be friends, or accept if they already asked. Returns the resulting status.
+
+    Raises ValueError when there is nothing to do (already friends, or already
+    waiting on them). One statement per outcome, so two simultaneous requests
+    between the same pair cannot both insert: the primary key stops the loser,
+    which then reads the row and accepts instead.
+    """
+    lo, hi = pair(me, other)
+    existing = friendship(conn, me, other)
+    if existing is None:
+        try:
+            conn.execute(
+                "INSERT INTO friendships (user_lo, user_hi, requested_by, status) VALUES (%s, %s, %s, 'pending')",
+                (lo, hi, me),
+            )
+            return "pending"
+        except psycopg.errors.UniqueViolation:
+            existing = friendship(conn, me, other)  # they asked at the same moment
+    if existing["status"] == "accepted":
+        raise ValueError("already friends")
+    if existing["requested_by"] == me:
+        raise ValueError("already asked")
+    conn.execute(
+        "UPDATE friendships SET status = 'accepted', responded_at = now() WHERE user_lo = %s AND user_hi = %s",
+        (lo, hi),
+    )
+    return "accepted"
+
+
+def remove_friendship(conn, me: int, other: int) -> bool:
+    """Unfriend, decline or cancel -- all the same row going away. True if there was one."""
+    lo, hi = pair(me, other)
+    row = conn.execute(
+        "DELETE FROM friendships WHERE user_lo = %s AND user_hi = %s RETURNING user_lo",
+        (lo, hi),
+    ).fetchone()
+    return row is not None
+
+
+def list_friends(conn, me: int) -> list[dict]:
+    """Accepted friends, by username. The other side of each row, whichever column it is."""
+    return conn.execute(
+        f"""
+        SELECT {FRIEND_COLUMNS}
+        FROM friendships f
+        JOIN users u ON u.id = CASE WHEN f.user_lo = %(me)s THEN f.user_hi ELSE f.user_lo END
+        WHERE f.status = 'accepted' AND %(me)s IN (f.user_lo, f.user_hi)
+        ORDER BY u.username
+        """,
+        {"me": me},
+    ).fetchall()
+
+
+def list_requests(conn, me: int) -> list[dict]:
+    """Pending requests either way, with which direction each one is."""
+    return conn.execute(
+        f"""
+        SELECT {FRIEND_COLUMNS},
+               CASE WHEN f.requested_by = %(me)s THEN 'outgoing' ELSE 'incoming' END AS direction,
+               f.created_at
+        FROM friendships f
+        JOIN users u ON u.id = CASE WHEN f.user_lo = %(me)s THEN f.user_hi ELSE f.user_lo END
+        WHERE f.status = 'pending' AND %(me)s IN (f.user_lo, f.user_hi)
+        ORDER BY f.created_at DESC
+        """,
+        {"me": me},
+    ).fetchall()
+
+
+def search_users(conn, me: int, query: str, limit: int = 20) -> list[dict]:
+    """Accounts whose username starts with `query`, never the caller, with how we stand.
+
+    Prefix-matched rather than substring: a username is an identifier people type,
+    and a prefix match can use the unique index instead of scanning every row.
+    """
+    return conn.execute(
+        f"""
+        SELECT {FRIEND_COLUMNS},
+               COALESCE(f.status, 'none') AS friendship,
+               CASE WHEN f.requested_by = %(me)s THEN 'outgoing'
+                    WHEN f.requested_by IS NOT NULL THEN 'incoming' END AS direction
+        FROM users u
+        LEFT JOIN friendships f
+               ON f.user_lo = least(u.id, %(me)s) AND f.user_hi = greatest(u.id, %(me)s)
+        WHERE u.id <> %(me)s AND u.username LIKE %(prefix)s
+        ORDER BY u.username
+        LIMIT %(limit)s
+        """,
+        {"me": me, "prefix": f"{query}%", "limit": limit},
+    ).fetchall()
