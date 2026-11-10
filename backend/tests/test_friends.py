@@ -220,3 +220,83 @@ def test_every_friend_route_needs_a_token(client):
     assert client.get("/users/search", params={"q": "x"}).status_code == 401
     assert client.post("/friends/someone").status_code == 401
     assert client.delete("/friends/someone").status_code == 401
+
+
+# --- friends going to an event -----------------------------------------------
+
+def befriend(client, a_auth, a_name, b_auth, b_name):
+    client.post(f"/friends/{b_name}", headers=a_auth)
+    client.post(f"/friends/{a_name}", headers=b_auth)
+
+
+def card(client, auth, event_id):
+    body = client.get("/feed", headers=auth).json()
+    return next(e for e in body["events"] if e["id"] == event_id)
+
+
+def test_a_friend_going_shows_on_the_card(client, account, make_events):
+    (event_id,) = make_events(3)
+    a_name, a = account()
+    b_name, b = account()
+    befriend(client, a, a_name, b, b_name)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=b)
+    assert [f["username"] for f in card(client, a, event_id)["friends_going"]] == [b_name]
+
+
+def test_a_stranger_going_does_not(client, account, make_events):
+    """The headcount counts everyone; the friend list is only friends."""
+    (event_id,) = make_events(3)
+    _, a = account()
+    _, b = account()
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=b)
+    c = card(client, a, event_id)
+    assert c["going_count"] == 1 and c["friends_going"] == []
+
+
+def test_a_friend_who_is_only_interested_does_not(client, account, make_events):
+    (event_id,) = make_events(3)
+    a_name, a = account()
+    b_name, b = account()
+    befriend(client, a, a_name, b, b_name)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "interested"}, headers=b)
+    assert card(client, a, event_id)["friends_going"] == []
+
+
+def test_unfriending_takes_them_off_the_card(client, account, make_events):
+    (event_id,) = make_events(3)
+    a_name, a = account()
+    b_name, b = account()
+    befriend(client, a, a_name, b, b_name)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=b)
+    client.delete(f"/friends/{b_name}", headers=a)
+    assert card(client, a, event_id)["friends_going"] == []
+
+
+def test_a_pending_request_is_not_a_friend_yet(client, account, make_events):
+    (event_id,) = make_events(3)
+    _, a = account()
+    b_name, b = account()
+    client.post(f"/friends/{b_name}", headers=a)  # asked, not accepted
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=b)
+    assert card(client, a, event_id)["friends_going"] == []
+
+
+def test_you_are_not_your_own_friend(client, account, make_events):
+    (event_id,) = make_events(3)
+    _, a = account()
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=a)
+    c = card(client, a, event_id)
+    assert c["going_count"] == 1 and c["friends_going"] == []
+
+
+def test_my_list_carries_the_friends_too(client, account, make_events):
+    (event_id,) = make_events(3)
+    a_name, a = account()
+    b_name, b = account()
+    befriend(client, a, a_name, b, b_name)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=a)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=b)
+    saved = client.get("/me/rsvps", headers=a).json()
+    entry = next(e for e in saved if e["id"] == event_id)
+    assert [f["username"] for f in entry["friends_going"]] == [b_name]
+    assert entry["going_count"] == 2

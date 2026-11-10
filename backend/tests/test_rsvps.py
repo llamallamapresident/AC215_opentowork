@@ -1,56 +1,7 @@
 """RSVPs (each user's private list) and the per-user feed."""
 import uuid
-from datetime import datetime, timedelta, timezone
-
-import pytest
 
 from app import db
-
-
-def make_event(days_from_now: float, **overrides) -> dict:
-    start = datetime.now(timezone.utc) + timedelta(days=days_from_now)
-    event = {
-        "source_id": "test_source",
-        "external_id": f"test-{uuid.uuid4().hex[:12]}",
-        "source_url": "https://example.edu/events/test",
-        "title": "Test event",
-        "start_time": start.isoformat(),
-        "end_time": (start + timedelta(hours=1)).isoformat(),
-        "extracted_at": datetime.now(timezone.utc).isoformat(),
-    }
-    event.update(overrides)
-    return event
-
-
-@pytest.fixture
-def make_events():
-    """Insert events for one test and delete them afterwards, so test rows never
-    show up in the app's feed when the suite runs against the dev database."""
-    ids = []
-
-    def _make(*days_from_now):
-        with db.connect() as conn:
-            for days in days_from_now:
-                event = make_event(days)
-                db.upsert_event(conn, event)
-                row = conn.execute(
-                    "SELECT id FROM events WHERE source_id = %s AND external_id = %s",
-                    (event["source_id"], event["external_id"]),
-                ).fetchone()
-                ids.append(row["id"])
-        return ids[-len(days_from_now):]
-
-    yield _make
-    with db.connect() as conn:
-        conn.execute("DELETE FROM interactions WHERE event_id = ANY(%s)", (ids,))
-        conn.execute("DELETE FROM events WHERE id = ANY(%s)", (ids,))
-
-
-@pytest.fixture
-def other_auth(client):
-    email = f"other-{uuid.uuid4().hex[:12]}@example.com"
-    token = client.post("/auth/register", json={"email": email, "username": email.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
-    return {"Authorization": f"Bearer {token}"}
 
 
 def feed_status(client, auth, event_id):

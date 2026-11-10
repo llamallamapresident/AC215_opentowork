@@ -1910,6 +1910,14 @@ components:
             `interested` is a maybe, not attendance. The caller is included
             when they are going: it is the event's headcount, not a count of
             other people. The same number for every caller.
+        friends_going:
+          type: array
+          description: |
+            Which of the caller's friends are going. Only on the routes that
+            have a caller whose friends mean anything -- `GET /feed` and
+            `GET /me/rsvps` -- so it is absent elsewhere rather than empty.
+            Accepted friends only: a pending request is not a friend.
+          items: { $ref: "#/components/schemas/Friend" }
         rsvp_status:
           type: string
           enum: [none, interested, going]

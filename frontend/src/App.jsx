@@ -17,6 +17,7 @@ import Discover from './pages/Discover.jsx'
 import Scout from './pages/Scout.jsx'
 import MultiDay from './pages/MultiDay.jsx'
 import MyList from './pages/MyList.jsx'
+import Friends from './pages/Friends.jsx'
 import Ask from './pages/Ask.jsx'
 import AdminEvents from './pages/admin/Events.jsx'
 import AdminEventDetail from './pages/admin/EventDetail.jsx'
@@ -61,6 +62,7 @@ export const routes = createRoutesFromElements(
           <Route path="/flit" element={<Navigate to="/" replace />} />
           <Route path="/multi-day" element={<MultiDay />} />
           <Route path="/mine" element={<MyList />} />
+          <Route path="/friends" element={<Friends />} />
           {/* /chat, not /ask: the Ingress gives /ask to the backend (k8s/60-ingress.yaml). */}
           <Route path="/chat" element={<Ask />} />
           {/* The questionnaire's answers, to change later. (/profile is not a backend prefix; /me/profile is the API.) */}

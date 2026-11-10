@@ -55,6 +55,15 @@ export function useOpenEvent(events) {
   return { isOpen, event, close }
 }
 
+/** "alice_demo going", "alice_demo and bob_demo going", "alice_demo and 4 others going". */
+function friendsGoingText(friends) {
+  const names = friends.map((f) => f.username)
+  if (names.length === 1) return `${names[0]} going`
+  if (names.length === 2) return `${names[0]} and ${names[1]} going`
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]} going`
+  return `${names[0]}, ${names[1]} and ${names.length - 2} others going`
+}
+
 export default function EventPanel({ event, onChange, onClose }) {
   const [busy, setBusy] = useState(null) // which decision is in flight
   const [error, setError] = useState(null)
@@ -239,6 +248,12 @@ export default function EventPanel({ event, onChange, onClose }) {
             <div className="fact-main">
               {event.going_count} {event.going_count === 1 ? 'person' : 'people'} going
             </div>
+            {/* Friends first: "2 friends going" is the line people act on, and the
+                headcount above is the context for it. Names up to three, then a count,
+                so a popular event does not turn into a wall of usernames. */}
+            {event.friends_going?.length > 0 && (
+              <span className="fact-sub">{friendsGoingText(event.friends_going)}</span>
+            )}
             {event.rsvp_status === 'going' && <span className="fact-sub">including you</span>}
           </div>
         </div>

@@ -375,6 +375,10 @@ def to_event_card(row: dict) -> dict:
         # How many people are going, the event's own headcount. `going` only, and
         # it includes the caller when they are going.
         "going_count": int(row.get("going_count") or 0),
+        # Which of the caller's friends are going. Only on the routes that have a
+        # caller whose friends mean something -- the feed and My list -- so it is
+        # absent, not empty, elsewhere.
+        "friends_going": list(row.get("friends_going_json") or []),
         "rsvp_status": row.get("rsvp_status", "none"),
         "liked": bool(row.get("liked", False)),
         # Set by ranking.ranked on the recommended feed: why the card is where it is

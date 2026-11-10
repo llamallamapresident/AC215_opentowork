@@ -75,6 +75,15 @@ const real = {
   scoutPicks: ({ count = 5 } = {}) => request('/me/picks', { method: 'POST', body: { count } }),
   getFeed: () => request('/feed'),
   getMyList: () => request('/me/rsvps'),
+
+  // Friends. Mutual: one side asks, the other accepts. addFriend doubles as
+  // "accept" when they already asked -- the response says which happened.
+  searchUsers: (q) => request('/users/search', { params: { q } }),
+  getFriends: () => request('/friends'),
+  getFriendRequests: () => request('/friends/requests'),
+  addFriend: (username) => request(`/friends/${encodeURIComponent(username)}`, { method: 'POST' }),
+  // Unfriend, decline, or cancel: the same call, and 204 even when there was nothing.
+  removeFriend: (username) => request(`/friends/${encodeURIComponent(username)}`, { method: 'DELETE' }),
   setRsvp: (id, status) => request(`/events/${id}/rsvp`, { method: 'POST', body: { status } }),
   deleteRsvp: (id) => request(`/events/${id}/rsvp`, { method: 'DELETE' }),
   recordInteraction: (id, action) => request(`/events/${id}/interaction`, { method: 'POST', body: { action } }),
