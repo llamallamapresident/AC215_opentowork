@@ -24,6 +24,7 @@ Method, in order of preference. Use the first one a site supports:
 | `harvard_ocs` | [Mignone Center for Career Success](https://careerservices.fas.harvard.edu/events/) | WordPress (uConnect) | `llm` | the listing page | career | 10 per page |
 | `harvard_hks` | [Harvard Kennedy School](https://www.hks.harvard.edu/more/events) | Drupal | `llm` | the listing page | from keywords | ~10 per page |
 | `harvard_ilab` | [Harvard Innovation Labs](https://innovationlabs.harvard.edu/events/upcoming) | Craft CMS | `llm` | the listing page | career | ~60 |
+| `harvard_art_museums` | [Harvard Art Museums](https://harvardartmuseums.org/calendar) | no structured data (rendered in a browser) | `llm` | the listing page | social | 38 in trial |
 
 Notes on the active sources:
 
@@ -50,7 +51,6 @@ Notes on the active sources:
 | `harvard_gsd` | [GSD Public Programs](https://www.gsd.harvard.edu/public-programs/) | WordPress | `llm` | 403 to non-browser user agents |
 | `harvard_hls` | [Harvard Law School](https://hls.harvard.edu/calendar/) | WordPress | `llm` | Works; REST API locked |
 | `harvard_film_archive` | [Harvard Film Archive](https://harvardfilmarchive.org/calendar) | custom | `llm` | Works; about 50 screenings a month with clean `<time datetime>` markup. Good for social events |
-| `harvard_art_museums` | [Harvard Art Museums](https://harvardartmuseums.org/calendar) | custom | Gazette | Has an official API (needs a key). Covered by the Gazette |
 | `harvard_radcliffe` | [Radcliffe Institute](https://www.radcliffe.harvard.edu/events-and-exhibitions) | custom | `llm` / Gazette | Covered by the Gazette |
 | `harvard_art_theater` | [American Repertory Theater](https://americanrepertorytheater.org/shows-events/) | WordPress | `llm` | Few events |
 | `harvard_gse` | [Graduate School of Education](https://www.gse.harvard.edu/ideas/events) | Drupal | Playwright + `llm` | No dates in static HTML |

@@ -150,6 +150,9 @@ services:
       dockerfile: extractor/Dockerfile
       args:
         GIT_COMMIT: ${GIT_COMMIT:-unknown}
+        # Chromium for fetch: playwright targets (harvard_art_museums). false: a smaller
+        # image, and those targets fail with "playwright is not installed".
+        INSTALL_PLAYWRIGHT: ${INSTALL_PLAYWRIGHT:-true}
     command: ["sh", "-c", "python main.py $${EXTRACTOR_ARGS}"]
     environment:
       BACKEND_URL: http://backend:8000

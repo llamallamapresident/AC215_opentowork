@@ -124,7 +124,7 @@ cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 
 ## Extractor notes
 
-- Pipeline: targets -> fetch (httpx; playwright opt-in) -> parse -> normalize -> validate -> `POST /api/v1/events/ingest`, one target at a time. Prefer structured data; the LLM is for pages without it. Source catalogue and status: `extractor/SOURCES.md`.
+- Pipeline: targets -> fetch (httpx; playwright for `fetch: playwright` targets, in the image by default) -> parse -> normalize -> validate -> `POST /api/v1/events/ingest`, one target at a time. Prefer structured data; the LLM is for pages without it. Source catalogue and status: `extractor/SOURCES.md`.
 - Targets follow `contracts/target.schema.json`: the crawler's five fields plus optional `parse`, `fetch`, `timezone`, `category`, `name`. Crawler output works as is (`--targets <file>`).
 - Ingest rejects a whole batch with 422 if one record is invalid, so the extractor validates every record with the backend's exact validator first. Absent optional fields are omitted, not null (`description` is not nullable).
 - The model returns local wall-clock times; the zone is attached in code (`normalize.parse_time`) because the model gets DST offsets wrong. Never ask it for offsets.

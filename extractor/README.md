@@ -46,7 +46,7 @@ A JSON array in the format of [`contracts/target.schema.json`](../contracts/targ
 |---|---|---|
 | `source_id`, `url`, `kind`, `geo_hint`, `discovered_at` | | The crawler's format, unchanged |
 | `parse` | `auto` | `localist`, `trumba`, `tribe`, `ics`, `jsonld`, `llm`, or `auto`. `auto` uses `jsonld` when the page has Event markup, otherwise `llm` |
-| `fetch` | `httpx` | `playwright` for pages that build their event list in JavaScript. The Docker image needs `--build-arg INSTALL_PLAYWRIGHT=true` |
+| `fetch` | `httpx` | `playwright` for pages that build their event list in JavaScript. The Docker image includes it (`INSTALL_PLAYWRIGHT=true`, the default) |
 | `timezone` | `America/New_York` | IANA zone used for any time given without an offset |
 | `category` | guessed | Fallback category when the source does not say |
 | `name` | | Readable name, for logs |
@@ -81,7 +81,7 @@ Walk-in versus RSVP is carried in tags, because `event.schema.json` has no field
 2. **Gets pop-ups out of the way.** For a cookie or consent banner, it presses the banner's own "Reject" / "Necessary only" / "Decline" button, or its close button. **Never "Accept"**: a bot does not consent on anyone's behalf. With no such button, the banner is removed from the page. A newsletter or promo modal gets its close button, or Escape. A text-matched "Decline" is only pressed inside a banner or dialog, never elsewhere on the page (an RSVP form, say). Buttons are pressed through the DOM, so another overlay on top cannot block the click. Finally, any fixed overlay still covering most of the viewport is removed, and the page's scroll lock released.
 3. **Reveals the rest of the list.** It scrolls to the bottom until the page stops growing, and presses a "Load more" / "Show more events" button (never a link to another page), each up to `PLAYWRIGHT_MAX_MORE` (3) times.
 
-The log lists what was done, e.g. `refused cookies; pressed "load more" 2 time(s)`. Playwright is an optional extra (`uv sync --extra playwright`, or the image built with `INSTALL_PLAYWRIGHT=true`). The rendering tests run a real browser on a local page with a cookie banner, a newsletter modal, an overlay and a "Load more" button, and skip when Playwright is not installed.
+The log lists what was done, e.g. `refused cookies; pressed "load more" 2 time(s)`. Playwright is an optional extra locally (`uv sync --extra playwright`, then `playwright install chromium`); the Docker image includes it by default (`INSTALL_PLAYWRIGHT=true`). The rendering tests run a real browser on a local page with a cookie banner, a newsletter modal, an overlay and a "Load more" button, and skip when Playwright is not installed.
 
 `--discover` decides when a site needs this. When the plain page shows fewer than `RENDER_MIN_DATES` (4) dates, it renders the page too, and proposes `fetch: playwright` only if rendering adds at least that many. Checked on 2026-11-11:
 
