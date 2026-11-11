@@ -74,6 +74,7 @@ const byStartTime = (a, b) => new Date(a.start_time) - new Date(b.start_time) ||
 //                     hidden: [eventId],                 latest interaction is a dislike
 //                     liked: { eventId: true } } }       latest interaction is a like
 //   usernames: { email: username }                      users.username, set at registration
+//   friendships: { 'a@x b@y': { status, requested_by } }  one entry per pair, emails sorted
 //   roles: { email: 'user' | 'admin' }                 only the accounts whose role an admin changed
 //   profiles: { email: profile }                        users.profile (contracts/profile.schema.json)
 //   onboarded: { email: iso }                           users.onboarded_at: set by the first PUT /me/profile
@@ -94,6 +95,7 @@ function load() {
   const data = saved?.users && saved?.lists ? saved : { users: {}, lists: {} }
   // Blobs saved before the admin area existed lack these.
   data.usernames ??= {} // blobs saved before usernames existed
+  data.friendships ??= {} // blobs saved before friends existed
   data.roles ??= {}
   data.profiles ??= {}
   data.onboarded ??= {}
@@ -202,7 +204,8 @@ function toEventCard(e) {
     source_id: e.source_id,
     rsvp_url: e.rsvp_url,
     rsvp_status: 'none',
-    going_count: 0, // withStatus fills in the real count; see below
+    going_count: 0, // withStatus fills in the real count and the friends; see below
+    friends_going: [],
     reason: null, // the real feed sets these (why the card is where it is); getFeed below pretends
     reasons: [],
     // Requested additions (BACKEND_NEEDS.md). The UI treats each as optional.
@@ -250,7 +253,19 @@ const withStatus = (card, list) => ({
   rsvp_status: list.rsvps[card.id] ?? 'none',
   liked: Boolean(list.liked[card.id]),
   going_count: goingCount(card.id),
+  friends_going: friendsGoing(card.id),
 })
+
+/** The caller's friends who are going, as the backend's lateral join returns them. */
+function friendsGoing(eventId) {
+  const email = getToken() && getEmail()
+  if (!email) return []
+  return friendEmails(email)
+    .filter((other) => db.lists[other]?.rsvps?.[eventId] === 'going')
+    .map(asFriend)
+    .filter(Boolean)
+    .sort((a, b) => a.username.localeCompare(b.username))
+}
 
 /** Record that an admin touched an event, and save. */
 function touch(id) {
@@ -311,6 +326,97 @@ export async function register(email, username, password) {
   db.usernames[email] = username
   persist()
   return { token: `mock-token-for-${email}` }
+}
+
+// -- friends ---------------------------------------------------------------------
+//
+// The real backend keeps one row per pair; the mock keeps the same shape in
+// db.friendships, keyed by the two emails joined with a space, lower first.
+
+const pairKey = (a, b) => (a < b ? `${a} ${b}` : `${b} ${a}`)
+
+function friendEmails(email) {
+  return Object.entries(db.friendships)
+    .filter(([key, f]) => f.status === 'accepted' && key.split(' ').includes(email))
+    .map(([key]) => key.split(' ').find((e) => e !== email))
+}
+
+const asFriend = (email) => {
+  const rows = userRows()
+  const row = rows.find((u) => u.email === email)
+  return row ? { id: row.id, username: row.username } : null
+}
+
+/** GET /users/search */
+export async function searchUsers(q) {
+  await sleep()
+  const me = currentUser()
+  const prefix = String(q ?? '').trim().toLowerCase()
+  return userRows()
+    .filter((u) => u.email !== me.email && u.username.startsWith(prefix))
+    .map((u) => {
+      const f = db.friendships[pairKey(me.email, u.email)]
+      return {
+        id: u.id,
+        username: u.username,
+        friendship: f?.status ?? 'none',
+        direction: f ? (f.requested_by === me.email ? 'outgoing' : 'incoming') : null,
+      }
+    })
+}
+
+/** GET /friends */
+export async function getFriends() {
+  await sleep()
+  const me = currentUser()
+  return friendEmails(me.email).map(asFriend).filter(Boolean).sort((a, b) => a.username.localeCompare(b.username))
+}
+
+/** GET /friends/requests */
+export async function getFriendRequests() {
+  await sleep()
+  const me = currentUser()
+  const out = { incoming: [], outgoing: [] }
+  for (const [key, f] of Object.entries(db.friendships)) {
+    const emails = key.split(' ')
+    if (f.status !== 'pending' || !emails.includes(me.email)) continue
+    const them = asFriend(emails.find((e) => e !== me.email))
+    if (them) out[f.requested_by === me.email ? 'outgoing' : 'incoming'].push(them)
+  }
+  return out
+}
+
+/** POST /friends/{username}: ask, or accept when they already asked. */
+export async function addFriend(username) {
+  await sleep()
+  const me = currentUser()
+  const them = userRows().find((u) => u.username === String(username).toLowerCase())
+  if (!them) throw new ApiError(404, 'No account with this username')
+  if (them.email === me.email) throw new ApiError(422, 'You cannot add yourself')
+
+  const key = pairKey(me.email, them.email)
+  const existing = db.friendships[key]
+  if (!existing) {
+    db.friendships[key] = { status: 'pending', requested_by: me.email }
+    persist()
+    return { username: them.username, status: 'pending' }
+  }
+  if (existing.status === 'accepted') throw new ApiError(409, 'already friends')
+  if (existing.requested_by === me.email) throw new ApiError(409, 'already asked')
+  existing.status = 'accepted'
+  persist()
+  return { username: them.username, status: 'accepted' }
+}
+
+/** DELETE /friends/{username}: unfriend, decline or cancel. */
+export async function removeFriend(username) {
+  await sleep()
+  const me = currentUser()
+  const them = userRows().find((u) => u.username === String(username).toLowerCase())
+  if (!them) throw new ApiError(404, 'No account with this username')
+  delete db.friendships[pairKey(me.email, them.email)]
+  persist()
+  return null
 }
 
 /** PATCH /me */

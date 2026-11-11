@@ -17,6 +17,7 @@ const NAV = [
   { to: '/multi-day', label: 'Multi-day', end: true },
   { to: '/map', label: 'Map', end: true },
   { to: '/mine', label: 'My list', end: true },
+  { to: '/friends', label: 'Friends', end: true },
   { to: '/chat', label: 'Ask', end: true },
 ]
 // Admins only. No `end`: the link stays lit on /manage/users and the other admin pages.

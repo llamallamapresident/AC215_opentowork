@@ -1151,3 +1151,38 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
 }
 .when-toggle button.on { background: var(--crimson); color: #fff; }
 .when-toggle button:not(.on):hover { color: var(--text); }
+/* Friends: the search box and the lists of people. Reuses .profile-section for the
+   headings and .btn for the actions, so only the row layout is new here. */
+.friend-search {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+.friend-search input {
+  flex: 1;
+  min-width: 0;
+}
+.person-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.person-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.person-row:last-child {
+  border-bottom: none;
+}
+.person-name {
+  font-weight: 600;
+}
+.person-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}

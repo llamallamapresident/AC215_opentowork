@@ -47,6 +47,8 @@ tags:
     description: Marking events the user plans to attend.
   - name: ingest
     description: Internal endpoint the extractor calls to load events.
+  - name: friends
+    description: Mutual friendships, and finding people by username.
   - name: ask
     description: Retrieval-augmented question answering over events (post-MVP).
   - name: scout
@@ -507,6 +509,140 @@ paths:
           $ref: "#/components/responses/ModelFailed"
         "503":
           $ref: "#/components/responses/Unavailable"
+
+  /users/search:
+    get:
+      tags: [friends]
+      operationId: searchUsers
+      summary: Find accounts by username
+      description: |
+        Usernames starting with `q`, never the caller's own, with how the
+        caller stands with each one. Only what a stranger may see: an id and a
+        username, never an email.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 20 }
+      responses:
+        "200":
+          description: Matching accounts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: "#/components/schemas/Friend"
+                    - type: object
+                      required: [friendship, direction]
+                      properties:
+                        friendship:
+                          type: string
+                          enum: [none, pending, accepted]
+                        direction:
+                          type: [string, "null"]
+                          enum: [incoming, outgoing, null]
+                          description: Who asked, while `friendship` is `pending`.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /friends:
+    get:
+      tags: [friends]
+      operationId: listFriends
+      summary: The caller's friends
+      responses:
+        "200":
+          description: Accepted friends, by username.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Friend" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /friends/requests:
+    get:
+      tags: [friends]
+      operationId: listFriendRequests
+      summary: Pending requests, both directions
+      responses:
+        "200":
+          description: Requests waiting on each side.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [incoming, outgoing]
+                properties:
+                  incoming:
+                    type: array
+                    items: { $ref: "#/components/schemas/Friend" }
+                  outgoing:
+                    type: array
+                    items: { $ref: "#/components/schemas/Friend" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /friends/{username}:
+    post:
+      tags: [friends]
+      operationId: addFriend
+      summary: Ask to be friends, or accept their request
+      description: |
+        Friendship is mutual: one side asks and the other accepts. Calling this
+        on someone who has already asked you accepts instead of sending a second
+        request, because that is what pressing Add means there. The response
+        says which happened.
+      parameters:
+        - $ref: "#/components/parameters/Username"
+      responses:
+        "200":
+          description: The request was sent, or their request was accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [username, status]
+                properties:
+                  username: { type: string }
+                  status: { type: string, enum: [pending, accepted] }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No account with this username.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Already friends, or already waiting on them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [friends]
+      operationId: removeFriend
+      summary: Unfriend, decline, or cancel
+      description: |
+        All three are the same act: the pair's row goes away. 204 whether or not
+        there was anything there, so pressing it twice is not an error. Nothing
+        records a refusal, so a declined request can be sent again.
+      parameters:
+        - $ref: "#/components/parameters/Username"
+      responses:
+        "204":
+          description: Gone, or there was nothing there.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No account with this username.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /tags:
     get:
@@ -1084,6 +1220,12 @@ components:
       description: Token from `/auth/register` or `/auth/login`. Not enforced by the skeleton.
 
   parameters:
+    Username:
+      name: username
+      in: path
+      required: true
+      description: The account's public handle.
+      schema: { type: string }
     EventId:
       name: id
       in: path
@@ -1150,6 +1292,17 @@ components:
         password:
           type: string
           minLength: 8
+
+    Friend:
+      type: object
+      description: |
+        Another account, as everyone else may see it: an id and a public handle.
+        Never an email -- that is the login, and a friendship does not entitle
+        anyone to it.
+      required: [id, username]
+      properties:
+        id: { type: integer }
+        username: { type: string }
 
     UsernameChange:
       type: object
@@ -1766,6 +1919,14 @@ components:
             `interested` is a maybe, not attendance. The caller is included
             when they are going: it is the event's headcount, not a count of
             other people. The same number for every caller.
+        friends_going:
+          type: array
+          description: |
+            Which of the caller's friends are going. Only on the routes that
+            have a caller whose friends mean anything -- `GET /feed` and
+            `GET /me/rsvps` -- so it is absent elsewhere rather than empty.
+            Accepted friends only: a pending request is not a friend.
+          items: { $ref: "#/components/schemas/Friend" }
         rsvp_status:
           type: string
           enum: [none, interested, going]
