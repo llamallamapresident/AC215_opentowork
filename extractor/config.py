@@ -39,6 +39,12 @@ USER_AGENT = os.environ.get(
     "YardbirdBot/0.1 (Harvard AC215 class project; +https://github.com/llamallamapresident/opentowork)",
 )
 FETCH_TIMEOUT_S = float(os.environ.get("FETCH_TIMEOUT_S", "30"))
+# fetch: playwright (render.py): how many times to scroll for more, and to press a
+# "Load more" button, before reading the page.
+PLAYWRIGHT_MAX_MORE = int(os.environ.get("PLAYWRIGHT_MAX_MORE", "3"))
+# --discover renders a page in a browser when the plain page shows fewer than this many
+# dates, and proposes fetch: playwright when rendering adds at least this many.
+RENDER_MIN_DATES = int(os.environ.get("RENDER_MIN_DATES", "4"))
 # Minimum gap between requests to one host. robots.txt Crawl-Delay wins if larger.
 MIN_HOST_DELAY_S = float(os.environ.get("MIN_HOST_DELAY_S", "1.0"))
 

@@ -52,6 +52,12 @@ class ReviewError(Exception):
     """A proposal that cannot be accepted or rejected as asked."""
 
 
+def _write(path: Path, text: str) -> None:
+    """Committed files keep \\n line endings, also when written on Windows."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
 def host(url: str) -> str:
     """As the crawler's classify.host, so rejected hosts compare equal there."""
     return urlsplit(url or "").hostname or ""
@@ -120,7 +126,7 @@ def accept(source_id: str, *, pending_dir: Path | None = None, targets_path: Pat
             raise ReviewError(f"a fix needs exactly one {target['source_id']} in {targets_path.name}; "
                               f"found {len(same)}")
         targets[same[0]] = target
-    targets_path.write_text(json.dumps(targets, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    _write(targets_path, json.dumps(targets, indent=2, ensure_ascii=False) + "\n")
 
     sources_md = Path(sources_md or Path(__file__).resolve().parent / "SOURCES.md")
     row_note = _write_sources_row(sources_md, proposal)
@@ -182,7 +188,7 @@ def _write_sources_row(sources_md: Path, proposal: dict) -> str:
         note = "row added"
     if removed_candidate:
         note += ", removed from Candidates"
-    sources_md.write_text("\n".join(lines), encoding="utf-8")
+    _write(sources_md, "\n".join(lines))
     return note
 
 
@@ -219,7 +225,7 @@ def reject(source_id: str, reason: str, *, pending_dir: Path | None = None,
         "reason": reason.strip(),
         "rejected_at": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
     })
-    rejected_file.write_text(json.dumps(entries, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    _write(rejected_file, json.dumps(entries, indent=2, ensure_ascii=False) + "\n")
     path.unlink()
     return (f"{target['source_id']}: rejected ({reason.strip()}); recorded in {rejected_file}, "
             f"deleted {path}. Commit both.")

@@ -192,12 +192,61 @@ def sniff(url: str, source_id: str, fetcher: Fetcher, now: datetime) -> tuple[De
         evidence.append(f"schema.org Event markup: {len(events)} events (first page of the listing only)")
         return Detection("jsonld", url, evidence=evidence), doc
 
-    evidence.append("no platform API, feed, or Event markup: the page goes through the LLM")
+    # A list built in JavaScript: the plain page has few dates, the rendered one many.
     text = llm.prepare(html, doc.url).text
+    rendered = _try_rendering(url, source_id, fetcher, text, evidence)
+    if rendered is not None:
+        events = jsonld.parse(rendered.body, rendered.url)
+        if events:
+            evidence.append(f"schema.org Event markup once rendered: {len(events)} events")
+            return Detection("jsonld", url, fetch="playwright", evidence=evidence), rendered
+        evidence.append("no Event markup once rendered: the rendered page goes through the LLM")
+        return Detection("llm", url, fetch="playwright", evidence=evidence), rendered
+
+    evidence.append("no platform API, feed, or Event markup: the page goes through the LLM")
     if len(text) < 500:
         evidence.append(f"only {len(text)} characters of text: the list may be built in JavaScript "
                         "(try fetch: playwright)")
     return Detection("llm", url, evidence=evidence), doc
+
+
+_DATE = re.compile(
+    r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b"
+    r"|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b"
+    r"|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\b20\d\d-\d\d-\d\d\b", re.I)
+
+
+def date_count(text: str) -> int:
+    """How many date-like strings a page's text has: a listing has several."""
+    return len(_DATE.findall(text))
+
+
+def _try_rendering(url: str, source_id: str, fetcher: Fetcher, text: str,
+                   evidence: list[str]) -> Document | None:
+    """The rendered page, when the plain one looks empty and rendering shows a list.
+
+    Only tried when the plain page has fewer than RENDER_MIN_DATES dates and Playwright
+    is installed; kept when rendering adds at least RENDER_MIN_DATES dates."""
+    before = date_count(text)
+    if before >= config.RENDER_MIN_DATES:
+        return None
+    if not fetcher.playwright_available():
+        evidence.append(f"only {before} dates in the plain page; Playwright is not installed, so "
+                        "rendering it in a browser was not tried")
+        return None
+    try:
+        rendered = fetcher.get(source_id, url, method="playwright")
+    except FetchError as exc:
+        evidence.append(f"only {before} dates in the plain page; rendering it failed: {exc}")
+        return None
+    after = date_count(llm.prepare(rendered.body, rendered.url).text)
+    done = f" ({'; '.join(fetcher.last_actions)})" if fetcher.last_actions else ""
+    if after - before >= config.RENDER_MIN_DATES:
+        evidence.append(f"the plain page has {before} dates, the page rendered in a browser {after}"
+                        f"{done}: fetch: playwright")
+        return rendered
+    evidence.append(f"rendered in a browser too: {after} dates against {before}, not worth a browser")
+    return None
 
 
 # -- 2. profile: what the site is, from the model ----------------------------------
@@ -505,7 +554,8 @@ def write_pending(proposal: dict, directory: Path | None = None) -> Path:
     path = directory / f"{proposal['target']['source_id']}.json"
     if path.exists():
         log.info("replacing the earlier proposal at %s", path)
-    path.write_text(json.dumps(proposal, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:   # \n also on Windows: committed
+        f.write(json.dumps(proposal, indent=2, ensure_ascii=False) + "\n")
     return path
 
 

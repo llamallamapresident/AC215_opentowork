@@ -81,6 +81,47 @@ class LLMError(Exception):
     """A failed model call. Never retried by the extractor; see module docstring."""
 
 
+# Cookie banners, consent dialogs and newsletter pop-ups: text the model should not
+# read as part of the page. Matched by the consent platforms' ids and by id/class
+# words, but only on small elements, never on a page container: a site may put
+# "cookies-accepted" on <body>.
+_POPUP_SELECTOR = (
+    "#onetrust-consent-sdk, #CybotCookiebotDialog, #truste-consent-track, .osano-cm-window, "
+    ".cky-consent-container, .cc-window, #cookie-law-info-bar, "
+    "[id*='cookie' i], [class*='cookie' i], [id*='consent' i], [class*='consent' i], "
+    "[id*='gdpr' i], [class*='gdpr' i], [id*='newsletter-popup' i], [class*='newsletter-popup' i], "
+    "[role='dialog'], [aria-modal='true']"
+)
+_POPUP_WORDS = re.compile(r"cookie|consent|newsletter|subscribe|gdpr|tracking technolog", re.I)
+_PAGE_CONTAINERS = {"html", "body", "main", "article"}
+
+
+def _drop(tag, total: int) -> None:
+    """Remove a menu, footer, hidden block or site header, unless it holds the page.
+
+    An element left unclosed in the HTML swallows everything after it when parsed;
+    browsers repair this, a parser does not. GSE's events page (2026-11-11) had its
+    whole content inside a <nav>, then inside an aria-hidden menu modal, then a
+    <header>: dropping them left 0 of 7,740 characters. One that holds a <main> or
+    <article>, or over 40% of the page's text, is unwrapped (its own tag removed,
+    its content kept) instead."""
+    if tag.decomposed:
+        return
+    if tag.find(["main", "article"]) or len(tag.get_text(" ", strip=True)) > 0.4 * total:
+        tag.unwrap()
+    else:
+        tag.decompose()
+
+
+def _drop_popups(soup: BeautifulSoup) -> None:
+    for tag in soup.select(_POPUP_SELECTOR):
+        if tag.decomposed or tag.name in _PAGE_CONTAINERS:
+            continue
+        text = tag.get_text(" ", strip=True)
+        if len(text) <= 1500 and _POPUP_WORDS.search(text):
+            tag.decompose()
+
+
 @dataclass
 class PreparedPage:
     url: str
@@ -93,14 +134,19 @@ class PreparedPage:
 def prepare(html: str, base_url: str, max_chars: int = config.LLM_MAX_CHARS) -> PreparedPage:
     """Strip a page to readable text, keeping links and images as markdown."""
     soup = BeautifulSoup(html, "lxml")
+    total = len(soup.get_text(" ", strip=True)) or 1
     for tag in soup(_DROP_TAGS):
-        tag.decompose()
+        if tag.name in ("nav", "footer"):
+            _drop(tag, total)
+        elif not tag.decomposed:
+            tag.decompose()
     for tag in soup.select('[role="navigation"], [aria-hidden="true"], .visually-hidden, .sr-only'):
-        tag.decompose()
+        _drop(tag, total)
+    _drop_popups(soup)
     # Site-wide headers carry menus, not events. Headers inside an article are kept.
     for tag in soup.find_all("header"):
         if not tag.find_parent(["article", "main", "section"]):
-            tag.decompose()
+            _drop(tag, total)
 
     urls: set[str] = set()
     for img in soup.find_all("img"):

@@ -75,6 +75,23 @@ Walk-in versus RSVP is carried in tags, because `event.schema.json` has no field
 
 **Fetch** ([`fetch.py`](fetch.py)). Uses an honest User-Agent. It respects robots.txt and waits between requests to one host, at least 1s or the site's Crawl-Delay if larger. There are no retries. Every response body is saved to `CACHE_DIR/snapshots/`, keeping the last 5 per URL, which is what `--offline` replays.
 
+**Pages built in JavaScript** ([`render.py`](render.py)). A target with `"fetch": "playwright"` is rendered in headless Chromium. Before the page is read, the renderer does what a visitor's browser would:
+
+1. **Loads the page** without images, fonts or media; every `<img src>` stays in the DOM. Then it waits for the network to go quiet, for at most 8 s.
+2. **Gets pop-ups out of the way.** For a cookie or consent banner, it presses the banner's own "Reject" / "Necessary only" / "Decline" button, or its close button. **Never "Accept"**: a bot does not consent on anyone's behalf. With no such button, the banner is removed from the page. A newsletter or promo modal gets its close button, or Escape. A text-matched "Decline" is only pressed inside a banner or dialog, never elsewhere on the page (an RSVP form, say). Buttons are pressed through the DOM, so another overlay on top cannot block the click. Finally, any fixed overlay still covering most of the viewport is removed, and the page's scroll lock released.
+3. **Reveals the rest of the list.** It scrolls to the bottom until the page stops growing, and presses a "Load more" / "Show more events" button (never a link to another page), each up to `PLAYWRIGHT_MAX_MORE` (3) times.
+
+The log lists what was done, e.g. `refused cookies; pressed "load more" 2 time(s)`. Playwright is an optional extra (`uv sync --extra playwright`, or the image built with `INSTALL_PLAYWRIGHT=true`). The rendering tests run a real browser on a local page with a cookie banner, a newsletter modal, an overlay and a "Load more" button, and skip when Playwright is not installed.
+
+`--discover` decides when a site needs this. When the plain page shows fewer than `RENDER_MIN_DATES` (4) dates, it renders the page too, and proposes `fetch: playwright` only if rendering adds at least that many. Checked on 2026-11-11:
+
+- **Harvard Art Museums:** 0 dates plain, 78 rendered. Proposed with `fetch: playwright`; its trial accepted 38 events.
+- **Radcliffe and HLS:** the same dates either way. These keep plain requests, so they don't pay for a browser.
+
+**Text the model reads** (`parsers/llm.prepare`). Cookie banners and newsletter pop-ups are dropped from static pages too: the consent platforms' containers, plus small elements whose id or class says cookie or consent and whose text says so. An event's own dialog is kept.
+
+Menus, footers, hidden blocks and site headers are normally dropped. One that holds a `<main>`/`<article>` or over 40% of the page's text is unwrapped instead, its tag removed and its content kept. An unclosed `<nav>` in the HTML swallows the rest of the page when parsed. GSE's events page lost all 7,740 of its characters that way, while browsers repair it. The three sources already read through the model produce identical text before and after this change, so their cached answers stay valid.
+
 **Parse** ([`parsers/`](parsers/)). Prefers structured data. A platform API returns every page of results with stable IDs, at no cost. The LLM is for pages that have no structured data. Its prompt sends cleaned page text (scripts, styles and navigation removed; links kept as `[text](url)`), about a third of the raw HTML, rather than the raw page. Its response schema is derived from `event.schema.json`, with two changes:
 
 - **The model returns local wall-clock times with no offset.** The eval in `llm-service/eval` found the model getting the offset wrong across the DST change. Any offset the model adds anyway is discarded.

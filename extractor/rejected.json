@@ -1,1 +1,32 @@
-[]
+[
+  {
+    "source_id": "harvard_worldwide",
+    "url": "https://worldwide.harvard.edu/events/",
+    "crawled_url": null,
+    "hosts": [
+      "worldwide.harvard.edu"
+    ],
+    "reason": "Not an event listing: /events/ describes two annual programs (Worldwide Week, Harvard Abroad); their events are in the Gazette",
+    "rejected_at": "2026-11-11T06:11:10+00:00"
+  },
+  {
+    "source_id": "harvard_gse",
+    "url": "https://www.gse.harvard.edu/about/calendar",
+    "crawled_url": null,
+    "hosts": [
+      "www.gse.harvard.edu"
+    ],
+    "reason": "/about/calendar only links to other calendars and lists no events itself; /ideas/events covers past Askwith Forums. GSE events reach us through the Gazette",
+    "rejected_at": "2026-11-11T06:15:55+00:00"
+  },
+  {
+    "source_id": "harvard_hmsc",
+    "url": "https://hmsc.harvard.edu/events/",
+    "crawled_url": null,
+    "hosts": [
+      "hmsc.harvard.edu"
+    ],
+    "reason": "/events/ is empty even in a browser (checked 2026-11-11); HMSC programs are in the Gazette",
+    "rejected_at": "2026-11-11T06:15:57+00:00"
+  }
+]
