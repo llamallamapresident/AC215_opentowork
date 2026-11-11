@@ -216,11 +216,6 @@ LEFT JOIN LATERAL (
 """
 CARD_TAGS_COLUMNS = "tg.tags_json, kw.keywords_json, gc.going_count"
 
-# How many people are going, for the headcount on a card. `going` only: an
-# `interested` is a maybe, and counting maybes as attendance overstates it.
-# The count includes the caller when they are going, because it is a headcount
-# of the event, not of other people. Answered from rsvps_event_status_idx
-# (migration 0019) rather than by reading the rows.
 # Which of the caller's friends are going, for "2 friends going" on a card. The
 # friend ids are fetched once per request and passed in, so this is a filter on an
 # array rather than a join through friendships for every event. An empty array
@@ -250,6 +245,11 @@ def friend_ids(conn, me: int) -> list[int]:
     return [r["id"] for r in rows]
 
 
+# How many people are going, for the headcount on a card. `going` only: an
+# `interested` is a maybe, and counting maybes as attendance overstates it.
+# The count includes the caller when they are going, because it is a headcount
+# of the event, not of other people. Answered from rsvps_event_status_idx
+# (migration 0019) rather than by reading the rows.
 CARD_GOING_COUNT_JOIN = """
 LEFT JOIN LATERAL (
     SELECT count(*) AS going_count
@@ -558,10 +558,13 @@ def request_friendship(conn, me: int, other: int) -> str:
     existing = friendship(conn, me, other)
     if existing is None:
         try:
-            conn.execute(
-                "INSERT INTO friendships (user_lo, user_hi, requested_by, status) VALUES (%s, %s, %s, 'pending')",
-                (lo, hi, me),
-            )
+            # A savepoint, so a lost race rolls back only the INSERT: without it the
+            # failed statement aborts the whole transaction and the read below fails.
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO friendships (user_lo, user_hi, requested_by, status) VALUES (%s, %s, %s, 'pending')",
+                    (lo, hi, me),
+                )
             return "pending"
         except psycopg.errors.UniqueViolation:
             existing = friendship(conn, me, other)  # they asked at the same moment
@@ -635,5 +638,7 @@ def search_users(conn, me: int, query: str, limit: int = 20) -> list[dict]:
         ORDER BY u.username
         LIMIT %(limit)s
         """,
-        {"me": me, "prefix": f"{query}%", "limit": limit},
+        # `_` is legal in a username but a LIKE wildcard, so "bob_" would match "bobby".
+        {"me": me, "prefix": query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",
+         "limit": limit},
     ).fetchall()

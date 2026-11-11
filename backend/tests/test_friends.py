@@ -53,6 +53,26 @@ def test_adding_someone_who_already_asked_you_accepts(client, account):
     assert client.post(f"/friends/{a_name}", headers=b).json()["status"] == "accepted"
 
 
+def test_a_request_that_crosses_theirs_accepts_it(client, account, monkeypatch):
+    """Both press Add at once: the read sees no row, the other side's INSERT lands
+    first, and ours hits the primary key. It must accept, not fail the request."""
+    a_name, a = account()
+    b_name, b = account()
+    assert client.post(f"/friends/{a_name}", headers=b).json()["status"] == "pending"
+
+    real, reads = db.friendship, []
+
+    def stale_first_read(conn, me, other):
+        reads.append(1)
+        return None if len(reads) == 1 else real(conn, me, other)
+
+    monkeypatch.setattr(db, "friendship", stale_first_read)
+    response = client.post(f"/friends/{b_name}", headers=a)
+    monkeypatch.undo()
+    assert response.status_code == 200 and response.json()["status"] == "accepted"
+    assert friends_of(client, a) == [b_name]
+
+
 def test_asking_twice_is_409(client, account):
     _, a = account()
     b_name, _ = account()
@@ -141,6 +161,17 @@ def test_search_finds_by_username_prefix_and_never_the_caller(client, account):
     other, _ = account()
     assert [u["username"] for u in client.get("/users/search", params={"q": other}, headers=auth).json()] == [other]
     assert client.get("/users/search", params={"q": name}, headers=auth).json() == []
+
+
+def test_search_takes_an_underscore_literally(client, account):
+    """`_` is a LIKE wildcard, so "x_" must not also find "xa..."."""
+    _, auth = account()
+    base = f"s{uuid.uuid4().hex[:10]}"
+    for name in (f"{base}ab", f"{base}_b"):
+        client.post("/auth/register", json={
+            "email": f"{name}@example.com", "username": name, "password": "a-good-password"})
+    found = client.get("/users/search", params={"q": f"{base}_"}, headers=auth).json()
+    assert [u["username"] for u in found] == [f"{base}_b"]
 
 
 def test_search_says_how_you_stand_with_each_result(client, account):
