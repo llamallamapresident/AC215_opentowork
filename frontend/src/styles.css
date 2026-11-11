@@ -1123,3 +1123,31 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
 }
 .deck-end-link { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .deck-ai { animation: none; } }
+
+/* Maps of event places (PlaceMap.jsx, pages/Map.jsx). Leaflet on OpenStreetMap tiles. */
+.place-map { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden; z-index: 0; }
+.place-map-panel { height: 180px; margin: -2px 0 16px; }
+.place-map-page { height: min(70vh, 640px); }
+/* Dark mode: dim and cool the light map tiles so they sit in the page. */
+:root:not([data-theme="light"]) .place-map .leaflet-tile-pane { filter: brightness(0.75) contrast(1.1) saturate(0.8); }
+.map-pin {
+  display: grid; place-items: center; border-radius: 50%; background: var(--crimson);
+  border: 2px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  color: #fff; font: 600 12px/1 var(--font);
+}
+.map-popup strong { display: block; margin-bottom: 4px; }
+.map-popup ul { margin: 0; padding: 0; list-style: none; max-height: 180px; overflow-y: auto; }
+.map-popup button {
+  display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 0;
+  color: var(--crimson); font: 14px/1.3 var(--font); cursor: pointer;
+}
+.map-popup button:hover { text-decoration: underline; }
+/* Today | This week | All: the order switch's look, with three parts. */
+.when-toggle { display: inline-flex; padding: 3px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
+.when-toggle button {
+  border: 0; background: transparent; color: var(--muted);
+  padding: 6px 16px; border-radius: 999px; font-size: 14px; white-space: nowrap;
+  transition: background 200ms var(--ease), color 200ms var(--ease);
+}
+.when-toggle button.on { background: var(--crimson); color: #fff; }
+.when-toggle button:not(.on):hover { color: var(--text); }

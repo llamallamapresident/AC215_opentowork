@@ -365,6 +365,10 @@ def to_event_card(row: dict) -> dict:
         "end_time": row["end_time"].isoformat() if row["end_time"] else None,
         "location_name": row["location_name"],
         "location_address": row["location_address"],
+        # Coordinates of the place, when the extractor could find them (extractor/geocode.py),
+        # for the frontend's maps. Null for online events and places it could not pin.
+        "location_lat": row.get("location_lat"),
+        "location_lng": row.get("location_lng"),
         "image_url": row["image_url"],
         "source_id": row["source_id"],
         # The page the event came from, for the panel's "Event page" link.
