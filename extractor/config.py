@@ -39,6 +39,9 @@ USER_AGENT = os.environ.get(
     "YardbirdBot/0.1 (Harvard AC215 class project; +https://github.com/llamallamapresident/opentowork)",
 )
 FETCH_TIMEOUT_S = float(os.environ.get("FETCH_TIMEOUT_S", "30"))
+# The extraction prompt (parsers/llm.PROMPTS). Part of the cache key of every model
+# answer, so changing it re-reads each page once. extractor/eval compares versions.
+PROMPT_VERSION = os.environ.get("PROMPT_VERSION", "v2")
 # fetch: playwright (render.py): how many times to scroll for more, and to press a
 # "Load more" button, before reading the page.
 PLAYWRIGHT_MAX_MORE = int(os.environ.get("PLAYWRIGHT_MAX_MORE", "3"))

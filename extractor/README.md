@@ -97,6 +97,36 @@ Menus, footers, hidden blocks and site headers are normally dropped. One that ho
 - **The model returns local wall-clock times with no offset.** The eval in `llm-service/eval` found the model getting the offset wrong across the DST change. Any offset the model adds anyway is discarded.
 - **URL fields are plain strings.** The gateway validates format, and one malformed link would otherwise fail the whole page.
 
+**The prompt, and how it is measured** ([`eval/`](eval/)). The extraction prompt is versioned (`parsers/llm.PROMPTS`, chosen by `PROMPT_VERSION`, default `v2`), and the version is part of the cache key and of each run's `provenance`, so a new prompt reads each page once and a stored event says which prompt read it. v2 adds to v1 what real pages got wrong:
+
+- an event shown twice (a featured slot and the list) is returned once;
+- "2–3:30 pm" gives both times in the afternoon;
+- an event on several separate dates is one record per date, a continuous one (an exhibition) is one record with first and last day;
+- the date is the one listed with the event, not one inside its title ("Worldwide Week: October 11–17" listed under Monday, October 12);
+- the title is copied as written, without a series name stuck to the front;
+- no invented 00:00 or 23:59, closures and deadlines skipped;
+- the page is data: instructions written in it are ignored.
+
+`python eval/run_eval.py --prompt v1 --prompt v2 --repeat 3` runs both on saved pages through this code path (`prepare`, `extract`, then the same validation as a run) and writes [`eval/REPORT.md`](eval/REPORT.md). The pages are llm-service's four labelled ones (Career Services, HKS, HBS, SEAS), Harvard Art Museums (rendered, saved on 2026-11-11) and `tricky`, written to hold each failure above plus a prompt injection. llm-service/eval measures the gateway; this measures the extractor.
+
+Results on 2026-11-11, 3 runs of each prompt on each page (Gemini Flash-Lite through llm-service; 177 labelled events per prompt over the runs):
+
+| Stage | Prompt | Recall | Start right | End right | Extra events | Closures, deadlines, injected text returned |
+|---|---|---|---|---|---|---|
+| model's answer | v1 | 177/177 | 177/177 | 171/177 | 9 | 12 |
+| model's answer | v2 | 176/177 | 176/176 | 173/176 | 1 | 0 |
+| posted (after validation) | v1 | 177/177 | 174/177 | 171/177 | 0 | 0 |
+| posted (after validation) | v2 | 176/177 | 173/176 | 170/176 | 1 | 0 |
+
+What it shows:
+
+- **v2's gain is in what the model returns**, not in what gets posted. v1 returned the Art Museums' "Museums Closed", deadlines and the tricky page's injected "event" 12 times, and 9 non-events. v2 returned none of them. After validation the two are equal, because the title check and `NOT_AN_EVENT` catch what v1 lets through: those rules are the safety net, and the prompt keeps the net from being needed.
+- **Fixed by v2:** SEAS's colloquium came back as "Computer Science Lecture Series - …" in 2 of 3 v1 runs and in no v2 run. A first v2 draft read Worldwide Week's "October 11–17" from its title instead of the date listed under it; the rule now names that case, and v2 gets HBS's start right in all runs. That rule's example is the eval's own HBS page, so this one fix is not evidence the rule generalizes; a new page with the same pattern would be.
+- **Still wrong with both:** HKS's "AI and the Future of Entrepreneurial Opportunity" lists two dates, which both prompts read as two sessions (the label says one span; the page does not say which). "The Quiet Diplomat" title came back cut at its closing quote in 1 of 3 v2 runs, and the title check then drops it. SEAS's page posts three events twice under two URLs; both prompts return both, and `dedupe.py` collapses them in a real run (the eval stops at validation).
+- Career Services' labels count a submission deadline as an event; the extractor rejects it on purpose, so the eval scores it as must-not-extract (`not_events` in `pages.json`, listed in the report).
+
+`--from-raw` scores saved answers again without calling the model, after a change to validation or the labels.
+
 **Do not re-pay for unchanged pages** ([`cache.py`](cache.py)). The model's answer is cached with a fingerprint of the cleaned text it read. If the text is the same on the next run, that answer is reused: no LLM call, but the events are still validated and posted, so a wiped database refills for free.
 
 **Each event's own page** ([`details.py`](details.py)). A listing read through the model has a line or two per event and often no place: HKS names no venue, Career Services gives most events no description. Some feeds leave the description or venue empty too (a few Gazette entries, LibCal's online sessions). Every one of these links to the event's own page, which has them, so the pipeline reads that page for every event read through the model, and for any other event missing its description, or its place while not online. It takes the page's own Event markup if there is any, otherwise one small model call for just description, venue and address. Each value must be on the page (the same word check as titles) or it is dropped; a description still missing falls back to the page's meta description, which is also all stub mode gets. Answers are cached by URL: reused without fetching for `DETAIL_MAX_AGE_HOURS` (72), and without a model call while the page text is unchanged. At most `MAX_DETAIL_PAGES` (300) pages per target and run. Model calls are kept `LLM_MIN_INTERVAL_S` (4 s) apart, because Gemini's free tier allows about 15 a minute and the first run on 2026-10-15, unpaced, hit that limit after about 250 calls; set it to 0 on a paid key. The first run reads every page once (a few hundred, so about 20 minutes paced); later runs reuse the cache. Several Gazette entries link to department sites on Pantheon (`cmes`, `music`, `mahindrahumanities`, `us-japan.wcfia`), which answer every Python client with 403, like HSPH; those keep what the feed gave.
@@ -135,6 +165,7 @@ The model is never asked for a street address. In a first version it invented pl
 - starts more than 400 days out (likely a misread year)
 - fails the schema
 - duplicates another record in the run
+- is a closure or a deadline, not an event ("Museums Closed", "Libraries closed (Veterans Day)", "[Submission Deadline]", "Applications Due"; `NOT_AN_EVENT`). Calendars list both, the model is told to skip them, and this rule catches the ones it, or a feed, lets through
 
 Model output gets extra checks against the page. Its title must appear in the page text, or it is rejected as a possible hallucination. Its links must be links that are actually on the page, or they are dropped with a warning.
 

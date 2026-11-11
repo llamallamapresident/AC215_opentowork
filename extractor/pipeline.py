@@ -222,9 +222,11 @@ def _llm_pages(t: Target, ctx: Context, doc, result: TargetResult,
 def _llm_candidates(t: Target, ctx: Context, page: llm.PreparedPage,
                     result: TargetResult) -> tuple[list[Candidate], bool] | None:
     """One page's candidates and whether they came from the cache. The last extraction
-    is reused if the page text is unchanged; otherwise the model is called once."""
+    is reused if the page text is unchanged; otherwise the model is called once.
+    The cache key includes the prompt version: a new prompt reads each page once again."""
+    key = f"{page.fingerprint}:{llm.PROMPT_VERSION}"
     if not ctx.force:
-        saved = ctx.cache.load_extraction(t.source_id, page.url, page.fingerprint)
+        saved = ctx.cache.load_extraction(t.source_id, page.url, key)
         if saved is not None:
             return [Candidate(**c) for c in saved], True
 
@@ -243,6 +245,6 @@ def _llm_candidates(t: Target, ctx: Context, page: llm.PreparedPage,
     # Saved before validation and posting: the model call is the expensive part, and
     # a backend outage should not cost a second one.
     if ctx.llm_mode != "stub":
-        ctx.cache.save_extraction(t.source_id, page.url, page.fingerprint,
+        ctx.cache.save_extraction(t.source_id, page.url, key,
                                   [asdict(c) for c in answer.candidates])
     return answer.candidates, False

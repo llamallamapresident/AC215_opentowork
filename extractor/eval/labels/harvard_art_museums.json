@@ -1,0 +1,11 @@
+{
+  "events": [
+    {"title": "Midday Organ Recital: Aidan Yau", "start": "2026-11-12T12:15", "end": "2026-11-12T12:45"},
+    {"title": "Art Study Center Seminar: A Pre-Raphaelite Preview [AT CAPACITY]", "start": "2026-11-13T11:00", "end": "2026-11-13T12:00"},
+    {"title": "Second Saturdays Story Time", "start": "2026-11-14T11:00", "end": "2026-11-14T11:30"},
+    {"title": "Spotlight Tour: Model as Muse, with Giselle Acosta ’27", "start": "2026-11-14T11:00", "end": "2026-11-14T11:50"}
+  ],
+  "absent": ["Museums Closed"],
+  "complete": false,
+  "notes": "Rendered with Playwright on 2026-11-11 (scripts and styles stripped; the model's input text is byte-identical). Spot labels: four events checked by hand against the page text, not the whole page, so events beyond these are not counted as false positives. 'Museums Closed' (Veterans Day) is a closure listed as a 'Special Event', which prompt v1 extracted."
+}

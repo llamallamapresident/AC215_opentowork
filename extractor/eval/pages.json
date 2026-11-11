@@ -1,0 +1,23 @@
+{
+  "_comment": "Pages the extraction prompt is evaluated on (run_eval.py). today: the date the page was saved, which is what the model resolves years and 'Tomorrow' against. labels: a file with {events, absent, complete}, or an llm-service/eval label list (complete page-1 transcriptions).",
+  "pages": [
+    {"name": "career_services", "html": "../../llm-service/eval/pages/career_services.html",
+     "labels": "../../llm-service/eval/labels/career_services.json",
+     "not_events": {"Fashion Scholarship Fund: 2027 Fashion Scholarship Fund (FSF) and Virgil Abloh™ “Post-Modern” Scholarship Fund Competition [Submission Deadline]": "A submission deadline: nothing to attend (validate.NOT_AN_EVENT)."},
+     "url": "https://careerservices.fas.harvard.edu/events/", "today": "2026-10-12"},
+    {"name": "hks", "html": "../../llm-service/eval/pages/hks.html",
+     "labels": "../../llm-service/eval/labels/hks.json",
+     "url": "https://www.hks.harvard.edu/more/events", "today": "2026-10-12"},
+    {"name": "hbs", "html": "../../llm-service/eval/pages/hbs.html",
+     "labels": "../../llm-service/eval/labels/hbs.json",
+     "url": "https://events.hbs.edu/", "today": "2026-10-12"},
+    {"name": "seas", "html": "../../llm-service/eval/pages/seas.html",
+     "labels": "../../llm-service/eval/labels/seas.json",
+     "url": "https://events.seas.harvard.edu/", "today": "2026-10-12"},
+    {"name": "harvard_art_museums", "html": "pages/harvard_art_museums.html",
+     "labels": "labels/harvard_art_museums.json",
+     "url": "https://harvardartmuseums.org/calendar", "today": "2026-11-11"},
+    {"name": "tricky", "html": "pages/tricky.html", "labels": "labels/tricky.json",
+     "url": "https://examples.harvard.edu/events", "today": "2026-11-11"}
+  ]
+}

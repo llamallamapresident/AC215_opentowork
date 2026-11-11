@@ -237,9 +237,15 @@ def to_event(c: Candidate, *, source_id: str, listing_url: str, tz: ZoneInfo,
         end, end_is_date = parse_time(c.end, tz, trust_offset=trust)
         if end_is_date:
             # A bare end date means "through that day"; never invent a time of day.
-            end = None
-            if not start_is_date:
-                c.warnings.append(f"end given as a bare date ({c.end}); end_time dropped")
+            # For an all-day event spanning days (an exhibition, Nov 16 – Dec 18) that is
+            # midnight after the last day, the exclusive end is_multi_day and the frontend
+            # read. Dropping it, as before, turned every such event into its first day.
+            if start_is_date and end.date() > start.date():
+                end = datetime.combine(end.date() + timedelta(days=1), time(0, 0), tzinfo=tz)
+            else:
+                end = None
+                if not start_is_date:
+                    c.warnings.append(f"end given as a bare date ({c.end}); end_time dropped")
     all_day = c.all_day or start_is_date
     if end is not None and end < start:
         c.warnings.append(f"end {iso(end)} is before start {iso(start)}; end_time dropped")
