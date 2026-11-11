@@ -1,0 +1,33 @@
+name: pipelines
+
+on:
+  push:
+    paths:
+      - "pipelines/**"
+      - ".github/workflows/pipelines.yml"
+  pull_request:
+    paths:
+      - "pipelines/**"
+      - ".github/workflows/pipelines.yml"
+
+jobs:
+  test:
+    name: Pipeline spec compiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.9"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        working-directory: pipelines
+        run: uv sync --frozen
+
+      # Compiling is local: no GCP credentials, nothing is submitted.
+      - name: Run tests
+        working-directory: pipelines
+        run: uv run pytest -q

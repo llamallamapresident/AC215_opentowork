@@ -223,6 +223,10 @@ Checked live on 2026-11-04, without a model (llm-service in stub mode): SEAS →
 
 Environment variables; see [`.env.example`](.env.example) and [`config.py`](config.py). The main ones are `BACKEND_URL`, `LLM_BASE_URL` (includes `/v1`), `LLM_API_KEY` (only once the gateway sets `GATEWAY_API_KEY`), `TARGETS_FILE`, `CACHE_DIR`, `PAST_DAYS` and `LOOKAHEAD_DAYS`. The extractor never holds a Gemini key.
 
+## On Vertex AI
+
+[`pipelines/extractor_pipeline.py`](../pipelines/extractor_pipeline.py) runs the extractor as a Vertex AI pipeline: extract (a dry run with `--report-dir`), a gate ([`steps.py`](steps.py): enough events, few failed targets, not most candidates rejected, every record valid), then publish the run folder to GCS and, given a reachable backend, post it (`--post-file`). `python extractor_pipeline.py local` runs the same steps on a laptop. See [`pipelines/EXTRACTOR.md`](../pipelines/EXTRACTOR.md).
+
 ## Not done yet
 
 - **More from detail pages.** `details.py` reads each event's page for its description and place only; the image, end time and registration link there are not read yet.

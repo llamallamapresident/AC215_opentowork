@@ -28,6 +28,8 @@ import json
 import logging
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
+import shutil
 
 import httpx
 
@@ -53,6 +55,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--targets", default=str(config.TARGETS_FILE), help="targets JSON file, or - for stdin")
     parser.add_argument("--only", default="", help="comma-separated source_ids to run")
     parser.add_argument("--dry-run", action="store_true", help="do not post to the backend")
+    parser.add_argument("--report-dir", help="also copy the run report (events.json, summary.json, ...) here")
+    parser.add_argument("--post-file", metavar="EVENTS_JSON",
+                        help="post the events in a run's events.json and stop (the pipeline's post step)")
+    parser.add_argument("--structured-only", action="store_true",
+                        help="skip targets read through the model (parse: llm), e.g. with no gateway")
     parser.add_argument("--offline", action="store_true", help="use the latest cached snapshots instead of fetching")
     parser.add_argument("--force", action="store_true", help="call the LLM even if the page text is unchanged")
     parser.add_argument("--fixtures", action="store_true", help="post the fixture events instead of scraping")
@@ -80,6 +87,8 @@ def main(argv: list[str] | None = None) -> int:
     http = httpx.Client(headers={"User-Agent": config.USER_AGENT})
     if args.fixtures:
         return post_fixtures(http)
+    if args.post_file:
+        return post_file(args.post_file, http)
     if args.discover or args.heal or args.discover_from:
         return propose(args, http)
     if args.pending or args.accept or args.reject:
@@ -89,6 +98,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.only:
         wanted = {s.strip() for s in args.only.split(",") if s.strip()}
         targets = [t for t in targets if t.source_id in wanted]
+    if args.structured_only:
+        skipped = [t.source_id for t in targets if t.parse == "llm"]
+        targets = [t for t in targets if t.parse != "llm"]
+        if skipped:
+            log.info("--structured-only: skipping %s (read through the model)", ", ".join(skipped))
     if not targets:
         log.error("no targets to run")
         return 1
@@ -104,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
         event_schema=event_schema, now=now, extracted_at=now.isoformat(timespec="seconds"),
         dry_run=args.dry_run, force=args.force,
     )
+    if args.structured_only:   # no model at all: event pages and venues fall back as in stub mode
+        ctx._llm_mode, ctx._llm_mode_known = "stub", True
     # Coordinates for the map. Not offline: a replay must not hit the geocoders.
     if config.GEOCODE and not args.offline and not args.no_geocode:
         ctx.geocoder = Geocoder(config.CACHE_DIR, http, mode=ctx.llm_mode, now=now)
@@ -124,6 +140,9 @@ def main(argv: list[str] | None = None) -> int:
                         a.source_id, a.summary(), a.source_id)
 
     out = report.write()
+    if args.report_dir:   # the pipeline's artifact: a copy of the run folder where it wants it
+        shutil.copytree(out, args.report_dir, dirs_exist_ok=True)
+        log.info("report copied to %s", args.report_dir)
     print("\n" + report.table() + "\n")
     tokens = sum(r.prompt_tokens + r.completion_tokens for r in report.results)
     log.info("report: %s (LLM tokens this run: %d)", out, tokens)
@@ -207,13 +226,20 @@ def propose(args, http: httpx.Client) -> int:
 
 def post_fixtures(http: httpx.Client) -> int:
     """The old stub's behaviour, for frontend work with no network: post the 25 fixture events."""
-    events = json.loads((config.CONTRACTS_DIR / "fixtures" / "events.json").read_text(encoding="utf-8"))
+    return post_file(config.CONTRACTS_DIR / "fixtures" / "events.json", http)
+
+
+def post_file(path, http: httpx.Client) -> int:
+    """Post events extracted earlier (a run's events.json): the pipeline's post step,
+    after the gate (steps.py) passed the run that produced them."""
+    events = json.loads(Path(path).read_text(encoding="utf-8"))
     try:
         totals = post_events(events, http)
     except IngestError as exc:
         log.error("%s", exc)
         return 1
-    log.info("ingest response: 200 %s", json.dumps(totals, separators=(",", ":")))
+    log.info("ingest response: 200 %s (%d events from %s)", json.dumps(totals, separators=(",", ":")),
+             len(events), path)
     return 0
 
 
