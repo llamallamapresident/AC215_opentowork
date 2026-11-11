@@ -154,6 +154,23 @@ spec:
                 name: backend
                 port:
                   number: 8000
+          # Friends: GET /friends, /friends/requests, POST and DELETE
+          # /friends/{username}, and GET /users/search to find someone. The
+          # page is /people for the same reason Ask's is /chat.
+          - path: /friends
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          - path: /users
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
 
           # --- frontend: everything else -----------------------------------
           # Last, so the more specific prefixes above win. Serves index.html

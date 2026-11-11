@@ -64,7 +64,8 @@ export const routes = createRoutesFromElements(
           <Route path="/multi-day" element={<MultiDay />} />
           <Route path="/mine" element={<MyList />} />
           <Route path="/map" element={<MapPage />} />
-          <Route path="/friends" element={<Friends />} />
+          {/* /people, not /friends: the Ingress gives /friends to the backend's friends API. */}
+          <Route path="/people" element={<Friends />} />
           {/* /chat, not /ask: the Ingress gives /ask to the backend (k8s/60-ingress.yaml). */}
           <Route path="/chat" element={<Ask />} />
           {/* The questionnaire's answers, to change later. (/profile is not a backend prefix; /me/profile is the API.) */}
