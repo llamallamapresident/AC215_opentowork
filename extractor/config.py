@@ -59,6 +59,20 @@ MAX_DETAIL_PAGES = int(os.environ.get("MAX_DETAIL_PAGES", "300"))
 
 DEFAULT_TIMEZONE = "America/New_York"
 
+# -- coordinates for event places (geocode.py) -------------------------------------
+# Off with GEOCODE=false. Google is used when GEOCODING_API_KEY is set and accepted
+# (a key restricted to browser referrers is refused); otherwise OpenStreetMap.
+GEOCODE = os.environ.get("GEOCODE", "true").lower() in {"1", "true", "yes"}
+GEOCODING_API_KEY = os.environ.get("GEOCODING_API_KEY", "")
+# A result farther than this from the target's geo_hint (Harvard Yard by default) is
+# dropped as a wrong match. 25 km covers Cambridge, Allston, Longwood and Boston.
+GEOCODE_MAX_KM = float(os.environ.get("GEOCODE_MAX_KM", "25"))
+# New places looked up per run (cached ones are free); misses are retried after this long.
+GEOCODE_MAX_LOOKUPS = int(os.environ.get("GEOCODE_MAX_LOOKUPS", "200"))
+GEOCODE_RETRY_DAYS = float(os.environ.get("GEOCODE_RETRY_DAYS", "30"))
+# OpenStreetMap's Nominatim allows one request a second.
+NOMINATIM_INTERVAL_S = float(os.environ.get("NOMINATIM_INTERVAL_S", "1.1"))
+
 # -- discovering and healing targets (discover.py, history.py) ---------------------
 # Targets proposed by --discover and --heal are written here for a person to review;
 # they never go into targets.json on their own. Git-tracked, so review is a PR diff.

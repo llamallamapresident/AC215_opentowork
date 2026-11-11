@@ -36,6 +36,7 @@ import discover
 import history
 from cache import Cache
 from fetch import Fetcher, FetchError
+from geocode import Geocoder
 from ingest import IngestError, post_events
 from parsers import llm
 from pipeline import Context, run_target
@@ -54,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--offline", action="store_true", help="use the latest cached snapshots instead of fetching")
     parser.add_argument("--force", action="store_true", help="call the LLM even if the page text is unchanged")
     parser.add_argument("--fixtures", action="store_true", help="post the fixture events instead of scraping")
+    parser.add_argument("--no-geocode", action="store_true", help="do not add coordinates to places (geocode.py)")
     parser.add_argument("--discover", metavar="URL", help="propose a target for this site (written to PENDING_DIR)")
     parser.add_argument("--source-id", help="with --discover: the source_id to propose (default: from the host)")
     parser.add_argument("--heal", metavar="SOURCE_ID", help="propose a fix for this source (written to PENDING_DIR)")
@@ -93,6 +95,9 @@ def main(argv: list[str] | None = None) -> int:
         event_schema=event_schema, now=now, extracted_at=now.isoformat(timespec="seconds"),
         dry_run=args.dry_run, force=args.force,
     )
+    # Coordinates for the map. Not offline: a replay must not hit the geocoders.
+    if config.GEOCODE and not args.offline and not args.no_geocode:
+        ctx.geocoder = Geocoder(config.CACHE_DIR, http, mode=ctx.llm_mode, now=now)
     log.info("%d target(s) from %s -> %s%s", len(targets), args.targets, config.BACKEND_URL,
              " (dry run)" if args.dry_run else "")
     try:

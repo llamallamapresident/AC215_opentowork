@@ -1,6 +1,6 @@
 """One target, start to finish: fetch, parse, validate, post.
 
-    target --fetch--> document(s) --parse--> candidates --details--> --check--> records --dedupe--> unique --post--> backend
+    target --fetch--> document(s) --parse--> candidates --details--> --check--> records --dedupe--> unique --geocode--> --post--> backend
                                      |
           feed APIs (localist, trumba, tribe, ics) | jsonld (markup) | llm (text -> llm-service)
 
@@ -34,6 +34,7 @@ import details
 from cache import Cache
 from dedupe import CrossSourceIndex, collapse_series
 from fetch import Fetcher, FetchError
+from geocode import Geocoder
 from ingest import IngestError, post_events
 from normalize import Candidate
 from parsers import ics, jsonld, llm, localist, paging, tribe, trumba
@@ -57,6 +58,7 @@ class Context:
     dry_run: bool = False
     force: bool = False
     cross_source: CrossSourceIndex = field(default_factory=CrossSourceIndex)
+    geocoder: Geocoder | None = None    # None skips coordinates (tests, trials)
     _llm_mode: str | None = None
     _llm_mode_known: bool = False
 
@@ -124,6 +126,12 @@ def _run(t: Target, ctx: Context, result: TargetResult) -> None:
     result.rejected = len(verdicts) - len(accepted)
     accepted, repeats = collapse_series(accepted)
     accepted, copies = ctx.cross_source.filter(accepted)
+    # Coordinates for the map (geocode.py), before the report and the post.
+    if ctx.geocoder is not None and accepted:
+        places = ctx.geocoder.fill(accepted, geo_hint=t.geo_hint)
+        result.located = places.located
+        if places.located or places.missed:
+            notes.append(places.summary())
     ctx.report.record(t, verdicts, accepted, repeats + copies)
     result.accepted = len(accepted)
     result.merged = len(repeats) + len(copies)

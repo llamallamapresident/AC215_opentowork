@@ -75,10 +75,6 @@ services:
       # Comma-separated emails that get the admin role when they register or log in.
       # Set it in the repo-root .env (see .env.example) to reach the admin pages locally.
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
-      # Turns an address into coordinates so the frontend can place a pin.
-      # Unset means no geocoding: events keep whatever lat/lng their source
-      # supplied, which for most of them is none. Nothing fails without it.
-      GEOCODING_API_KEY: ${GEOCODING_API_KEY:-}
     ports:
       - "8000:8000"
     depends_on:
@@ -167,6 +163,11 @@ services:
       # Seconds between model calls. 0 on Vertex (paid tier: 28 unpaced calls, 8 at once,
       # drew no 429 on 2026-11-05); an AI Studio key needs 4 (15 a minute).
       LLM_MIN_INTERVAL_S: ${LLM_MIN_INTERVAL_S:-0}
+      # Coordinates for each event's place, so the frontend can pin it (extractor/geocode.py).
+      # A server key with the Geocoding API enabled; unset, or a key Google refuses (e.g. one
+      # restricted to browser referrers), falls back to OpenStreetMap. GEOCODE=false turns it off.
+      GEOCODING_API_KEY: ${GEOCODING_API_KEY:-}
+      GEOCODE: ${GEOCODE:-true}
     volumes:
       # Snapshots, cached LLM extractions and run reports, on the host so they survive
       # `docker compose down -v`: an unchanged page is never re-billed, even after a wipe.

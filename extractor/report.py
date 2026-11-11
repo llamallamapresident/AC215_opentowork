@@ -38,6 +38,7 @@ class TargetResult:
     accepted: int = 0
     rejected: int = 0
     merged: int = 0                # repeats folded into a recurring series or found in another source
+    located: int = 0               # places given coordinates this run (geocode.py)
     inserted: int = 0
     updated: int = 0
     prompt_tokens: int = 0

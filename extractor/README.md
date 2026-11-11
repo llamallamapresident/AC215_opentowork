@@ -93,6 +93,22 @@ A series made of all-day occurrences or exhibition days is one event published a
 
 Merged records go to `rejected.jsonl` with the reason, and the table's `merged` column counts them. The Gazette goes from 493 records to about 148 events.
 
+**Coordinates** ([`geocode.py`](geocode.py)). After dedupe, each accepted record whose place has no lat/lng gets one, so the frontend can pin it on its maps. Lookups are tried in this order:
+
+1. The street address, starting at the part with the house number ("Hall A, 1 Oxford St." → "1 Oxford St., Cambridge"), with the target's city added when missing.
+2. The building names in the venue, with rooms and floors removed ("Sever Hall 102" → "Sever Hall", "Taubman building - T-G50 Harvard Kennedy School" → "Taubman building", "Harvard Kennedy School").
+3. The building names the model reads in it, spelling out abbreviations ("HKS Library & Research Services" → "Harvard Kennedy School Library").
+
+A name lookup only counts if the result *is* that building: a building or amenity whose name contains the name asked for, as a phrase. Every hit must also be within `GEOCODE_MAX_KM` (25) of the target's `geo_hint`, or of Harvard Yard by default. Roads, plazas, cities, bike stations and partial matches are dropped.
+
+The model is never asked for a street address. In a first version it invented plausible wrong ones (Littauer on "180 Cambridge Street"), and an invented address cannot be checked, while a building name can. The model's words are never written into the record either, only coordinates that a geocoder confirmed.
+
+**Providers.** Google's Geocoding API is used when `GEOCODING_API_KEY` is a server key Google accepts. Otherwise the extractor uses OpenStreetMap's Nominatim (no key, one request a second). Google refuses a key restricted to browser referrers, and the extractor then switches to OpenStreetMap for the rest of the run.
+
+**Caching.** Every answer, "not found" included, is cached by place in `CACHE_DIR/geocode/places.json`. Misses are retried after `GEOCODE_RETRY_DAYS` (30). At most `GEOCODE_MAX_LOOKUPS` (200) new places are looked up per run.
+
+**Results.** On 2026-11-11, against the 70 distinct places in SEAS, HKS, Library, Career Services and the Gazette, 55 were pinned: 40 by address, 14 by building name, 1 through the model. None was wrong on inspection. The 15 misses have nothing to pin: "Boston", "L-166", "Location details will be shared with registrants", Washington DC. Online events are skipped. `--no-geocode` or `GEOCODE=false` turns the step off, and `--offline` never geocodes.
+
 **Validate** ([`validate.py`](validate.py)). Every record is accepted or rejected with a reason. A record is rejected when it:
 
 - was cancelled
