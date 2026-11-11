@@ -28,6 +28,20 @@ LONG_EVENT_DAYS = 120
 # Share of a title's words that must appear on the page for model output.
 TITLE_WORD_COVERAGE = 0.8
 
+# Listed like events, but nothing to attend: closures ("Museums Closed", "Department
+# Closed for Thanksgiving", "Libraries closed (Veterans Day)") and deadlines ("[Submission
+# Deadline]", "Fellowship Applications Due"). From any source: calendars list both.
+# "Closed" must end the phrase or be followed by for/on/through/a bracket, so "Closed
+# Loop Recycling" or "closed captioning" stay events.
+NOT_AN_EVENT = re.compile(
+    r"^(?:[\w&'’.\-]+\s+){0,4}closed\s*(?:$|[\-–—:(\[]|for\b|on\b|today\b|through\b|until\b)"
+    r"|^no\s+classes\b"
+    r"|\[\s*(?:submission\s+|application\s+|registration\s+)?deadline\s*\]"
+    r"|^(?:[\w&'’.\-]+\s+){0,4}(?:submission|application|registration|nomination)s?\s+"
+    r"(?:deadline|due|close[sd]?)\b"
+    r"|\bapplications?\s+(?:are\s+)?due\b",
+    re.I)
+
 
 @dataclass
 class Verdict:
@@ -73,6 +87,8 @@ class Checker:
             return reject(f"title missing or too short: {title!r}")
         if len(title) > 300:
             return reject("title longer than 300 characters; probably not a title")
+        if NOT_AN_EVENT.search(title):
+            return reject(f"not an event: a closure or a deadline ({title!r})")
         if not c.start:
             return reject("no start time")
 

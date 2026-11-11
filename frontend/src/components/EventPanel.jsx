@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
+import PlaceMap, { hasCoordinates } from './PlaceMap.jsx'
 import { celebrate } from '../celebrate.js'
 import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon, ThumbDownIcon } from './icons.jsx'
 import { mustGo, mightGo, notForMe, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
@@ -223,6 +224,8 @@ export default function EventPanel({ event, onChange, onClose }) {
           </div>
         </div>
       )}
+      {/* A small map, only when the extractor found the place's coordinates (geocode.py). */}
+      {place && !place.online && hasCoordinates(event) && <PlaceMap events={[event]} className="place-map-panel" />}
 
       {/* The event's headcount. Hidden at zero: "0 going" reads as a warning, and a
           brand new event having nobody yet is not news. */}

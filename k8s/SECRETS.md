@@ -43,7 +43,7 @@ longer reads it.
 | `POSTGRES_PASSWORD` | postgres, backend | The backend's `DATABASE_URL` is assembled from this, so there is one copy rather than two that can drift |
 | `JWT_SECRET` | backend | Signs login tokens. Changing it invalidates every existing login, which is correct |
 | `GATEWAY_API_KEY` | llm-service, and its callers | What callers present *to* the gateway. Unset in docker-compose because nothing else can reach it there |
-| `GEOCODING_API_KEY` | backend | **Optional.** Turns an address into coordinates at ingest. A *server* key restricted to the Geocoding API — not the browser key the frontend uses to draw the map, which is public by design and lives in the frontend build. Absent means no geocoding, not a failure |
+| `GEOCODING_API_KEY` | extractor | **Optional.** Turns each event's place into coordinates before posting (`extractor/geocode.py`), so the frontend can pin it on the map. A *server* key with the Geocoding API enabled: a key restricted to HTTP referrers is refused by Google, and the extractor then falls back to OpenStreetMap. Absent means OpenStreetMap, not a failure |
 
 ## Checking without revealing anything
 

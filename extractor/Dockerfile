@@ -7,9 +7,10 @@ FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:0.12.9 /uv /uvx /bin/
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 
-# Playwright adds ~500 MB, so it is opt-in: only targets with "fetch": "playwright" need it.
-#   docker compose build --build-arg INSTALL_PLAYWRIGHT=true extractor
-ARG INSTALL_PLAYWRIGHT=false
+# Playwright adds ~500 MB. It is on by default since a target needs it
+# (harvard_art_museums, "fetch": "playwright"); a build for structured sources only can skip it:
+#   docker compose build --build-arg INSTALL_PLAYWRIGHT=false extractor
+ARG INSTALL_PLAYWRIGHT=true
 
 WORKDIR /app/extractor
 

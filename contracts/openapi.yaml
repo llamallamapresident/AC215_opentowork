@@ -1726,6 +1726,15 @@ components:
         location_address:
           type: [string, "null"]
           description: Optional. Street address, when the source gives one.
+        location_lat:
+          type: [number, "null"]
+          description: |
+            Optional. The place's latitude, when the extractor could find it with
+            confidence (extractor/geocode.py), for the frontend's maps. Null for
+            online events and places it could not pin.
+        location_lng:
+          type: [number, "null"]
+          description: Optional. The place's longitude; null whenever location_lat is.
         image_url:
           type: [string, "null"]
           format: uri

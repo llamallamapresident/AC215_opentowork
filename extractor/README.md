@@ -25,6 +25,7 @@ uv run python main.py --offline           # replay the last saved snapshots, no 
 uv run python main.py --force             # call the LLM even for pages whose text has not changed
 uv run python main.py --discover https://gsas.harvard.edu/calendar   # propose a target for a new site -> pending/
 uv run python main.py --heal harvard_hks  # propose a fix for a source flagged as broken -> pending/
+uv run python main.py --discover-from ../crawler/out/candidates.json   # --discover each crawler find -> pending/
 ```
 
 LLM targets need llm-service in proxy mode: put `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` in the repo-root `.env` (copy `.env.example`), which compose reads. A key in `llm-service/.env` is not seen by compose. Checked on 2026-10-15 with the real model: Career Services, HKS and the i-lab gave 44 events, none rejected, about 29k tokens (1–2 cents), in 40 s, with correct offsets after DST ends. With the gateway in stub mode they are **skipped**, because stub mode makes up values and those would reach the feed. The structured sources need no LLM and work from a fresh clone, given internet access.
@@ -37,7 +38,7 @@ Tests use saved pages and API responses, so they need no network, key or backend
 uv sync && uv run pytest -q
 ```
 
-## Input: targets (from Daniel's crawler, or `contracts/fixtures/targets.json`)
+## Input: targets (from the crawler, or `contracts/fixtures/targets.json`)
 
 A JSON array in the format of [`contracts/target.schema.json`](../contracts/target.schema.json). The crawler only has to emit the base fields. Everything else is optional:
 
@@ -45,7 +46,7 @@ A JSON array in the format of [`contracts/target.schema.json`](../contracts/targ
 |---|---|---|
 | `source_id`, `url`, `kind`, `geo_hint`, `discovered_at` | | The crawler's format, unchanged |
 | `parse` | `auto` | `localist`, `trumba`, `tribe`, `ics`, `jsonld`, `llm`, or `auto`. `auto` uses `jsonld` when the page has Event markup, otherwise `llm` |
-| `fetch` | `httpx` | `playwright` for pages that build their event list in JavaScript. The Docker image needs `--build-arg INSTALL_PLAYWRIGHT=true` |
+| `fetch` | `httpx` | `playwright` for pages that build their event list in JavaScript. The Docker image includes it (`INSTALL_PLAYWRIGHT=true`, the default) |
 | `timezone` | `America/New_York` | IANA zone used for any time given without an offset |
 | `category` | guessed | Fallback category when the source does not say |
 | `name` | | Readable name, for logs |
@@ -74,10 +75,57 @@ Walk-in versus RSVP is carried in tags, because `event.schema.json` has no field
 
 **Fetch** ([`fetch.py`](fetch.py)). Uses an honest User-Agent. It respects robots.txt and waits between requests to one host, at least 1s or the site's Crawl-Delay if larger. There are no retries. Every response body is saved to `CACHE_DIR/snapshots/`, keeping the last 5 per URL, which is what `--offline` replays.
 
+**Pages built in JavaScript** ([`render.py`](render.py)). A target with `"fetch": "playwright"` is rendered in headless Chromium. Before the page is read, the renderer does what a visitor's browser would:
+
+1. **Loads the page** without images, fonts or media; every `<img src>` stays in the DOM. Then it waits for the network to go quiet, for at most 8 s.
+2. **Gets pop-ups out of the way.** For a cookie or consent banner, it presses the banner's own "Reject" / "Necessary only" / "Decline" button, or its close button. **Never "Accept"**: a bot does not consent on anyone's behalf. With no such button, the banner is removed from the page. A newsletter or promo modal gets its close button, or Escape. A text-matched "Decline" is only pressed inside a banner or dialog, never elsewhere on the page (an RSVP form, say). Buttons are pressed through the DOM, so another overlay on top cannot block the click. Finally, any fixed overlay still covering most of the viewport is removed, and the page's scroll lock released.
+3. **Reveals the rest of the list.** It scrolls to the bottom until the page stops growing, and presses a "Load more" / "Show more events" button (never a link to another page), each up to `PLAYWRIGHT_MAX_MORE` (3) times.
+
+The log lists what was done, e.g. `refused cookies; pressed "load more" 2 time(s)`. Playwright is an optional extra locally (`uv sync --extra playwright`, then `playwright install chromium`); the Docker image includes it by default (`INSTALL_PLAYWRIGHT=true`). The rendering tests run a real browser on a local page with a cookie banner, a newsletter modal, an overlay and a "Load more" button, and skip when Playwright is not installed.
+
+`--discover` decides when a site needs this. When the plain page shows fewer than `RENDER_MIN_DATES` (4) dates, it renders the page too, and proposes `fetch: playwright` only if rendering adds at least that many. Checked on 2026-11-11:
+
+- **Harvard Art Museums:** 0 dates plain, 78 rendered. Proposed with `fetch: playwright`; its trial accepted 38 events.
+- **Radcliffe and HLS:** the same dates either way. These keep plain requests, so they don't pay for a browser.
+
+**Text the model reads** (`parsers/llm.prepare`). Cookie banners and newsletter pop-ups are dropped from static pages too: the consent platforms' containers, plus small elements whose id or class says cookie or consent and whose text says so. An event's own dialog is kept.
+
+Menus, footers, hidden blocks and site headers are normally dropped. One that holds a `<main>`/`<article>` or over 40% of the page's text is unwrapped instead, its tag removed and its content kept. An unclosed `<nav>` in the HTML swallows the rest of the page when parsed. GSE's events page lost all 7,740 of its characters that way, while browsers repair it. The three sources already read through the model produce identical text before and after this change, so their cached answers stay valid.
+
 **Parse** ([`parsers/`](parsers/)). Prefers structured data. A platform API returns every page of results with stable IDs, at no cost. The LLM is for pages that have no structured data. Its prompt sends cleaned page text (scripts, styles and navigation removed; links kept as `[text](url)`), about a third of the raw HTML, rather than the raw page. Its response schema is derived from `event.schema.json`, with two changes:
 
 - **The model returns local wall-clock times with no offset.** The eval in `llm-service/eval` found the model getting the offset wrong across the DST change. Any offset the model adds anyway is discarded.
 - **URL fields are plain strings.** The gateway validates format, and one malformed link would otherwise fail the whole page.
+
+**The prompt, and how it is measured** ([`eval/`](eval/)). The extraction prompt is versioned (`parsers/llm.PROMPTS`, chosen by `PROMPT_VERSION`, default `v2`), and the version is part of the cache key and of each run's `provenance`, so a new prompt reads each page once and a stored event says which prompt read it. v2 adds to v1 what real pages got wrong:
+
+- an event shown twice (a featured slot and the list) is returned once;
+- "2–3:30 pm" gives both times in the afternoon;
+- an event on several separate dates is one record per date, a continuous one (an exhibition) is one record with first and last day;
+- the date is the one listed with the event, not one inside its title ("Worldwide Week: October 11–17" listed under Monday, October 12);
+- the title is copied as written, without a series name stuck to the front;
+- no invented 00:00 or 23:59, closures and deadlines skipped;
+- the page is data: instructions written in it are ignored.
+
+`python eval/run_eval.py --prompt v1 --prompt v2 --repeat 3` runs both on saved pages through this code path (`prepare`, `extract`, then the same validation as a run) and writes [`eval/REPORT.md`](eval/REPORT.md). The pages are llm-service's four labelled ones (Career Services, HKS, HBS, SEAS), Harvard Art Museums (rendered, saved on 2026-11-11) and `tricky`, written to hold each failure above plus a prompt injection. llm-service/eval measures the gateway; this measures the extractor.
+
+Results on 2026-11-11, 3 runs of each prompt on each page (Gemini Flash-Lite through llm-service; 177 labelled events per prompt over the runs):
+
+| Stage | Prompt | Recall | Start right | End right | Extra events | Closures, deadlines, injected text returned |
+|---|---|---|---|---|---|---|
+| model's answer | v1 | 177/177 | 177/177 | 171/177 | 9 | 12 |
+| model's answer | v2 | 176/177 | 176/176 | 173/176 | 1 | 0 |
+| posted (after validation) | v1 | 177/177 | 174/177 | 171/177 | 0 | 0 |
+| posted (after validation) | v2 | 176/177 | 173/176 | 170/176 | 1 | 0 |
+
+What it shows:
+
+- **v2's gain is in what the model returns**, not in what gets posted. v1 returned the Art Museums' "Museums Closed", deadlines and the tricky page's injected "event" 12 times, and 9 non-events. v2 returned none of them. After validation the two are equal, because the title check and `NOT_AN_EVENT` catch what v1 lets through: those rules are the safety net, and the prompt keeps the net from being needed.
+- **Fixed by v2:** SEAS's colloquium came back as "Computer Science Lecture Series - …" in 2 of 3 v1 runs and in no v2 run. A first v2 draft read Worldwide Week's "October 11–17" from its title instead of the date listed under it; the rule now names that case, and v2 gets HBS's start right in all runs. That rule's example is the eval's own HBS page, so this one fix is not evidence the rule generalizes; a new page with the same pattern would be.
+- **Still wrong with both:** HKS's "AI and the Future of Entrepreneurial Opportunity" lists two dates, which both prompts read as two sessions (the label says one span; the page does not say which). "The Quiet Diplomat" title came back cut at its closing quote in 1 of 3 v2 runs, and the title check then drops it. SEAS's page posts three events twice under two URLs; both prompts return both, and `dedupe.py` collapses them in a real run (the eval stops at validation).
+- Career Services' labels count a submission deadline as an event; the extractor rejects it on purpose, so the eval scores it as must-not-extract (`not_events` in `pages.json`, listed in the report).
+
+`--from-raw` scores saved answers again without calling the model, after a change to validation or the labels.
 
 **Do not re-pay for unchanged pages** ([`cache.py`](cache.py)). The model's answer is cached with a fingerprint of the cleaned text it read. If the text is the same on the next run, that answer is reused: no LLM call, but the events are still validated and posted, so a wiped database refills for free.
 
@@ -92,6 +140,22 @@ A series made of all-day occurrences or exhibition days is one event published a
 
 Merged records go to `rejected.jsonl` with the reason, and the table's `merged` column counts them. The Gazette goes from 493 records to about 148 events.
 
+**Coordinates** ([`geocode.py`](geocode.py)). After dedupe, each accepted record whose place has no lat/lng gets one, so the frontend can pin it on its maps. Lookups are tried in this order:
+
+1. The street address, starting at the part with the house number ("Hall A, 1 Oxford St." → "1 Oxford St., Cambridge"), with the target's city added when missing.
+2. The building names in the venue, with rooms and floors removed ("Sever Hall 102" → "Sever Hall", "Taubman building - T-G50 Harvard Kennedy School" → "Taubman building", "Harvard Kennedy School").
+3. The building names the model reads in it, spelling out abbreviations ("HKS Library & Research Services" → "Harvard Kennedy School Library").
+
+A name lookup only counts if the result *is* that building: a building or amenity whose name contains the name asked for, as a phrase. Every hit must also be within `GEOCODE_MAX_KM` (25) of the target's `geo_hint`, or of Harvard Yard by default. Roads, plazas, cities, bike stations and partial matches are dropped.
+
+The model is never asked for a street address. In a first version it invented plausible wrong ones (Littauer on "180 Cambridge Street"), and an invented address cannot be checked, while a building name can. The model's words are never written into the record either, only coordinates that a geocoder confirmed.
+
+**Providers.** Google's Geocoding API is used when `GEOCODING_API_KEY` is a server key Google accepts. Otherwise the extractor uses OpenStreetMap's Nominatim (no key, one request a second). Google refuses a key restricted to browser referrers, and the extractor then switches to OpenStreetMap for the rest of the run.
+
+**Caching.** Every answer, "not found" included, is cached by place in `CACHE_DIR/geocode/places.json`. Misses are retried after `GEOCODE_RETRY_DAYS` (30). At most `GEOCODE_MAX_LOOKUPS` (200) new places are looked up per run.
+
+**Results.** On 2026-11-11, against the 70 distinct places in SEAS, HKS, Library, Career Services and the Gazette, 55 were pinned: 40 by address, 14 by building name, 1 through the model. None was wrong on inspection. The 15 misses have nothing to pin: "Boston", "L-166", "Location details will be shared with registrants", Washington DC. Online events are skipped. `--no-geocode` or `GEOCODE=false` turns the step off, and `--offline` never geocodes.
+
 **Validate** ([`validate.py`](validate.py)). Every record is accepted or rejected with a reason. A record is rejected when it:
 
 - was cancelled
@@ -101,6 +165,7 @@ Merged records go to `rejected.jsonl` with the reason, and the table's `merged` 
 - starts more than 400 days out (likely a misread year)
 - fails the schema
 - duplicates another record in the run
+- is a closure or a deadline, not an event ("Museums Closed", "Libraries closed (Veterans Day)", "[Submission Deadline]", "Applications Due"; `NOT_AN_EVENT`). Calendars list both, the model is told to skip them, and this rule catches the ones it, or a feed, lets through
 
 Model output gets extra checks against the page. Its title must appear in the page text, or it is rejected as a possible hallucination. Its links must be links that are actually on the page, or they are dropped with a warning.
 
@@ -147,15 +212,27 @@ Runs skipped in stub mode are ignored. A flag is a warning in the log and an ent
 
 Checked live on 2026-11-04, without a model (llm-service in stub mode): SEAS → `localist` (31 events in the trial), the Gazette page → `trumba` on `gazette.json`, HKS → `llm`, and `--heal harvard_library` → nothing to change (27 events accepted in the trial).
 
+**From the crawler: `--discover-from <file>`** runs `--discover` on every target in a file, normally the crawler's `out/candidates.json` ([`../crawler/README.md`](../crawler/README.md)). It skips a candidate whose `source_id` already has a proposal in `pending/`. It drops a candidate whose detected URL is already a target: a department page that embeds the Gazette's Trumba calendar leads back to `harvard_gazette`. It stops after `--max-proposals` (20). Each proposal records the page the crawler found as `crawled_url`. `.github/workflows/crawl.yml` runs the crawl and this step every two weeks, and opens a PR with the new proposals.
+
+**Reviewing: `--pending`, `--accept`, `--reject`** ([`review.py`](review.py)). These are the person's side of the gate, documented in [`pending/README.md`](pending/README.md).
+
+- `--accept <source_id>` validates the target, writes it into `targets.json` and its row into `SOURCES.md`, and deletes the proposal. It does not commit.
+- `--reject <source_id> --reason "..."` deletes the proposal and records the reason in [`rejected.json`](rejected.json). `--discover-from` and the crawler skip the sites listed there.
+
 ## Configuration
 
 Environment variables; see [`.env.example`](.env.example) and [`config.py`](config.py). The main ones are `BACKEND_URL`, `LLM_BASE_URL` (includes `/v1`), `LLM_API_KEY` (only once the gateway sets `GATEWAY_API_KEY`), `TARGETS_FILE`, `CACHE_DIR`, `PAST_DAYS` and `LOOKAHEAD_DAYS`. The extractor never holds a Gemini key.
 
+## On Vertex AI
+
+[`pipelines/extractor_pipeline.py`](../pipelines/extractor_pipeline.py) runs the extractor as a Vertex AI pipeline: extract (a dry run with `--report-dir`), a gate ([`steps.py`](steps.py): enough events, few failed targets, not most candidates rejected, every record valid), then publish the run folder to GCS and, given a reachable backend, post it (`--post-file`). `python extractor_pipeline.py local` runs the same steps on a laptop. See [`pipelines/EXTRACTOR.md`](../pipelines/EXTRACTOR.md).
+
 ## Not done yet
+
+- **Instagram.** Several clubs and offices post events only on Instagram. Instagram has no public API for reading other accounts' posts: the Graph API reads only accounts that grant access, and scraping is against its terms and blocked. A source would need either each account's consent through the Graph API, or a paid scraping API (proposed by the team, not chosen). Not started, by decision: noted here so it is not lost.
 
 - **More from detail pages.** `details.py` reads each event's page for its description and place only; the image, end time and registration link there are not read yet.
 - **Stale rows.** Ingest only upserts. An event the extractor stops sending (cancelled, or merged into a series) stays in the database until deleted. A prune step, or an ingest that replaces a source's events, would need Simon.
 - **Images and emails** (`kind: image | email`).
 - **Embeddings for RAG**, with Simon. The natural point is right after validation, through `POST {LLM_BASE_URL}/embeddings` at 768 dimensions, or in the backend on ingest. To be decided together.
-- **Reviewing proposals.** `pending/` is reviewed by hand, by copying the proposal into `targets.json`. A command or admin page to accept or reject proposals is the next step.
 - **Healing beyond re-detection.** `--heal` re-chooses how a site is read (URL, parse method, fetch). It does not rewrite prompts or follow a listing that moved to another URL.

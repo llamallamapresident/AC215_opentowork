@@ -1,0 +1,31 @@
+# The crawler's dependencies, managed with uv (https://docs.astral.sh/uv/).
+#
+#   uv sync                     create .venv with everything, dev tools included
+#   uv sync --no-dev            what the Docker image installs
+#   uv run python main.py       crawl from seeds.json, write out/candidates.json
+#   uv run pytest -q            saved pages and a fake site; no network
+#   uv lock                     after editing the lists below; commit uv.lock
+[project]
+name = "yardbird-crawler"
+version = "0.1.0"
+description = "Finds pages that list events and emits them as extractor targets"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.27",
+    "beautifulsoup4>=4.12",
+    "lxml>=5.2",
+    "jsonschema[format-nongpl]>=4.23",
+    "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

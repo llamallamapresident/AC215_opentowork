@@ -15,6 +15,7 @@ const NAV = [
   { to: '/recommendations', label: 'AI Recommendations', end: true },
   { to: '/catalog', label: 'Catalog', end: true },
   { to: '/multi-day', label: 'Multi-day', end: true },
+  { to: '/map', label: 'Map', end: true },
   { to: '/mine', label: 'My list', end: true },
   { to: '/chat', label: 'Ask', end: true },
 ]

@@ -208,6 +208,8 @@ function toEventCard(e) {
     // Requested additions (BACKEND_NEEDS.md). The UI treats each as optional.
     organizer: prettySourceId(e.source_id),
     location_address: e.location_address,
+    location_lat: e.location_lat,
+    location_lng: e.location_lng,
     source_url: e.source_url,
     tags: e.tags,
     // Synthetic text so the panel's sections can be seen. Real `audience` comes from the

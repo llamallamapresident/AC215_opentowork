@@ -6,6 +6,7 @@ that one flaky site never stalls or multiplies a run.
 """
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -14,7 +15,10 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 import config
+import render
 from cache import Cache
+
+log = logging.getLogger("extractor")
 
 
 class FetchError(Exception):
@@ -41,6 +45,7 @@ class Fetcher:
         self._robots: dict[str, RobotFileParser | None] = {}
         self._last_request: dict[str, float] = {}
         self._browser = None
+        self.last_actions: list[str] = []   # what render.py did on the last rendered page
 
     def close(self) -> None:
         self.client.close()
@@ -88,18 +93,24 @@ class Fetcher:
                 ) from exc
             self._playwright = sync_playwright().start()
             self._browser = self._playwright.chromium.launch()
-        page = self._browser.new_page(user_agent=config.USER_AGENT)
         try:
-            response = page.goto(url, wait_until="networkidle", timeout=config.FETCH_TIMEOUT_S * 1000)
-            if response is not None and response.status >= 400:
-                raise FetchError(f"HTTP {response.status} fetching {url}")
-            return page.url, page.content()
-        except FetchError:
-            raise
+            page, status = render.render(self._browser, url)
         except Exception as exc:  # playwright raises its own error types
             raise FetchError(f"playwright failed on {url}: {exc}") from exc
-        finally:
-            page.close()
+        if status is not None and status >= 400:
+            raise FetchError(f"HTTP {status} fetching {url}")
+        if page.actions:
+            log.info("rendered %s: %s", url, "; ".join(page.actions))
+        self.last_actions = page.actions
+        return page.url, page.html
+
+    @staticmethod
+    def playwright_available() -> bool:
+        try:
+            import playwright.sync_api  # noqa: F401
+        except ImportError:
+            return False
+        return True
 
     # -- politeness --------------------------------------------------------
 

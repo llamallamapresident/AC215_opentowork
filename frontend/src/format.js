@@ -43,7 +43,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 // Shorter than this is one long day or an overnight event, not a multi-day one.
 const MULTI_DAY_MIN_MS = 20 * 60 * 60 * 1000
 
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
+export const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const isMidnight = (d) => d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0
 const shortDate = (d) => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 const clock = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })

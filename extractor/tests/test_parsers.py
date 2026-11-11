@@ -3,6 +3,8 @@
 hbs.html is the page llm-service/eval labelled from HBS's own JSON-LD
 (llm-service/eval/labels/hbs.json); the expectations below are those labels.
 """
+import pytest
+
 from conftest import TZ, check_all, doc, load, utc
 from normalize import Candidate, make_external_id, parse_time, to_event
 from parsers import ics, jsonld, localist, tribe, trumba
@@ -210,3 +212,38 @@ def test_one_page_under_two_spellings_is_one_event():
     # Escapes that change the meaning stay, and a bare /index.php is a page of its own.
     assert canonical_url("https://example.edu/a%2Fb") == "https://example.edu/a%2Fb"
     assert canonical_url("https://example.edu/index.php") == "https://example.edu/index.php"
+
+
+def test_an_all_day_event_over_several_days_keeps_its_last_day():
+    # Found by extractor/eval: "Exhibition, November 16 – December 18" came back from the
+    # model as two bare dates, and the end was dropped, leaving a one-day event.
+    from zoneinfo import ZoneInfo
+    from normalize import Candidate, to_event
+    tz = ZoneInfo("America/New_York")
+    record = to_event(Candidate(method="llm", title="Exhibition: Maps", start="2026-11-16", end="2026-12-18"),
+                      source_id="x", listing_url="https://x.edu/", tz=tz, default_category=None,
+                      extracted_at="2026-11-11T00:00:00-05:00")
+    assert record["start_time"] == "2026-11-16T00:00:00-05:00"
+    assert record["end_time"] == "2026-12-19T00:00:00-05:00"          # exclusive: through Dec 18
+    assert {"all-day", "multi-day"} <= set(record["tags"])
+    one_day = to_event(Candidate(method="llm", title="Open House", start="2026-11-16", end="2026-11-16"),
+                       source_id="x", listing_url="https://x.edu/", tz=tz, default_category=None,
+                       extracted_at="2026-11-11T00:00:00-05:00")
+    assert one_day.get("end_time") is None and "multi-day" not in one_day["tags"]
+
+
+@pytest.mark.parametrize("title, rejected", [
+    ("Museums Closed", True),                                   # Harvard Art Museums, Veterans Day
+    ("Department Closed for Thanksgiving", True),
+    ("Libraries closed (Veterans Day)", True),
+    ("Fashion Scholarship Fund Competition [Submission Deadline]", True),
+    ("Fellowship Applications Due", True),
+    ("No classes – Thanksgiving", True),
+    ("Closed Loop Recycling Talk", False),
+    ("Workshop on closed captioning", False),
+    ("Beat the Deadline: Thesis Bootcamp", False),
+    ("Applications of AI in Medicine", False),
+])
+def test_closures_and_deadlines_are_not_events(title, rejected):
+    from validate import NOT_AN_EVENT
+    assert bool(NOT_AN_EVENT.search(title)) is rejected

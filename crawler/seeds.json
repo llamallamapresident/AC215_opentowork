@@ -1,0 +1,38 @@
+{
+  "_comment": "Where the crawler starts, where it may go, and what it must not propose. Edit freely; see README.md.",
+  "allowed_domains": ["harvard.edu", "hbs.edu"],
+  "seeds": [
+    {"url": "https://www.harvard.edu/", "note": "university homepage: links to every school"},
+    {"url": "https://www.harvard.edu/schools/", "note": "list of the schools"},
+    {"url": "https://www.harvard.edu/on-campus/", "note": "museums, libraries, centers"},
+    {"url": "https://www.fas.harvard.edu/", "note": "Faculty of Arts and Sciences"},
+    {"url": "https://college.harvard.edu/", "note": "Harvard College"},
+    {"url": "https://gsas.harvard.edu/", "note": "Griffin GSAS"},
+    {"url": "https://www.gse.harvard.edu/", "note": "Graduate School of Education"},
+    {"url": "https://hls.harvard.edu/", "note": "Harvard Law School"},
+    {"url": "https://www.gsd.harvard.edu/", "note": "Graduate School of Design"},
+    {"url": "https://www.radcliffe.harvard.edu/", "note": "Radcliffe Institute"},
+    {"url": "https://iop.harvard.edu/", "note": "Institute of Politics"},
+    {"url": "https://cyber.harvard.edu/", "note": "Berkman Klein Center"},
+    {"url": "https://datascience.harvard.edu/", "note": "Data Science Initiative"},
+    {"url": "https://harvardfilmarchive.org/", "note": "not an allowed domain: shows a seed outside the list is skipped"}
+  ],
+  "ignore": [
+    {"host": "www.trumba.com", "reason": "the Gazette feed host; already a target"},
+    {"host": "news.harvard.edu", "reason": "the Gazette, read through its Trumba feed (harvard_gazette)"},
+    {"host": "hsph.harvard.edu", "reason": "403 to Python clients (SOURCES.md); covered by the Gazette"},
+    {"host": "kempnerinstitute.harvard.edu", "reason": "403 to Python clients (SOURCES.md)"},
+    {"host": "cmsa.fas.harvard.edu", "reason": "Cloudflare 403 (SOURCES.md)"},
+    {"host": "harvard.campusgroups.com", "reason": "needs a HarvardKey login"},
+    {"host": "key.harvard.edu", "reason": "login"},
+    {"host": "login.harvard.edu", "reason": "login"},
+    {"host": "my.harvard.edu", "reason": "login"},
+    {"host": "canvas.harvard.edu", "reason": "login"},
+    {"host": "hr.harvard.edu", "reason": "staff pages, not events"},
+    {"host": "www.alumni.harvard.edu", "reason": "alumni travel and reunions, not campus events"},
+    {"host": "alumni.harvard.edu", "reason": "alumni travel and reunions, not campus events"},
+    {"host": "www.alumni.hbs.edu", "reason": "alumni events, not campus events (crawl of 2026-11-05)"},
+    {"host": "online.hbs.edu", "reason": "HBS Online courses, not events (crawl of 2026-11-05)"},
+    {"host": "summer.harvard.edu", "reason": "Summer School programs and sessions, not events (crawl of 2026-11-05)"}
+  ]
+}
