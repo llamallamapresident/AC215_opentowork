@@ -59,9 +59,12 @@ async function request(path, { method = 'GET', body, params } = {}) {
 
 // The real backend. One function per endpoint the frontend uses.
 const real = {
-  register: (email, password) => request('/auth/register', { method: 'POST', body: { email, password } }),
+  register: (email, username, password) =>
+    request('/auth/register', { method: 'POST', body: { email, username, password } }),
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
   getMe: () => request('/me'),
+  // Change the account's handle. 409 when it is taken, 422 when it breaks the rules.
+  changeUsername: (username) => request('/me', { method: 'PATCH', body: { username } }),
   // The onboarding questionnaire's answers (contracts/profile.schema.json). PUT replaces
   // the whole profile and, the first time, marks the account onboarded (GET /me).
   getMyProfile: () => request('/me/profile'),
@@ -72,6 +75,15 @@ const real = {
   scoutPicks: ({ count = 5 } = {}) => request('/me/picks', { method: 'POST', body: { count } }),
   getFeed: () => request('/feed'),
   getMyList: () => request('/me/rsvps'),
+
+  // Friends. Mutual: one side asks, the other accepts. addFriend doubles as
+  // "accept" when they already asked -- the response says which happened.
+  searchUsers: (q) => request('/users/search', { params: { q } }),
+  getFriends: () => request('/friends'),
+  getFriendRequests: () => request('/friends/requests'),
+  addFriend: (username) => request(`/friends/${encodeURIComponent(username)}`, { method: 'POST' }),
+  // Unfriend, decline, or cancel: the same call, and 204 even when there was nothing.
+  removeFriend: (username) => request(`/friends/${encodeURIComponent(username)}`, { method: 'DELETE' }),
   setRsvp: (id, status) => request(`/events/${id}/rsvp`, { method: 'POST', body: { status } }),
   deleteRsvp: (id) => request(`/events/${id}/rsvp`, { method: 'DELETE' }),
   recordInteraction: (id, action) => request(`/events/${id}/interaction`, { method: 'POST', body: { action } }),

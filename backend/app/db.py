@@ -111,14 +111,35 @@ def upsert_event_with_id(conn, event: dict) -> tuple[int, bool]:
 # What a User (contracts/openapi.yaml) is made of. `onboarded` is whether the account
 # has saved a profile yet (migration 0016), which decides whether the frontend shows
 # the onboarding questionnaire.
-USER_COLUMNS = "id, email, role, created_at, (onboarded_at IS NOT NULL) AS onboarded"
+USER_COLUMNS = "id, email, username, role, created_at, (onboarded_at IS NOT NULL) AS onboarded"
 
 
-def create_user(conn, email: str, password_hash: str, role: str = "user") -> dict:
-    """Insert one account. Raises psycopg.errors.UniqueViolation if the email is taken."""
+def create_user(conn, email: str, username: str, password_hash: str, role: str = "user") -> dict:
+    """Insert one account.
+
+    Raises psycopg.errors.UniqueViolation if the email or the username is taken;
+    the caller reads `exc.diag.constraint_name` to tell which.
+    """
     return conn.execute(
-        f"INSERT INTO users (email, password_hash, role) VALUES (%s, %s, %s) RETURNING {USER_COLUMNS}",
-        (email, password_hash, role),
+        f"INSERT INTO users (email, username, password_hash, role) VALUES (%s, %s, %s, %s) RETURNING {USER_COLUMNS}",
+        (email, username, password_hash, role),
+    ).fetchone()
+
+
+def set_username(conn, user_id: int, username: str) -> dict | None:
+    """Change one account's handle. Raises psycopg.errors.UniqueViolation when it
+    is taken by someone else; setting it to its current value is a no-op update,
+    not a conflict, because it is the same row."""
+    return conn.execute(
+        f"UPDATE users SET username = %s WHERE id = %s RETURNING {USER_COLUMNS}",
+        (username, user_id),
+    ).fetchone()
+
+
+def get_user_by_username(conn, username: str) -> dict | None:
+    """The account with this username, or None. Usernames are stored lowercased."""
+    return conn.execute(
+        f"SELECT {USER_COLUMNS} FROM users WHERE username = %s", (username,)
     ).fetchone()
 
 
@@ -193,7 +214,49 @@ LEFT JOIN LATERAL (
     WHERE k.event_id = e.id
 ) kw ON true
 """
-CARD_TAGS_COLUMNS = "tg.tags_json, kw.keywords_json"
+CARD_TAGS_COLUMNS = "tg.tags_json, kw.keywords_json, gc.going_count"
+
+# Which of the caller's friends are going, for "2 friends going" on a card. The
+# friend ids are fetched once per request and passed in, so this is a filter on an
+# array rather than a join through friendships for every event. An empty array
+# matches nothing, which is the right answer for someone with no friends yet.
+CARD_FRIENDS_JOIN = """
+LEFT JOIN LATERAL (
+    SELECT json_agg(json_build_object('id', fu.id, 'username', fu.username)
+                    ORDER BY fu.username) AS friends_going_json
+    FROM rsvps fr
+    JOIN users fu ON fu.id = fr.user_id
+    WHERE fr.event_id = e.id AND fr.status = 'going' AND fr.user_id = ANY(%(friend_ids)s)
+) fg ON true
+"""
+CARD_FRIENDS_COLUMN = "fg.friends_going_json"
+
+
+def friend_ids(conn, me: int) -> list[int]:
+    """The ids of this user's accepted friends, for the card queries' array filter."""
+    rows = conn.execute(
+        """
+        SELECT CASE WHEN user_lo = %(me)s THEN user_hi ELSE user_lo END AS id
+        FROM friendships
+        WHERE status = 'accepted' AND %(me)s IN (user_lo, user_hi)
+        """,
+        {"me": me},
+    ).fetchall()
+    return [r["id"] for r in rows]
+
+
+# How many people are going, for the headcount on a card. `going` only: an
+# `interested` is a maybe, and counting maybes as attendance overstates it.
+# The count includes the caller when they are going, because it is a headcount
+# of the event, not of other people. Answered from rsvps_event_status_idx
+# (migration 0019) rather than by reading the rows.
+CARD_GOING_COUNT_JOIN = """
+LEFT JOIN LATERAL (
+    SELECT count(*) AS going_count
+    FROM rsvps g
+    WHERE g.event_id = e.id AND g.status = 'going'
+) gc ON true
+"""
 
 # "I'm interested": the user's latest signal about the event is a like. Every Must go
 # and Might go also sends one; a skip after it withdraws the interest without hiding
@@ -252,10 +315,12 @@ def feed_rows(conn, user_id: int, *, limit: int | None = None, after: tuple | No
         limit_sql = "LIMIT %(limit)s"
         params["limit"] = limit + 1
     sql = f"""
-    SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {CARD_TAGS_COLUMNS}, {LIKED}
+    SELECT e.*, COALESCE(r.status, 'none') AS rsvp_status, {CARD_TAGS_COLUMNS}, {CARD_FRIENDS_COLUMN}, {LIKED}
     FROM events_effective e
     LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
     {CARD_TAGS_JOIN}
+    {CARD_GOING_COUNT_JOIN}
+    {CARD_FRIENDS_JOIN}
     WHERE {UPCOMING} AND {VISIBLE}
       -- Hidden while the user's latest signal about it is a dislike, so undoing Not for
       -- me (a like or skip after it) brings it back.
@@ -270,16 +335,20 @@ def feed_rows(conn, user_id: int, *, limit: int | None = None, after: tuple | No
     ORDER BY e.start_time, e.id
     {limit_sql}
     """
-    return conn.execute(sql, {"user_id": user_id, **params}).fetchall()
+    return conn.execute(
+        sql, {"user_id": user_id, "friend_ids": friend_ids(conn, user_id), **params}
+    ).fetchall()
 
 
 # A saved event stays on the list even if an admin later marks it a duplicate
 # (the user chose that row); a hidden one does not.
 MY_RSVPS_SQL = f"""
-SELECT e.*, r.status AS rsvp_status, {CARD_TAGS_COLUMNS}, {LIKED}
+SELECT e.*, r.status AS rsvp_status, {CARD_TAGS_COLUMNS}, {CARD_FRIENDS_COLUMN}, {LIKED}
 FROM rsvps r
 JOIN events_effective e ON e.id = r.event_id
 {CARD_TAGS_JOIN}
+{CARD_GOING_COUNT_JOIN}
+{CARD_FRIENDS_JOIN}
 WHERE r.user_id = %(user_id)s AND {UPCOMING} AND NOT e.hidden
 ORDER BY e.start_time, e.id
 """
@@ -287,7 +356,9 @@ ORDER BY e.start_time, e.id
 
 def my_rsvp_rows(conn, user_id: int) -> list[dict]:
     """This user's saved events that are not over yet, both statuses, soonest first."""
-    return conn.execute(MY_RSVPS_SQL, {"user_id": user_id}).fetchall()
+    return conn.execute(
+        MY_RSVPS_SQL, {"user_id": user_id, "friend_ids": friend_ids(conn, user_id)}
+    ).fetchall()
 
 
 def set_rsvp(conn, user_id: int, event_id: int, status: str) -> None:
@@ -331,6 +402,7 @@ SELECT e.*,
 FROM events_effective e
 JOIN events raw ON raw.id = e.id
 {CARD_TAGS_JOIN}
+{CARD_GOING_COUNT_JOIN}
 """
 
 ADMIN_EVENTS_SQL = ADMIN_EVENT_SELECT + """
@@ -450,3 +522,123 @@ def set_tag_overrides(conn, event_id: int, adds: list[tuple[str, bool]], removes
         + [(event_id, slug, "remove", False, admin_user_id) for slug in removes],
     )
     conn.execute("UPDATE events SET admin_updated_at = now() WHERE id = %s", (event_id,))
+
+
+# -- friendships ----------------------------------------------------------------------
+#
+# One row per pair, user_lo always the smaller id (migration 0020). `pair()` is the only
+# place that ordering is decided, so every query below can treat a friendship as one row.
+
+def pair(a: int, b: int) -> tuple[int, int]:
+    """The canonical (lo, hi) for two user ids."""
+    return (a, b) if a < b else (b, a)
+
+
+FRIEND_COLUMNS = "u.id, u.username"
+
+
+def friendship(conn, me: int, other: int) -> dict | None:
+    """The row between two users, whichever of them asked, or None."""
+    lo, hi = pair(me, other)
+    return conn.execute(
+        "SELECT user_lo, user_hi, requested_by, status FROM friendships WHERE user_lo = %s AND user_hi = %s",
+        (lo, hi),
+    ).fetchone()
+
+
+def request_friendship(conn, me: int, other: int) -> str:
+    """Ask to be friends, or accept if they already asked. Returns the resulting status.
+
+    Raises ValueError when there is nothing to do (already friends, or already
+    waiting on them). One statement per outcome, so two simultaneous requests
+    between the same pair cannot both insert: the primary key stops the loser,
+    which then reads the row and accepts instead.
+    """
+    lo, hi = pair(me, other)
+    existing = friendship(conn, me, other)
+    if existing is None:
+        try:
+            # A savepoint, so a lost race rolls back only the INSERT: without it the
+            # failed statement aborts the whole transaction and the read below fails.
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO friendships (user_lo, user_hi, requested_by, status) VALUES (%s, %s, %s, 'pending')",
+                    (lo, hi, me),
+                )
+            return "pending"
+        except psycopg.errors.UniqueViolation:
+            existing = friendship(conn, me, other)  # they asked at the same moment
+    if existing["status"] == "accepted":
+        raise ValueError("already friends")
+    if existing["requested_by"] == me:
+        raise ValueError("already asked")
+    conn.execute(
+        "UPDATE friendships SET status = 'accepted', responded_at = now() WHERE user_lo = %s AND user_hi = %s",
+        (lo, hi),
+    )
+    return "accepted"
+
+
+def remove_friendship(conn, me: int, other: int) -> bool:
+    """Unfriend, decline or cancel -- all the same row going away. True if there was one."""
+    lo, hi = pair(me, other)
+    row = conn.execute(
+        "DELETE FROM friendships WHERE user_lo = %s AND user_hi = %s RETURNING user_lo",
+        (lo, hi),
+    ).fetchone()
+    return row is not None
+
+
+def list_friends(conn, me: int) -> list[dict]:
+    """Accepted friends, by username. The other side of each row, whichever column it is."""
+    return conn.execute(
+        f"""
+        SELECT {FRIEND_COLUMNS}
+        FROM friendships f
+        JOIN users u ON u.id = CASE WHEN f.user_lo = %(me)s THEN f.user_hi ELSE f.user_lo END
+        WHERE f.status = 'accepted' AND %(me)s IN (f.user_lo, f.user_hi)
+        ORDER BY u.username
+        """,
+        {"me": me},
+    ).fetchall()
+
+
+def list_requests(conn, me: int) -> list[dict]:
+    """Pending requests either way, with which direction each one is."""
+    return conn.execute(
+        f"""
+        SELECT {FRIEND_COLUMNS},
+               CASE WHEN f.requested_by = %(me)s THEN 'outgoing' ELSE 'incoming' END AS direction,
+               f.created_at
+        FROM friendships f
+        JOIN users u ON u.id = CASE WHEN f.user_lo = %(me)s THEN f.user_hi ELSE f.user_lo END
+        WHERE f.status = 'pending' AND %(me)s IN (f.user_lo, f.user_hi)
+        ORDER BY f.created_at DESC
+        """,
+        {"me": me},
+    ).fetchall()
+
+
+def search_users(conn, me: int, query: str, limit: int = 20) -> list[dict]:
+    """Accounts whose username starts with `query`, never the caller, with how we stand.
+
+    Prefix-matched rather than substring: a username is an identifier people type,
+    and a prefix match can use the unique index instead of scanning every row.
+    """
+    return conn.execute(
+        f"""
+        SELECT {FRIEND_COLUMNS},
+               COALESCE(f.status, 'none') AS friendship,
+               CASE WHEN f.requested_by = %(me)s THEN 'outgoing'
+                    WHEN f.requested_by IS NOT NULL THEN 'incoming' END AS direction
+        FROM users u
+        LEFT JOIN friendships f
+               ON f.user_lo = least(u.id, %(me)s) AND f.user_hi = greatest(u.id, %(me)s)
+        WHERE u.id <> %(me)s AND u.username LIKE %(prefix)s
+        ORDER BY u.username
+        LIMIT %(limit)s
+        """,
+        # `_` is legal in a username but a LIKE wildcard, so "bob_" would match "bobby".
+        {"me": me, "prefix": query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",
+         "limit": limit},
+    ).fetchall()

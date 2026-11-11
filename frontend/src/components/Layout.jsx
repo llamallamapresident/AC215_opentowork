@@ -15,7 +15,9 @@ const NAV = [
   { to: '/recommendations', label: 'AI Recommendations', end: true },
   { to: '/catalog', label: 'Catalog', end: true },
   { to: '/multi-day', label: 'Multi-day', end: true },
+  { to: '/map', label: 'Map', end: true },
   { to: '/mine', label: 'My list', end: true },
+  { to: '/people', label: 'Friends', end: true },
   { to: '/chat', label: 'Ask', end: true },
 ]
 // Admins only. No `end`: the link stays lit on /manage/users and the other admin pages.
@@ -40,8 +42,11 @@ function SettingsMenu({ session, signOut }) {
     <Dropdown label={label} ariaLabel="Settings" buttonClassName="btn btn-ghost topbar-settings" align="right" menuClassName="settings-menu">
       {(close) => (
         <>
+          {/* The handle is the account's public name; the email is the login and stays
+              in the tooltip. Accounts signed in before usernames existed have none until
+              /me answers, so fall back to the email rather than showing nothing. */}
           <p className="menu-email" title={session.email}>
-            {session.email}
+            {session.username ?? session.email}
           </p>
           <div className="menu-row">
             <span className="menu-row-label">Theme</span>

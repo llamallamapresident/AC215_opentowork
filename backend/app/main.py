@@ -44,6 +44,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -57,7 +58,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jsonschema import Draft202012Validator
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 load_dotenv()
 
@@ -147,10 +148,57 @@ class SignalBatch(BaseModel):
 
 
 class Credentials(BaseModel):
+    """Logging in. Registration adds a username (Registration below)."""
     email: EmailStr
     # The spec sets the floor at 8. Pydantic turns a shorter one into a 422
     # with the field name, which is the shape contracts/openapi.yaml promises.
     password: str = Field(min_length=8)
+
+
+# Letters, digits and underscore, 3 to 20. Deliberately narrow: a username is
+# shown to other people and typed to find them, so no spaces, no punctuation
+# that reads differently in different fonts, and nothing that needs escaping in
+# a URL. Migration 0018 puts the same rule on the column as a CHECK.
+USERNAME_PATTERN = r"^[a-z0-9_]{3,20}$"
+
+# Names the product needs for itself, or that would let one account be mistaken
+# for the app or for staff. Checked after lowercasing.
+RESERVED_USERNAMES = frozenset({
+    "admin", "administrator", "yardbird", "support", "help", "api", "root",
+    "me", "you", "staff", "moderator", "mod", "official", "system", "team",
+})
+
+
+def normalize_username(value: str) -> str:
+    """The stored form of a handle, or ValueError.
+
+    Lowercased first, so Simon and simon are one account -- the same rule email
+    follows. What is stored is what other people will see. Registration and the
+    change route share this, so the rule cannot drift between them.
+    """
+    name = value.strip().lower()
+    if not re.fullmatch(USERNAME_PATTERN, name):
+        raise ValueError("must be 3 to 20 characters, using lowercase letters, digits or underscore")
+    if name in RESERVED_USERNAMES:
+        raise ValueError("that username is reserved")
+    return name
+
+
+class Registration(Credentials):
+    """Creating an account: credentials plus the public handle.
+
+    Separate from Credentials so that logging in does not ask for a username.
+    """
+    username: str
+
+    _normalize = field_validator("username")(classmethod(lambda cls, v: normalize_username(v)))
+
+
+class UsernameChange(BaseModel):
+    """PATCH /me: the one account field a user can change for now."""
+    username: str
+
+    _normalize = field_validator("username")(classmethod(lambda cls, v: normalize_username(v)))
 
 
 class Token(BaseModel):
@@ -317,6 +365,10 @@ def to_event_card(row: dict) -> dict:
         "end_time": row["end_time"].isoformat() if row["end_time"] else None,
         "location_name": row["location_name"],
         "location_address": row["location_address"],
+        # Coordinates of the place, when the extractor could find them (extractor/geocode.py),
+        # for the frontend's maps. Null for online events and places it could not pin.
+        "location_lat": row.get("location_lat"),
+        "location_lng": row.get("location_lng"),
         "image_url": row["image_url"],
         "source_id": row["source_id"],
         # The page the event came from, for the panel's "Event page" link.
@@ -324,6 +376,13 @@ def to_event_card(row: dict) -> dict:
         "rsvp_url": row["rsvp_url"],
         "tags": list(row["tags"] or []),
         # Filled in by the queries in db.py that join this user's RSVP and interactions.
+        # How many people are going, the event's own headcount. `going` only, and
+        # it includes the caller when they are going.
+        "going_count": int(row.get("going_count") or 0),
+        # Which of the caller's friends are going. Only on the routes that have a
+        # caller whose friends mean something -- the feed and My list -- so it is
+        # absent, not empty, elsewhere.
+        "friends_going": list(row.get("friends_going_json") or []),
         "rsvp_status": row.get("rsvp_status", "none"),
         "liked": bool(row.get("liked", False)),
         # Set by ranking.ranked on the recommended feed: why the card is where it is
@@ -375,7 +434,8 @@ def to_admin_event(row: dict) -> dict:
 
 def to_user(row: dict) -> dict:
     """users row (db.USER_COLUMNS) -> User from contracts/openapi.yaml."""
-    return {"id": row["id"], "email": row["email"], "role": row["role"], "onboarded": bool(row.get("onboarded", False))}
+    return {"id": row["id"], "email": row["email"], "username": row["username"],
+            "role": row["role"], "onboarded": bool(row.get("onboarded", False))}
 
 
 def schema_record(flat: dict) -> dict:
@@ -425,16 +485,20 @@ def health():
 
 
 @app.post("/auth/register", response_model=Token, status_code=201)
-def register(body: Credentials):
+def register(body: Registration):
     email = body.email.lower()
     password_hash = security.hash_password(body.password)
     try:
         with db.connect() as conn:
-            user = db.create_user(conn, email, password_hash, role=_role_for(email))
-    except psycopg.errors.UniqueViolation:
-        # Relying on the UNIQUE constraint rather than a SELECT-then-INSERT:
-        # two simultaneous registrations for the same email cannot both win.
-        raise HTTPException(status_code=409, detail="An account with this email already exists")
+            user = db.create_user(conn, email, body.username, password_hash, role=_role_for(email))
+    except psycopg.errors.UniqueViolation as exc:
+        # Relying on the UNIQUE constraints rather than a SELECT-then-INSERT:
+        # two simultaneous registrations for the same email (or username)
+        # cannot both win. The constraint name says which one lost.
+        taken = "username" if (exc.diag.constraint_name or "").endswith("username_key") else "email"
+        detail = ("That username is taken" if taken == "username"
+                  else "An account with this email already exists")
+        raise HTTPException(status_code=409, detail=detail)
     return Token(token=security.create_access_token(user["id"]))
 
 
@@ -455,6 +519,28 @@ def login(body: Credentials):
 @app.get("/me")
 def me(user: dict = Depends(get_current_user)):
     return to_user(user)
+
+
+@app.patch("/me")
+def change_username(body: UsernameChange, user: dict = Depends(get_current_user)):
+    """Change the caller's handle.
+
+    Setting it to the value it already has succeeds: the UPDATE touches one row,
+    so the unique index sees no conflict. Anything else taken is a 409.
+
+    The old handle is released immediately, so someone else can take it. That is
+    fine while nothing links to a username; once mentions or profile links exist,
+    a grace period would be worth adding so a freed handle cannot be used to pose
+    as the account that just left it.
+    """
+    try:
+        with db.connect() as conn:
+            row = db.set_username(conn, user["id"], body.username)
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(status_code=409, detail="That username is taken")
+    if row is None:
+        raise unauthorized()  # the token named an account that no longer exists
+    return to_user(row)
 
 
 @app.post("/api/v1/events/ingest")
@@ -646,6 +732,84 @@ def put_my_profile(body: dict, user: dict = Depends(get_current_user)):
         db.set_profile(conn, user["id"], body, now)
         _profile_follow(conn, user["id"], now)
     return body
+
+
+# -- friends ------------------------------------------------------------------
+#
+# Mutual: one side asks, the other accepts (migration 0020). A friend object is
+# only an id and a username -- never the email, which stays the login and is not
+# something a friendship entitles anyone to.
+
+def to_friend(row: dict) -> dict:
+    return {"id": row["id"], "username": row["username"]}
+
+
+def _user_by_username_or_404(conn, username: str) -> dict:
+    user = db.get_user_by_username(conn, username.strip().lower())
+    if user is None:
+        raise HTTPException(status_code=404, detail="No account with this username")
+    return user
+
+
+@app.get("/users/search")
+def search_users(q: str = Query(min_length=1, max_length=20), user: dict = Depends(get_current_user)):
+    """Accounts whose username starts with `q`, with how the caller stands with each.
+
+    Never the caller, and never an email: this is how you find someone to add,
+    so it shows only what a stranger may see.
+    """
+    with db.connect() as conn:
+        rows = db.search_users(conn, user["id"], q.strip().lower())
+    return [{**to_friend(r), "friendship": r["friendship"], "direction": r["direction"]} for r in rows]
+
+
+@app.get("/friends")
+def list_friends(user: dict = Depends(get_current_user)):
+    with db.connect() as conn:
+        return [to_friend(r) for r in db.list_friends(conn, user["id"])]
+
+
+@app.get("/friends/requests")
+def list_friend_requests(user: dict = Depends(get_current_user)):
+    """Pending requests both ways, so one call fills the whole requests screen."""
+    with db.connect() as conn:
+        rows = db.list_requests(conn, user["id"])
+    return {
+        "incoming": [to_friend(r) for r in rows if r["direction"] == "incoming"],
+        "outgoing": [to_friend(r) for r in rows if r["direction"] == "outgoing"],
+    }
+
+
+@app.post("/friends/{username}", status_code=200)
+def add_friend(username: str, user: dict = Depends(get_current_user)):
+    """Ask to be friends, or accept if they already asked.
+
+    One route for both because that is what the button means: pressing "Add"
+    on someone who has already asked you is an acceptance, not a second request.
+    The response says which happened, so the client does not have to guess.
+    """
+    with db.connect() as conn:
+        other = _user_by_username_or_404(conn, username)
+        if other["id"] == user["id"]:
+            raise HTTPException(status_code=422, detail="You cannot add yourself")
+        try:
+            status = db.request_friendship(conn, user["id"], other["id"])
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+    return {"username": other["username"], "status": status}
+
+
+@app.delete("/friends/{username}", status_code=204)
+def remove_friend(username: str, user: dict = Depends(get_current_user)):
+    """Unfriend, decline, or cancel a request -- the same row going away.
+
+    204 whether or not there was anything there, so pressing it twice is not an
+    error. Nothing records the refusal, so they can ask again.
+    """
+    with db.connect() as conn:
+        other = _user_by_username_or_404(conn, username)
+        db.remove_friendship(conn, user["id"], other["id"])
+    return Response(status_code=204)
 
 
 @app.get("/tags")

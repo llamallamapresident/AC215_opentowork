@@ -86,6 +86,16 @@ spec:
                 # default staying the way it is.
                 - name: LLM_ALLOW_STUB
                   value: "false"
+                # Coordinates for each event's place (extractor/geocode.py). A
+                # server key with the Geocoding API enabled. optional: true, so a
+                # Secret without the entry still starts the job: the extractor
+                # then geocodes through OpenStreetMap instead.
+                - name: GEOCODING_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: yardbird-secrets
+                      key: GEOCODING_API_KEY
+                      optional: true
               volumeMounts:
                 - name: cache
                   mountPath: /cache

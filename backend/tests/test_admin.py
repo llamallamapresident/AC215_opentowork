@@ -62,7 +62,7 @@ def events():
 def admin(client):
     """A fresh admin account. Returns (user_id, headers)."""
     email = f"admin-{uuid.uuid4().hex[:12]}@example.com"
-    token = client.post("/auth/register", json={"email": email, "password": "a-good-password"}).json()["token"]
+    token = client.post("/auth/register", json={"email": email, "username": email.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
     user_id = security.user_id_from_token(token)
     with db.connect() as conn:
         db.set_user_role(conn, user_id, "admin")
@@ -91,15 +91,15 @@ def test_me_reports_the_role(client, auth, admin):
 
 def test_admin_emails_promote_on_register_and_on_login(client, email, monkeypatch):
     monkeypatch.setattr(main, "ADMIN_EMAILS", {email})
-    token = client.post("/auth/register", json={"email": email, "password": "a-good-password"}).json()["token"]
+    token = client.post("/auth/register", json={"email": email, "username": email.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
     assert client.get("/me", headers={"Authorization": f"Bearer {token}"}).json()["role"] == "admin"
 
     # An account that existed before it was listed is promoted the next time it logs in.
     other = f"later-{uuid.uuid4().hex[:8]}@example.com"
-    token = client.post("/auth/register", json={"email": other, "password": "a-good-password"}).json()["token"]
+    token = client.post("/auth/register", json={"email": other, "username": other.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
     assert client.get("/me", headers={"Authorization": f"Bearer {token}"}).json()["role"] == "user"
     monkeypatch.setattr(main, "ADMIN_EMAILS", {email, other})
-    token = client.post("/auth/login", json={"email": other, "password": "a-good-password"}).json()["token"]
+    token = client.post("/auth/login", json={"email": other, "username": other.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
     assert client.get("/me", headers={"Authorization": f"Bearer {token}"}).json()["role"] == "admin"
 
 

@@ -61,7 +61,7 @@ def ingest(client):
 @pytest.fixture
 def admin(client):
     email = f"admin-{uuid.uuid4().hex[:12]}@example.com"
-    token = client.post("/auth/register", json={"email": email, "password": "a-good-password"}).json()["token"]
+    token = client.post("/auth/register", json={"email": email, "username": email.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
     with db.connect() as conn:
         conn.execute("UPDATE users SET role = 'admin' WHERE email = %s", (email,))
     return {"Authorization": f"Bearer {token}"}

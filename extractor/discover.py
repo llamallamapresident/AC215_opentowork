@@ -52,6 +52,7 @@ from bs4 import BeautifulSoup
 
 import config
 import history
+import review
 from cache import Cache
 from fetch import Document, Fetcher, FetchError
 from parsers import jsonld, llm, localist, tribe, trumba
@@ -191,12 +192,61 @@ def sniff(url: str, source_id: str, fetcher: Fetcher, now: datetime) -> tuple[De
         evidence.append(f"schema.org Event markup: {len(events)} events (first page of the listing only)")
         return Detection("jsonld", url, evidence=evidence), doc
 
-    evidence.append("no platform API, feed, or Event markup: the page goes through the LLM")
+    # A list built in JavaScript: the plain page has few dates, the rendered one many.
     text = llm.prepare(html, doc.url).text
+    rendered = _try_rendering(url, source_id, fetcher, text, evidence)
+    if rendered is not None:
+        events = jsonld.parse(rendered.body, rendered.url)
+        if events:
+            evidence.append(f"schema.org Event markup once rendered: {len(events)} events")
+            return Detection("jsonld", url, fetch="playwright", evidence=evidence), rendered
+        evidence.append("no Event markup once rendered: the rendered page goes through the LLM")
+        return Detection("llm", url, fetch="playwright", evidence=evidence), rendered
+
+    evidence.append("no platform API, feed, or Event markup: the page goes through the LLM")
     if len(text) < 500:
         evidence.append(f"only {len(text)} characters of text: the list may be built in JavaScript "
                         "(try fetch: playwright)")
     return Detection("llm", url, evidence=evidence), doc
+
+
+_DATE = re.compile(
+    r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b"
+    r"|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b"
+    r"|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\b20\d\d-\d\d-\d\d\b", re.I)
+
+
+def date_count(text: str) -> int:
+    """How many date-like strings a page's text has: a listing has several."""
+    return len(_DATE.findall(text))
+
+
+def _try_rendering(url: str, source_id: str, fetcher: Fetcher, text: str,
+                   evidence: list[str]) -> Document | None:
+    """The rendered page, when the plain one looks empty and rendering shows a list.
+
+    Only tried when the plain page has fewer than RENDER_MIN_DATES dates and Playwright
+    is installed; kept when rendering adds at least RENDER_MIN_DATES dates."""
+    before = date_count(text)
+    if before >= config.RENDER_MIN_DATES:
+        return None
+    if not fetcher.playwright_available():
+        evidence.append(f"only {before} dates in the plain page; Playwright is not installed, so "
+                        "rendering it in a browser was not tried")
+        return None
+    try:
+        rendered = fetcher.get(source_id, url, method="playwright")
+    except FetchError as exc:
+        evidence.append(f"only {before} dates in the plain page; rendering it failed: {exc}")
+        return None
+    after = date_count(llm.prepare(rendered.body, rendered.url).text)
+    done = f" ({'; '.join(fetcher.last_actions)})" if fetcher.last_actions else ""
+    if after - before >= config.RENDER_MIN_DATES:
+        evidence.append(f"the plain page has {before} dates, the page rendered in a browser {after}"
+                        f"{done}: fetch: playwright")
+        return rendered
+    evidence.append(f"rendered in a browser too: {after} dates against {before}, not worth a browser")
+    return None
 
 
 # -- 2. profile: what the site is, from the model ----------------------------------
@@ -493,7 +543,8 @@ def _proposal(action: str, target: dict, det: Detection, prof: Profile, tried: d
         "review": ("Check the trial's sample events against the site. To accept: put `target` in "
                    "contracts/fixtures/targets.json" + (" in place of the entry with the same source_id"
                    if action == "fix" else "") + ", add or update its row in extractor/SOURCES.md, "
-                   "and delete this file. To reject: delete this file."),
+                   "and delete this file: python main.py --accept <source_id> does all three. To reject: "
+                   "python main.py --reject <source_id> --reason \"...\"."),
     }
 
 
@@ -503,7 +554,8 @@ def write_pending(proposal: dict, directory: Path | None = None) -> Path:
     path = directory / f"{proposal['target']['source_id']}.json"
     if path.exists():
         log.info("replacing the earlier proposal at %s", path)
-    path.write_text(json.dumps(proposal, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:   # \n also on Windows: committed
+        f.write(json.dumps(proposal, indent=2, ensure_ascii=False) + "\n")
     return path
 
 
@@ -539,6 +591,58 @@ def describe(proposal: dict, path: Path | None) -> str:
     else:
         lines.append("nothing to propose: no proposal written")
     return "\n".join(lines)
+
+
+def discover_many(path: str | Path, tools: Tools, *, targets_path: str | Path = config.TARGETS_FILE,
+                  limit: int = 20, pending_dir: Path | None = None) -> int:
+    """--discover for every target in a file (the crawler's candidates.json).
+
+    Skips a candidate that already has a proposal in pending/, and drops a proposal
+    whose detected URL is already a target: the crawler sees pages, and two pages can
+    lead to one feed (a department page embedding the Gazette's calendar). Stops after
+    `limit` proposals. Returns 0, or 1 if any candidate could not be read."""
+    pending = Path(pending_dir or config.PENDING_DIR)
+    try:
+        candidates = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        log.error("cannot read candidates from %s: %s", path, exc)
+        return 1
+    existing = {t.get("url") for t in _existing(targets_path)}
+    rejected = {e.get("source_id") for e in review.load_rejected()}
+    rejected_hosts = review.rejected_hosts()
+    status = written = 0
+    for item in candidates:
+        if written >= limit:
+            log.info("stopped after %d proposals (--max-proposals); %d candidates not read",
+                     limit, len(candidates) - candidates.index(item))
+            break
+        sid, url = item.get("source_id"), item.get("url")
+        if not sid or not url:
+            continue
+        if sid in rejected or review.host(url) in rejected_hosts:
+            log.info("%s: rejected before (%s); skipped", sid, config.REJECTED_FILE.name)
+            continue
+        if (pending / f"{sid}.json").exists():
+            log.info("%s: a proposal is already pending; skipped", sid)
+            continue
+        try:
+            proposal = discover(url, tools, source_id=sid, targets_path=targets_path)
+        except FetchError as exc:
+            log.error("%s: could not read %s: %s", sid, url, exc)
+            status = 1
+            continue
+        if proposal["target"]["url"] in existing:
+            log.info("%s: %s is read through %s, already a target; no proposal",
+                     sid, url, proposal["target"]["url"])
+            continue
+        proposal["crawled_url"] = url
+        if not proposal["target"].get("name") and item.get("name"):
+            proposal["target"]["name"] = item["name"]
+        out = write_pending(proposal, pending)
+        written += 1
+        print("\n" + describe(proposal, out) + "\n")
+    log.info("%d proposal(s) written to %s", written, pending)
+    return status
 
 
 def heal_inputs(source_id: str, targets_path: str | Path) -> list[tuple[dict, dict | None]]:

@@ -1,0 +1,28 @@
+name: crawler
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Crawler tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The same uv version the Dockerfiles pin, installing from the same lockfile.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.9"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        working-directory: crawler
+        run: uv sync --frozen
+
+      # Saved pages and a fake site only: no network.
+      - name: Run tests
+        working-directory: crawler
+        run: uv run pytest -q

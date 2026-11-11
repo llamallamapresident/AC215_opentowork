@@ -1,0 +1,116 @@
+name: crawl
+
+# Every two weeks (the 1st and 15th, 11:00 UTC), and by hand from the Actions tab:
+# crawl for new event pages (crawler/), turn each one into a proposal for review
+# (extractor --discover-from), and open a PR with the proposals in extractor/pending/.
+# Nothing here edits contracts/fixtures/targets.json: merging the PR only stores the
+# proposals; accepting one is still a person copying it into targets.json
+# (extractor/pending/README.md).
+#
+# Scheduled runs only start from the default branch, so this begins once merged to main.
+# Opening the PR needs "Allow GitHub Actions to create and approve pull requests"
+# (Settings > Actions > General). Without it that step fails, and the proposals are
+# still in the run's "crawl-results" artifact.
+
+on:
+  schedule:
+    - cron: "0 11 1,15 * *"
+  workflow_dispatch:
+    inputs:
+      max_pages:
+        description: "Page budget for the crawl"
+        default: "400"
+      max_proposals:
+        description: "Most proposals to write"
+        default: "20"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: crawl
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    name: Crawl and propose
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      MAX_PAGES: ${{ github.event.inputs.max_pages || '400' }}
+      MAX_PROPOSALS: ${{ github.event.inputs.max_proposals || '20' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.9"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Crawl
+        working-directory: crawler
+        run: |
+          uv sync --frozen --no-dev
+          uv run python main.py --max-pages "$MAX_PAGES" | tee ../crawl-log.txt
+
+      # No secrets in CI: the gateway runs in stub mode, so --discover skips the model
+      # (the name comes from the page title) and LLM-read sites get no trial. Platform
+      # APIs and feeds are still confirmed and trialled for real.
+      - name: Start llm-service (stub mode)
+        working-directory: llm-service
+        run: |
+          uv sync --frozen --no-dev
+          nohup uv run uvicorn main:app --port 8001 > ../llm-service.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8001/health && exit 0; sleep 2; done
+          cat ../llm-service.log; exit 1
+
+      - name: Propose
+        working-directory: extractor
+        env:
+          LLM_MIN_INTERVAL_S: "0"
+        run: |
+          uv sync --frozen --no-dev
+          uv run python main.py --discover-from ../crawler/out/candidates.json \
+            --max-proposals "$MAX_PROPOSALS" | tee ../propose-log.txt \
+            || echo "::warning::some candidates could not be read; see propose-log.txt"
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crawl-results
+          path: |
+            crawler/out/
+            extractor/pending/
+            crawl-log.txt
+            propose-log.txt
+          if-no-files-found: ignore
+
+      - name: Open a PR with the new proposals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain extractor/pending)" ]; then
+            echo "No new proposals."; exit 0
+          fi
+          day=$(date -u +%Y-%m-%d)
+          branch="crawl/$day-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add extractor/pending
+          git commit -m "Crawler proposals, $day"
+          git push origin "$branch"
+          {
+            echo "Proposals from the crawl of $day ([run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})). Each file in \`extractor/pending/\` is one site, with sample events where they could be read; review them as \`extractor/pending/README.md\` says."
+            echo
+            echo "Proposals were made with llm-service in stub mode: no model checked the pages, and sites read through the LLM have no trial. Run \`python main.py --discover <url>\` locally with Vertex for a full check."
+            echo
+            echo '## Crawl'
+            echo '```'
+            tail -n 40 crawl-log.txt
+            echo '```'
+          } > pr-body.md
+          gh pr create --base main --head "$branch" --title "Crawler proposals, $day" --body-file pr-body.md

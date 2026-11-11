@@ -151,6 +151,15 @@ The workflow is offline by design: it reads and writes nothing the app uses. The
 app's own nightly chain (extract → classify → embed → refit, `k8s/5*.yaml`) stays
 on GKE next to the database it writes.
 
+A second pipeline, **`yardbird-extractor`** (`pipelines/extractor_pipeline.py`,
+[`pipelines/EXTRACTOR.md`](../../pipelines/EXTRACTOR.md)), runs the extractor the
+same way: extract every target without posting, a gate (enough accepted events,
+few failed targets and rejections, every record valid against the schema),
+publish the run to `gs://yardbird-ac215-pipelines/extractor/`, and post to the
+backend only when a backend URL is given, since Vertex steps cannot reach ingest
+on the cluster. It has been run locally with the same steps and branch
+(`extractor_pipeline.py local`); the extractor CronJob still feeds the deployed app.
+
 ## 4. Monitoring
 
 What is watched, the Logs Explorer queries and the terminal commands are in

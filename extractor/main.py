@@ -10,6 +10,7 @@
     python main.py --discover URL [--source-id ID]
                                            propose a target for a new site, for review
     python main.py --heal SOURCE_ID        propose a fix for a source that looks broken
+    python main.py --discover-from FILE    --discover every target in FILE (crawler/out/candidates.json)
 
 Reads targets in the contracts/target.schema.json format (what the crawler
 emits), writes a report of every accepted and rejected record under
@@ -27,14 +28,18 @@ import json
 import logging
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
+import shutil
 
 import httpx
 
 import config
 import discover
 import history
+import review
 from cache import Cache
 from fetch import Fetcher, FetchError
+from geocode import Geocoder
 from ingest import IngestError, post_events
 from parsers import llm
 from pipeline import Context, run_target
@@ -50,14 +55,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--targets", default=str(config.TARGETS_FILE), help="targets JSON file, or - for stdin")
     parser.add_argument("--only", default="", help="comma-separated source_ids to run")
     parser.add_argument("--dry-run", action="store_true", help="do not post to the backend")
+    parser.add_argument("--report-dir", help="also copy the run report (events.json, summary.json, ...) here")
+    parser.add_argument("--post-file", metavar="EVENTS_JSON",
+                        help="post the events in a run's events.json and stop (the pipeline's post step)")
+    parser.add_argument("--structured-only", action="store_true",
+                        help="skip targets read through the model (parse: llm), e.g. with no gateway")
     parser.add_argument("--offline", action="store_true", help="use the latest cached snapshots instead of fetching")
     parser.add_argument("--force", action="store_true", help="call the LLM even if the page text is unchanged")
     parser.add_argument("--fixtures", action="store_true", help="post the fixture events instead of scraping")
+    parser.add_argument("--no-geocode", action="store_true", help="do not add coordinates to places (geocode.py)")
     parser.add_argument("--discover", metavar="URL", help="propose a target for this site (written to PENDING_DIR)")
     parser.add_argument("--source-id", help="with --discover: the source_id to propose (default: from the host)")
     parser.add_argument("--heal", metavar="SOURCE_ID", help="propose a fix for this source (written to PENDING_DIR)")
+    parser.add_argument("--discover-from", metavar="FILE",
+                        help="--discover every target in FILE (the crawler's candidates.json)")
+    parser.add_argument("--max-proposals", type=int, default=20,
+                        help="with --discover-from: stop after this many proposals (default 20)")
     parser.add_argument("--no-trial", action="store_true",
                         help="with --discover/--heal: skip the trial extraction (no event preview)")
+    parser.add_argument("--pending", action="store_true", help="list the proposals waiting in PENDING_DIR")
+    parser.add_argument("--accept", metavar="SOURCE_ID",
+                        help="move a proposal into targets.json and SOURCES.md (review.py)")
+    parser.add_argument("--reject", metavar="SOURCE_ID",
+                        help="delete a proposal and record why in REJECTED_FILE (needs --reason)")
+    parser.add_argument("--reason", help="with --reject: why, so the site is not proposed again")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="[extractor] %(message)s")
@@ -66,13 +87,22 @@ def main(argv: list[str] | None = None) -> int:
     http = httpx.Client(headers={"User-Agent": config.USER_AGENT})
     if args.fixtures:
         return post_fixtures(http)
-    if args.discover or args.heal:
+    if args.post_file:
+        return post_file(args.post_file, http)
+    if args.discover or args.heal or args.discover_from:
         return propose(args, http)
+    if args.pending or args.accept or args.reject:
+        return review_cli(args)
 
     targets = load_targets(args.targets)
     if args.only:
         wanted = {s.strip() for s in args.only.split(",") if s.strip()}
         targets = [t for t in targets if t.source_id in wanted]
+    if args.structured_only:
+        skipped = [t.source_id for t in targets if t.parse == "llm"]
+        targets = [t for t in targets if t.parse != "llm"]
+        if skipped:
+            log.info("--structured-only: skipping %s (read through the model)", ", ".join(skipped))
     if not targets:
         log.error("no targets to run")
         return 1
@@ -88,6 +118,11 @@ def main(argv: list[str] | None = None) -> int:
         event_schema=event_schema, now=now, extracted_at=now.isoformat(timespec="seconds"),
         dry_run=args.dry_run, force=args.force,
     )
+    if args.structured_only:   # no model at all: event pages and venues fall back as in stub mode
+        ctx._llm_mode, ctx._llm_mode_known = "stub", True
+    # Coordinates for the map. Not offline: a replay must not hit the geocoders.
+    if config.GEOCODE and not args.offline and not args.no_geocode:
+        ctx.geocoder = Geocoder(config.CACHE_DIR, http, mode=ctx.llm_mode, now=now)
     log.info("%d target(s) from %s -> %s%s", len(targets), args.targets, config.BACKEND_URL,
              " (dry run)" if args.dry_run else "")
     try:
@@ -105,6 +140,9 @@ def main(argv: list[str] | None = None) -> int:
                         a.source_id, a.summary(), a.source_id)
 
     out = report.write()
+    if args.report_dir:   # the pipeline's artifact: a copy of the run folder where it wants it
+        shutil.copytree(out, args.report_dir, dirs_exist_ok=True)
+        log.info("report copied to %s", args.report_dir)
     print("\n" + report.table() + "\n")
     tokens = sum(r.prompt_tokens + r.completion_tokens for r in report.results)
     log.info("report: %s (LLM tokens this run: %d)", out, tokens)
@@ -117,10 +155,29 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if worked else 1
 
 
+def review_cli(args) -> int:
+    """--pending / --accept / --reject: the person's side of the proposal gate (review.py)."""
+    if sum(bool(x) for x in (args.pending, args.accept, args.reject)) > 1:
+        log.error("use one of --pending, --accept, --reject")
+        return 2
+    try:
+        if args.pending:
+            print(review.listing())
+        elif args.accept:
+            print(review.accept(args.accept, targets_path=args.targets))
+        else:
+            print(review.reject(args.reject, args.reason or ""))
+    except review.ReviewError as exc:
+        log.error("%s", exc)
+        return 1
+    return 0
+
+
 def propose(args, http: httpx.Client) -> int:
-    """--discover / --heal: write proposals to PENDING_DIR; targets.json is never touched."""
-    if args.discover and args.heal:
-        log.error("use --discover or --heal, not both")
+    """--discover / --discover-from / --heal: write proposals to PENDING_DIR; targets.json
+    is never touched."""
+    if sum(bool(x) for x in (args.discover, args.heal, args.discover_from)) > 1:
+        log.error("use one of --discover, --discover-from, --heal")
         return 2
     now = datetime.now(timezone.utc)
     cache = Cache(config.CACHE_DIR, keep=config.SNAPSHOTS_KEPT)
@@ -131,6 +188,9 @@ def propose(args, http: httpx.Client) -> int:
         mode=llm.gateway_mode(http), run_trial=not args.no_trial,
     )
     try:
+        if args.discover_from:
+            return discover.discover_many(args.discover_from, tools, targets_path=args.targets,
+                                          limit=args.max_proposals)
         if args.discover:
             jobs = [lambda: discover.discover(args.discover, tools, source_id=args.source_id,
                                               targets_path=args.targets)]
@@ -166,13 +226,20 @@ def propose(args, http: httpx.Client) -> int:
 
 def post_fixtures(http: httpx.Client) -> int:
     """The old stub's behaviour, for frontend work with no network: post the 25 fixture events."""
-    events = json.loads((config.CONTRACTS_DIR / "fixtures" / "events.json").read_text(encoding="utf-8"))
+    return post_file(config.CONTRACTS_DIR / "fixtures" / "events.json", http)
+
+
+def post_file(path, http: httpx.Client) -> int:
+    """Post events extracted earlier (a run's events.json): the pipeline's post step,
+    after the gate (steps.py) passed the run that produced them."""
+    events = json.loads(Path(path).read_text(encoding="utf-8"))
     try:
         totals = post_events(events, http)
     except IngestError as exc:
         log.error("%s", exc)
         return 1
-    log.info("ingest response: 200 %s", json.dumps(totals, separators=(",", ":")))
+    log.info("ingest response: 200 %s (%d events from %s)", json.dumps(totals, separators=(",", ":")),
+             len(events), path)
     return 0
 
 

@@ -38,6 +38,7 @@ class TargetResult:
     accepted: int = 0
     rejected: int = 0
     merged: int = 0                # repeats folded into a recurring series or found in another source
+    located: int = 0               # places given coordinates this run (geocode.py)
     inserted: int = 0
     updated: int = 0
     prompt_tokens: int = 0
@@ -145,9 +146,12 @@ def git_commit() -> str | None:
 
 def provenance(targets_path: str, event_schema_path: Path) -> dict:
     """What goes into summary.json as `provenance` (docs/data-versioning.md)."""
+    from parsers import llm   # here, not at the top: llm imports nothing from report, but keep it lazy
     return {
         "git_commit": git_commit(),
         "targets_file": None if targets_path == "-" else str(targets_path),
         "targets_sha256": None if targets_path == "-" else sha256_of(targets_path),
         "event_schema_sha256": sha256_of(event_schema_path),
+        # Which extraction prompt read the pages (parsers/llm.PROMPTS).
+        "prompt_version": llm.PROMPT_VERSION,
     }

@@ -6,7 +6,7 @@
 // moment it changes. Nothing else in the app reads storage directly.
 import { createContext, useContext, useEffect, useState } from 'react'
 import api from './api.js'
-import { getToken, getEmail, getRole, getOnboarded, saveSession, saveRole, saveOnboarded, clearSession } from './auth.js'
+import { getToken, getEmail, getUsername, getRole, getOnboarded, saveSession, saveUsername, saveRole, saveOnboarded, clearSession } from './auth.js'
 
 const AuthContext = createContext(null)
 
@@ -20,7 +20,11 @@ const AuthContext = createContext(null)
 async function fetchMe() {
   try {
     const me = await api.getMe()
-    return { role: me.role, onboarded: typeof me.onboarded === 'boolean' ? me.onboarded : null }
+    return {
+      username: me.username ?? null, // null on a backend from before usernames existed
+      role: me.role,
+      onboarded: typeof me.onboarded === 'boolean' ? me.onboarded : null,
+    }
   } catch {
     return undefined
   }
@@ -30,7 +34,7 @@ export function AuthProvider({ children }) {
   // Lazy initializer: read storage once, on first render, not on every render.
   const [session, setSession] = useState(() => {
     const token = getToken()
-    return token ? { token, email: getEmail(), role: getRole(), onboarded: getOnboarded() } : null
+    return token ? { token, email: getEmail(), username: getUsername(), role: getRole(), onboarded: getOnboarded() } : null
   })
 
   // On a reload with an existing token, ask who we are once more: the role may have
@@ -41,6 +45,7 @@ export function AuthProvider({ children }) {
     let cancelled = false
     fetchMe().then((me) => {
       if (cancelled || me === undefined) return
+      saveUsername(me.username)
       saveRole(me.role)
       saveOnboarded(me.onboarded)
       setSession((current) => (current ? { ...current, ...me } : current))
@@ -52,7 +57,8 @@ export function AuthProvider({ children }) {
 
   async function start(email, { token }) {
     saveSession({ token, email }) // first, so that getMe() sends the new token
-    const me = (await fetchMe()) ?? { role: null, onboarded: null }
+    const me = (await fetchMe()) ?? { username: null, role: null, onboarded: null }
+    saveUsername(me.username)
     saveRole(me.role)
     saveOnboarded(me.onboarded)
     setSession({ token, email, ...me })
@@ -63,15 +69,23 @@ export function AuthProvider({ children }) {
   const normalize = (email) => email.trim().toLowerCase()
 
   const value = {
-    /** null when signed out, otherwise { token, email, role, onboarded }. role is 'user',
+    /** null when signed out, otherwise { token, email, username, role, onboarded }. role is 'user',
      *  'admin', or null until /me has answered; onboarded is true, false, or null (not
      *  known, which RequireOnboarded treats as "do not redirect"). */
     session,
     signIn: async (email, password) => start(normalize(email), await api.login(normalize(email), password)),
-    register: async (email, password) => start(normalize(email), await api.register(normalize(email), password)),
+    // The username is lowercased on both sides, like the email: what the backend stores
+    // is what the top bar shows, whatever case was typed.
+    register: async (email, username, password) =>
+      start(normalize(email), await api.register(normalize(email), normalize(username), password)),
     signOut: () => {
       clearSession()
       setSession(null)
+    },
+    /** After PATCH /me changed the handle, so the top bar shows it at once. */
+    setUsername: (username) => {
+      saveUsername(username)
+      setSession((current) => (current ? { ...current, username } : current))
     },
     /** After the questionnaire was saved or skipped, so RequireOnboarded lets the user through. */
     markOnboarded: () => {

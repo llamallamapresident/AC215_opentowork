@@ -11,6 +11,7 @@ provides one on localhost:5432.
 import os
 import sys
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -47,10 +48,18 @@ def email():
 
 
 @pytest.fixture
-def registered(client, email):
+def username():
+    """A fresh handle per test, inside the 3-20 character rule."""
+    return f"u{uuid.uuid4().hex[:11]}"
+
+
+@pytest.fixture
+def registered(client, email, username):
     """An account that already exists. Returns (email, password, token)."""
     password = "correct-horse-battery"
-    response = client.post("/auth/register", json={"email": email, "password": password})
+    response = client.post(
+        "/auth/register", json={"email": email, "username": username, "password": password}
+    )
     assert response.status_code == 201, response.text
     return email, password, response.json()["token"]
 
@@ -58,4 +67,69 @@ def registered(client, email):
 @pytest.fixture
 def auth(registered):
     _, _, token = registered
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def auth_header_for():
+    """Bearer header for a token the test just obtained."""
+    return lambda token: {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def registered_with_username(client, email, username):
+    """An account that exists; returns its username, for conflict tests."""
+    response = client.post(
+        "/auth/register", json={"email": email, "username": username, "password": "a-good-password"}
+    )
+    assert response.status_code == 201, response.text
+    return username
+
+
+# Events for one test, deleted afterwards, so test rows never show up in the app's
+# feed when the suite runs against the dev database. Shared by every suite that needs
+# an event to act on.
+def make_event(days_from_now: float, **overrides) -> dict:
+    start = datetime.now(timezone.utc) + timedelta(days=days_from_now)
+    event = {
+        "source_id": "test_source",
+        "external_id": f"test-{uuid.uuid4().hex[:12]}",
+        "source_url": "https://example.edu/events/test",
+        "title": "Test event",
+        "start_time": start.isoformat(),
+        "end_time": (start + timedelta(hours=1)).isoformat(),
+        "extracted_at": datetime.now(timezone.utc).isoformat(),
+    }
+    event.update(overrides)
+    return event
+
+
+@pytest.fixture
+def make_events():
+    """Insert events for one test and delete them afterwards, so test rows never
+    show up in the app's feed when the suite runs against the dev database."""
+    ids = []
+
+    def _make(*days_from_now):
+        with db.connect() as conn:
+            for days in days_from_now:
+                event = make_event(days)
+                db.upsert_event(conn, event)
+                row = conn.execute(
+                    "SELECT id FROM events WHERE source_id = %s AND external_id = %s",
+                    (event["source_id"], event["external_id"]),
+                ).fetchone()
+                ids.append(row["id"])
+        return ids[-len(days_from_now):]
+
+    yield _make
+    with db.connect() as conn:
+        conn.execute("DELETE FROM interactions WHERE event_id = ANY(%s)", (ids,))
+        conn.execute("DELETE FROM events WHERE id = ANY(%s)", (ids,))
+
+
+@pytest.fixture
+def other_auth(client):
+    email = f"other-{uuid.uuid4().hex[:12]}@example.com"
+    token = client.post("/auth/register", json={"email": email, "username": email.split("@")[0].replace("-", "")[:20], "password": "a-good-password"}).json()["token"]
     return {"Authorization": f"Bearer {token}"}

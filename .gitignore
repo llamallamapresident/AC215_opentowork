@@ -37,3 +37,6 @@ extractor/.cache/
 
 # Local model-answer caches (docker-compose.yml): extractor pages, gateway replies, classifications
 .cache/
+
+# Crawler output (candidates.json, report.json); the reviewable result is extractor/pending/
+crawler/out/

@@ -1,56 +1,7 @@
 """RSVPs (each user's private list) and the per-user feed."""
 import uuid
-from datetime import datetime, timedelta, timezone
-
-import pytest
 
 from app import db
-
-
-def make_event(days_from_now: float, **overrides) -> dict:
-    start = datetime.now(timezone.utc) + timedelta(days=days_from_now)
-    event = {
-        "source_id": "test_source",
-        "external_id": f"test-{uuid.uuid4().hex[:12]}",
-        "source_url": "https://example.edu/events/test",
-        "title": "Test event",
-        "start_time": start.isoformat(),
-        "end_time": (start + timedelta(hours=1)).isoformat(),
-        "extracted_at": datetime.now(timezone.utc).isoformat(),
-    }
-    event.update(overrides)
-    return event
-
-
-@pytest.fixture
-def make_events():
-    """Insert events for one test and delete them afterwards, so test rows never
-    show up in the app's feed when the suite runs against the dev database."""
-    ids = []
-
-    def _make(*days_from_now):
-        with db.connect() as conn:
-            for days in days_from_now:
-                event = make_event(days)
-                db.upsert_event(conn, event)
-                row = conn.execute(
-                    "SELECT id FROM events WHERE source_id = %s AND external_id = %s",
-                    (event["source_id"], event["external_id"]),
-                ).fetchone()
-                ids.append(row["id"])
-        return ids[-len(days_from_now):]
-
-    yield _make
-    with db.connect() as conn:
-        conn.execute("DELETE FROM interactions WHERE event_id = ANY(%s)", (ids,))
-        conn.execute("DELETE FROM events WHERE id = ANY(%s)", (ids,))
-
-
-@pytest.fixture
-def other_auth(client):
-    email = f"other-{uuid.uuid4().hex[:12]}@example.com"
-    token = client.post("/auth/register", json={"email": email, "password": "a-good-password"}).json()["token"]
-    return {"Authorization": f"Bearer {token}"}
 
 
 def feed_status(client, auth, event_id):
@@ -190,3 +141,79 @@ def test_my_list_carries_liked(client, auth, make_events):
     client.post(f"/events/{event}/rsvp", headers=auth)
     client.post(f"/events/{event}/interaction", json={"action": "like"}, headers=auth)
     assert [c["liked"] for c in client.get("/me/rsvps", headers=auth).json()] == [True]
+
+
+# --- the headcount on a card -------------------------------------------------
+
+def card_for(client, headers, event_id):
+    body = client.get("/feed", headers=headers).json()
+    return next((e for e in body["events"] if e["id"] == event_id), None)
+
+
+def register_another(client):
+    """A second account with its own handle, and its auth header."""
+    token = client.post("/auth/register", json={
+        "email": f"other-{uuid.uuid4().hex[:12]}@example.com",
+        "username": f"u{uuid.uuid4().hex[:11]}",
+        "password": "a-good-password"}).json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_an_event_nobody_saved_has_a_count_of_zero(client, auth, make_events):
+    (event_id,) = make_events(3)
+    assert card_for(client, auth, event_id)["going_count"] == 0
+
+
+def test_going_raises_the_count_and_includes_the_caller(client, auth, make_events):
+    """It is the event's headcount, not a count of other people."""
+    (event_id,) = make_events(3)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    assert card_for(client, auth, event_id)["going_count"] == 1
+
+
+def test_interested_is_not_counted_as_going(client, auth, make_events):
+    """A maybe is not attendance."""
+    (event_id,) = make_events(3)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "interested"}, headers=auth)
+    assert card_for(client, auth, event_id)["going_count"] == 0
+
+
+def test_the_count_adds_up_across_users(client, auth, make_events):
+    (event_id,) = make_events(3)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    for _ in range(2):
+        other = register_another(client)
+        client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=other)
+    assert card_for(client, auth, event_id)["going_count"] == 3
+
+
+def test_cancelling_lowers_the_count(client, auth, make_events):
+    (event_id,) = make_events(3)
+    other = register_another(client)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=other)
+    client.delete(f"/events/{event_id}/rsvp", headers=auth)
+    assert card_for(client, auth, event_id)["going_count"] == 1
+
+
+def test_switching_going_to_interested_lowers_the_count(client, auth, make_events):
+    (event_id,) = make_events(3)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "interested"}, headers=auth)
+    assert card_for(client, auth, event_id)["going_count"] == 0
+
+
+def test_the_count_is_the_same_for_everyone(client, auth, make_events):
+    """A headcount is not per-user state: two people see the same number."""
+    (event_id,) = make_events(3)
+    other = register_another(client)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    assert card_for(client, auth, event_id)["going_count"] == 1
+    assert card_for(client, other, event_id)["going_count"] == 1
+
+
+def test_my_list_carries_the_count_too(client, auth, make_events):
+    (event_id,) = make_events(3)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    saved = client.get("/me/rsvps", headers=auth).json()
+    assert next(e for e in saved if e["id"] == event_id)["going_count"] == 1

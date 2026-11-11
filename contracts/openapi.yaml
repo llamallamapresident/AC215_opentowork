@@ -47,6 +47,8 @@ tags:
     description: Marking events the user plans to attend.
   - name: ingest
     description: Internal endpoint the extractor calls to load events.
+  - name: friends
+    description: Mutual friendships, and finding people by username.
   - name: ask
     description: Retrieval-augmented question answering over events (post-MVP).
   - name: scout
@@ -93,7 +95,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Credentials"
+              $ref: "#/components/schemas/Registration"
       responses:
         "201":
           description: Account created. The token can be used immediately.
@@ -102,7 +104,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Token"
         "409":
-          description: An account with this email already exists.
+          description: The email or the username is already taken.
           content:
             application/json:
               schema:
@@ -140,10 +142,11 @@ paths:
       operationId: getMe
       summary: Who the token belongs to
       description: |
-        The caller's id, email, role, and whether they have been through the
-        onboarding questionnaire. The frontend reads `role` to decide whether
-        to show the admin area; the backend enforces it regardless. It reads
-        `onboarded` to send a new account to the questionnaire once.
+        The caller's id, email, username, role, and whether they have been
+        through the onboarding questionnaire. The frontend reads `role` to
+        decide whether to show the admin area; the backend enforces it
+        regardless. It reads `onboarded` to send a new account to the
+        questionnaire once.
       responses:
         "200":
           description: The caller.
@@ -153,6 +156,43 @@ paths:
                 $ref: "#/components/schemas/User"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [auth]
+      operationId: changeUsername
+      summary: Change the caller's username
+      description: |
+        The only account field a user can change for now. The same rules as
+        registration: lowercased on the way in, 3 to 20 characters of lowercase
+        letters, digits or underscore, and the reserved names are refused.
+
+        Setting it to the value it already has succeeds. The old handle is
+        released immediately and can be taken by anyone.
+
+        The bearer token carries the account id, never the handle, so a change
+        does not end the session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsernameChange"
+      responses:
+        "200":
+          description: The account, with its new username.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: That username is taken.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /feed:
     get:
@@ -469,6 +509,140 @@ paths:
           $ref: "#/components/responses/ModelFailed"
         "503":
           $ref: "#/components/responses/Unavailable"
+
+  /users/search:
+    get:
+      tags: [friends]
+      operationId: searchUsers
+      summary: Find accounts by username
+      description: |
+        Usernames starting with `q`, never the caller's own, with how the
+        caller stands with each one. Only what a stranger may see: an id and a
+        username, never an email.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 20 }
+      responses:
+        "200":
+          description: Matching accounts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: "#/components/schemas/Friend"
+                    - type: object
+                      required: [friendship, direction]
+                      properties:
+                        friendship:
+                          type: string
+                          enum: [none, pending, accepted]
+                        direction:
+                          type: [string, "null"]
+                          enum: [incoming, outgoing, null]
+                          description: Who asked, while `friendship` is `pending`.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /friends:
+    get:
+      tags: [friends]
+      operationId: listFriends
+      summary: The caller's friends
+      responses:
+        "200":
+          description: Accepted friends, by username.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Friend" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /friends/requests:
+    get:
+      tags: [friends]
+      operationId: listFriendRequests
+      summary: Pending requests, both directions
+      responses:
+        "200":
+          description: Requests waiting on each side.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [incoming, outgoing]
+                properties:
+                  incoming:
+                    type: array
+                    items: { $ref: "#/components/schemas/Friend" }
+                  outgoing:
+                    type: array
+                    items: { $ref: "#/components/schemas/Friend" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /friends/{username}:
+    post:
+      tags: [friends]
+      operationId: addFriend
+      summary: Ask to be friends, or accept their request
+      description: |
+        Friendship is mutual: one side asks and the other accepts. Calling this
+        on someone who has already asked you accepts instead of sending a second
+        request, because that is what pressing Add means there. The response
+        says which happened.
+      parameters:
+        - $ref: "#/components/parameters/Username"
+      responses:
+        "200":
+          description: The request was sent, or their request was accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [username, status]
+                properties:
+                  username: { type: string }
+                  status: { type: string, enum: [pending, accepted] }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No account with this username.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Already friends, or already waiting on them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [friends]
+      operationId: removeFriend
+      summary: Unfriend, decline, or cancel
+      description: |
+        All three are the same act: the pair's row goes away. 204 whether or not
+        there was anything there, so pressing it twice is not an error. Nothing
+        records a refusal, so a declined request can be sent again.
+      parameters:
+        - $ref: "#/components/parameters/Username"
+      responses:
+        "204":
+          description: Gone, or there was nothing there.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No account with this username.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /tags:
     get:
@@ -1046,6 +1220,12 @@ components:
       description: Token from `/auth/register` or `/auth/login`. Not enforced by the skeleton.
 
   parameters:
+    Username:
+      name: username
+      in: path
+      required: true
+      description: The account's public handle.
+      schema: { type: string }
     EventId:
       name: id
       in: path
@@ -1103,11 +1283,54 @@ components:
   schemas:
     Credentials:
       type: object
+      description: Logging in. Registration also takes a username.
       required: [email, password]
       properties:
         email:
           type: string
           format: email
+        password:
+          type: string
+          minLength: 8
+
+    Friend:
+      type: object
+      description: |
+        Another account, as everyone else may see it: an id and a public handle.
+        Never an email -- that is the login, and a friendship does not entitle
+        anyone to it.
+      required: [id, username]
+      properties:
+        id: { type: integer }
+        username: { type: string }
+
+    UsernameChange:
+      type: object
+      required: [username]
+      properties:
+        username:
+          type: string
+          pattern: "^[a-z0-9_]{3,20}$"
+
+    Registration:
+      type: object
+      description: |
+        Creating an account. The email is the login and stays private; the
+        username is the public handle other people see and search for.
+      required: [email, username, password]
+      properties:
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+          pattern: "^[a-z0-9_]{3,20}$"
+          description: |
+            Lowercase letters, digits and underscore, 3 to 20 characters.
+            Lowercased on the way in, so `Simon` and `simon` are one account.
+            A short list of names (admin, support, api, ...) is reserved and
+            answers 422.
+          examples: ["simon_k"]
         password:
           type: string
           minLength: 8
@@ -1176,13 +1399,16 @@ components:
 
     User:
       type: object
-      required: [id, email, role, onboarded]
+      required: [id, email, username, role, onboarded]
       properties:
         id:
           type: integer
         email:
           type: string
           format: email
+        username:
+          type: string
+          description: The account's public handle.
         role:
           type: string
           enum: [user, admin]
@@ -1625,6 +1851,7 @@ components:
         - source_id
         - rsvp_url
         - rsvp_status
+        - going_count
       properties:
         id:
           type: integer
@@ -1652,6 +1879,15 @@ components:
         location_address:
           type: [string, "null"]
           description: Optional. Street address, when the source gives one.
+        location_lat:
+          type: [number, "null"]
+          description: |
+            Optional. The place's latitude, when the extractor could find it with
+            confidence (extractor/geocode.py), for the frontend's maps. Null for
+            online events and places it could not pin.
+        location_lng:
+          type: [number, "null"]
+          description: Optional. The place's longitude; null whenever location_lat is.
         image_url:
           type: [string, "null"]
           format: uri
@@ -1675,6 +1911,22 @@ components:
             Optional. Lowercase kebab-case tags from the extractor's controlled
             vocabulary (format, topic, audience, logistics), for example
             `workshop`, `ai`, `undergraduates`, `free-food`, `registration-required`.
+        going_count:
+          type: integer
+          minimum: 0
+          description: |
+            How many people are going to this event. `going` only -- an
+            `interested` is a maybe, not attendance. The caller is included
+            when they are going: it is the event's headcount, not a count of
+            other people. The same number for every caller.
+        friends_going:
+          type: array
+          description: |
+            Which of the caller's friends are going. Only on the routes that
+            have a caller whose friends mean anything -- `GET /feed` and
+            `GET /me/rsvps` -- so it is absent elsewhere rather than empty.
+            Accepted friends only: a pending request is not a friend.
+          items: { $ref: "#/components/schemas/Friend" }
         rsvp_status:
           type: string
           enum: [none, interested, going]

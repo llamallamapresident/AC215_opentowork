@@ -39,6 +39,15 @@ USER_AGENT = os.environ.get(
     "YardbirdBot/0.1 (Harvard AC215 class project; +https://github.com/llamallamapresident/opentowork)",
 )
 FETCH_TIMEOUT_S = float(os.environ.get("FETCH_TIMEOUT_S", "30"))
+# The extraction prompt (parsers/llm.PROMPTS). Part of the cache key of every model
+# answer, so changing it re-reads each page once. extractor/eval compares versions.
+PROMPT_VERSION = os.environ.get("PROMPT_VERSION", "v2")
+# fetch: playwright (render.py): how many times to scroll for more, and to press a
+# "Load more" button, before reading the page.
+PLAYWRIGHT_MAX_MORE = int(os.environ.get("PLAYWRIGHT_MAX_MORE", "3"))
+# --discover renders a page in a browser when the plain page shows fewer than this many
+# dates, and proposes fetch: playwright when rendering adds at least this many.
+RENDER_MIN_DATES = int(os.environ.get("RENDER_MIN_DATES", "4"))
 # Minimum gap between requests to one host. robots.txt Crawl-Delay wins if larger.
 MIN_HOST_DELAY_S = float(os.environ.get("MIN_HOST_DELAY_S", "1.0"))
 
@@ -59,10 +68,27 @@ MAX_DETAIL_PAGES = int(os.environ.get("MAX_DETAIL_PAGES", "300"))
 
 DEFAULT_TIMEZONE = "America/New_York"
 
+# -- coordinates for event places (geocode.py) -------------------------------------
+# Off with GEOCODE=false. Google is used when GEOCODING_API_KEY is set and accepted
+# (a key restricted to browser referrers is refused); otherwise OpenStreetMap.
+GEOCODE = os.environ.get("GEOCODE", "true").lower() in {"1", "true", "yes"}
+GEOCODING_API_KEY = os.environ.get("GEOCODING_API_KEY", "")
+# A result farther than this from the target's geo_hint (Harvard Yard by default) is
+# dropped as a wrong match. 25 km covers Cambridge, Allston, Longwood and Boston.
+GEOCODE_MAX_KM = float(os.environ.get("GEOCODE_MAX_KM", "25"))
+# New places looked up per run (cached ones are free); misses are retried after this long.
+GEOCODE_MAX_LOOKUPS = int(os.environ.get("GEOCODE_MAX_LOOKUPS", "200"))
+GEOCODE_RETRY_DAYS = float(os.environ.get("GEOCODE_RETRY_DAYS", "30"))
+# OpenStreetMap's Nominatim allows one request a second.
+NOMINATIM_INTERVAL_S = float(os.environ.get("NOMINATIM_INTERVAL_S", "1.1"))
+
 # -- discovering and healing targets (discover.py, history.py) ---------------------
 # Targets proposed by --discover and --heal are written here for a person to review;
 # they never go into targets.json on their own. Git-tracked, so review is a PR diff.
 PENDING_DIR = Path(os.environ.get("PENDING_DIR", HERE / "pending"))
+# Proposals a person rejected, with why (review.py). --discover-from and the crawler
+# skip these sites. Git-tracked; delete an entry to allow the site again.
+REJECTED_FILE = Path(os.environ.get("REJECTED_FILE", HERE / "rejected.json"))
 # Characters of cleaned page text the model reads to profile a new site. The profile
 # needs the page's gist, not every event, so this is far below LLM_MAX_CHARS.
 DISCOVER_MAX_CHARS = int(os.environ.get("DISCOVER_MAX_CHARS", "15000"))

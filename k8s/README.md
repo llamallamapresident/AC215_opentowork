@@ -18,8 +18,12 @@ someone remembering to run it.
 | `60-ingress.yaml` | One public address. Does nothing locally — see below |
 | `deploy-gke.sh` | Build, push, apply, and tear down on GKE |
 
-Not here yet: the crawler, and the Phase 2 vLLM deployment — only needed if we
+Not here yet: the Phase 2 vLLM deployment — only needed if we
 ever self-host the chat model, see `docs/decisions/0001-llm-serving.md`.
+
+The crawler is not a CronJob here on purpose: its proposals must come back to git for
+review, so it runs as a GitHub Actions schedule (`.github/workflows/crawl.yml`, see
+`crawler/README.md`).
 
 ## Running it locally
 

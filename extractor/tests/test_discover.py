@@ -56,6 +56,9 @@ def make_tools(tmp_path, event_schema, monkeypatch):
     monkeypatch.setattr(config, "MIN_HOST_DELAY_S", 0)
     monkeypatch.setattr(config, "CACHE_DIR", tmp_path / "cache")
     monkeypatch.setattr(config, "PENDING_DIR", tmp_path / "pending")
+    monkeypatch.setattr(config, "REJECTED_FILE", tmp_path / "rejected.json")
+    # Never a real browser in tests, whether or not Playwright is installed.
+    monkeypatch.setattr(Fetcher, "playwright_available", staticmethod(lambda: False))
 
     def build(web: FakeWeb, *, run_trial=True):
         client = httpx.Client(transport=httpx.MockTransport(web))
@@ -147,6 +150,42 @@ def test_empty_page_suggests_playwright(make_tools):
     web = FakeWeb([("https://js.example.edu/", html('<div id="app"></div>'))])
     det, _ = discover.sniff("https://js.example.edu/events", "x", make_tools(web).fetcher, NOW)
     assert det.parse == "llm" and any("playwright" in e for e in det.evidence)
+    assert det.fetch == "httpx"                               # not installed: only a hint
+
+
+RENDERED = html("<main>" + "".join(
+    f"<div><h3>Talk {i}</h3><p>Nov {10 + i}, 2026, 4:00 PM</p></div>" for i in range(6)) + "</main>")
+
+
+def test_a_list_built_in_javascript_is_rendered(make_tools, monkeypatch):
+    web = FakeWeb([("https://js.example.edu/", html('<div id="app">Loading…</div>'))])
+    tools = make_tools(web)
+    monkeypatch.setattr(Fetcher, "playwright_available", staticmethod(lambda: True))
+    calls = []
+
+    def fake_render(self, url):
+        calls.append(url)
+        self.last_actions = ["refused cookies"]
+        return url, RENDERED.text
+    monkeypatch.setattr(Fetcher, "_get_playwright", fake_render)
+    det, doc = discover.sniff("https://js.example.edu/events", "x", tools.fetcher, NOW)
+    assert (det.parse, det.fetch) == ("llm", "playwright")
+    assert calls == ["https://js.example.edu/events"] and "Talk 3" in doc.body
+    assert any("0 dates" in e and "refused cookies" in e for e in det.evidence)
+
+
+def test_rendering_that_adds_nothing_keeps_httpx(make_tools, monkeypatch):
+    web = FakeWeb([("https://js.example.edu/", html("<p>About our programs.</p>"))])
+    tools = make_tools(web)
+    monkeypatch.setattr(Fetcher, "playwright_available", staticmethod(lambda: True))
+    monkeypatch.setattr(Fetcher, "_get_playwright", lambda self, url: (url, html("<p>Still no dates.</p>").text))
+    det, _ = discover.sniff("https://js.example.edu/events", "x", tools.fetcher, NOW)
+    assert det.fetch == "httpx" and any("not worth a browser" in e for e in det.evidence)
+
+
+def test_date_count():
+    assert discover.date_count("Nov 12 · November 13, 2026 · 11/14 · 2026-11-15 · 16 Nov") == 5
+    assert discover.date_count("Our programs run every year.") == 0
 
 
 # -- whole proposals ---------------------------------------------------------------
@@ -235,6 +274,40 @@ def test_heal_leaves_parse_auto_alone(make_tools):
     current = {"source_id": "harvard_x", "url": PAGE_URL, "kind": "html", "parse": "auto"}
     proposal = discover.heal(current, make_tools(career_web(), run_trial=False), anomaly=None)
     assert "parse" not in proposal["diff"]
+
+
+def test_discover_many_turns_crawler_candidates_into_proposals(make_tools, tmp_path):
+    feed = "https://www.trumba.com/calendars/gazette.json"
+    web = FakeWeb([
+        (PAGE_URL, httpx.Response(200, text=load("career_services.html"))),
+        ("https://www.trumba.com/calendars/", httpx.Response(200, text=load("trumba_gazette.json"))),
+        ("https://dept.example.edu/", html('<script>$Trumba.addSpud({ webName: "gazette" });</script>')),
+    ])
+    targets = tmp_path / "targets.json"
+    targets.write_text(json.dumps([{"source_id": "harvard_gazette", "url": feed, "kind": "html"}]))
+    candidates = tmp_path / "candidates.json"
+    candidates.write_text(json.dumps([
+        {"source_id": "harvard_fas_careerservices", "url": PAGE_URL, "kind": "html", "name": "Crawled name"},
+        {"source_id": "example_dept", "url": "https://dept.example.edu/events", "kind": "html"},  # the Gazette again
+        {"source_id": "already_pending", "url": "https://pending.example.edu/", "kind": "html"},
+    ]))
+    pending = config.PENDING_DIR
+    pending.mkdir(parents=True)
+    (pending / "already_pending.json").write_text("{}")
+
+    status = discover.discover_many(candidates, make_tools(web, run_trial=False), targets_path=targets)
+    assert status == 0
+    assert sorted(p.name for p in pending.glob("*.json")) == ["already_pending.json", "harvard_fas_careerservices.json"]
+    proposal = json.loads((pending / "harvard_fas_careerservices.json").read_text(encoding="utf-8"))
+    assert proposal["crawled_url"] == PAGE_URL and proposal["target"]["parse"] == "llm"
+
+
+def test_discover_many_stops_at_the_limit(make_tools, tmp_path):
+    candidates = tmp_path / "candidates.json"
+    candidates.write_text(json.dumps([{"source_id": f"s{i}", "url": PAGE_URL, "kind": "html"} for i in range(3)]))
+    discover.discover_many(candidates, make_tools(career_web(), run_trial=False),
+                           targets_path=tmp_path / "none.json", limit=2)
+    assert len(list(config.PENDING_DIR.glob("*.json"))) == 2
 
 
 def test_heal_inputs_attach_the_anomaly(tmp_path, monkeypatch):

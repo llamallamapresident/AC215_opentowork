@@ -72,5 +72,17 @@
     "discovered_at": "2026-10-15T00:00:00Z",
     "parse": "trumba",
     "timezone": "America/New_York"
+  },
+  {
+    "source_id": "harvard_art_museums",
+    "url": "https://harvardartmuseums.org/calendar",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-11T06:14:35Z",
+    "name": "Harvard Art Museums",
+    "fetch": "playwright",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "social"
   }
 ]
