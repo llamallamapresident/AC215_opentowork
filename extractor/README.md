@@ -229,6 +229,8 @@ Environment variables; see [`.env.example`](.env.example) and [`config.py`](conf
 
 ## Not done yet
 
+- **Instagram.** Several clubs and offices post events only on Instagram. Instagram has no public API for reading other accounts' posts: the Graph API reads only accounts that grant access, and scraping is against its terms and blocked. A source would need either each account's consent through the Graph API, or a paid scraping API (proposed by the team, not chosen). Not started, by decision: noted here so it is not lost.
+
 - **More from detail pages.** `details.py` reads each event's page for its description and place only; the image, end time and registration link there are not read yet.
 - **Stale rows.** Ingest only upserts. An event the extractor stops sending (cancelled, or merged into a series) stays in the database until deleted. A prune step, or an ingest that replaces a source's events, would need Simon.
 - **Images and emails** (`kind: image | email`).
