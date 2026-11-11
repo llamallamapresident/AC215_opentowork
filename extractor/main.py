@@ -34,6 +34,7 @@ import httpx
 import config
 import discover
 import history
+import review
 from cache import Cache
 from fetch import Fetcher, FetchError
 from geocode import Geocoder
@@ -65,6 +66,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="with --discover-from: stop after this many proposals (default 20)")
     parser.add_argument("--no-trial", action="store_true",
                         help="with --discover/--heal: skip the trial extraction (no event preview)")
+    parser.add_argument("--pending", action="store_true", help="list the proposals waiting in PENDING_DIR")
+    parser.add_argument("--accept", metavar="SOURCE_ID",
+                        help="move a proposal into targets.json and SOURCES.md (review.py)")
+    parser.add_argument("--reject", metavar="SOURCE_ID",
+                        help="delete a proposal and record why in REJECTED_FILE (needs --reason)")
+    parser.add_argument("--reason", help="with --reject: why, so the site is not proposed again")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="[extractor] %(message)s")
@@ -75,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         return post_fixtures(http)
     if args.discover or args.heal or args.discover_from:
         return propose(args, http)
+    if args.pending or args.accept or args.reject:
+        return review_cli(args)
 
     targets = load_targets(args.targets)
     if args.only:
@@ -125,6 +134,24 @@ def main(argv: list[str] | None = None) -> int:
     # Non-zero only when nothing worked, so one flaky site does not fail a scheduled run.
     worked = any(r.status in ("ok", "dry-run", "skipped") for r in report.results)
     return 0 if worked else 1
+
+
+def review_cli(args) -> int:
+    """--pending / --accept / --reject: the person's side of the proposal gate (review.py)."""
+    if sum(bool(x) for x in (args.pending, args.accept, args.reject)) > 1:
+        log.error("use one of --pending, --accept, --reject")
+        return 2
+    try:
+        if args.pending:
+            print(review.listing())
+        elif args.accept:
+            print(review.accept(args.accept, targets_path=args.targets))
+        else:
+            print(review.reject(args.reject, args.reason or ""))
+    except review.ReviewError as exc:
+        log.error("%s", exc)
+        return 1
+    return 0
 
 
 def propose(args, http: httpx.Client) -> int:

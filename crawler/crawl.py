@@ -75,8 +75,8 @@ class CrawlResult:
         self.skipped[why] = self.skipped.get(why, 0) + 1
 
 
-def known_hosts(targets_file: Path, pending_dir: Path) -> set[str]:
-    """Hosts the extractor already reads or has a proposal for."""
+def known_hosts(targets_file: Path, pending_dir: Path, rejected_file: Path | None = None) -> set[str]:
+    """Hosts the extractor already reads, has a proposal for, or had one rejected."""
     found: set[str] = set()
     try:
         for t in json.loads(Path(targets_file).read_text(encoding="utf-8")):
@@ -91,6 +91,12 @@ def known_hosts(targets_file: Path, pending_dir: Path) -> set[str]:
                 continue
             found.add(host(proposal.get("target", {}).get("url", "")))
             found.add(host(proposal.get("crawled_url", "") or ""))
+    if rejected_file:
+        try:
+            for entry in json.loads(Path(rejected_file).read_text(encoding="utf-8")):
+                found.update(entry.get("hosts") or [])
+        except (OSError, json.JSONDecodeError, AttributeError):
+            pass
     return {h for h in found if h}
 
 

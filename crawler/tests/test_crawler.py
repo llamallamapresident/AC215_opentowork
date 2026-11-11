@@ -227,3 +227,18 @@ def test_known_source_ids_are_not_reused():
                              event_words=9, is_listing=True, score=20)
     [t] = crawl.to_targets([info], now=NOW, taken_ids={"example_known"})
     assert t["source_id"] == "example_known_2" and t["name"] == "Known Calendar"
+
+
+def test_known_hosts_include_targets_pending_and_rejected(tmp_path):
+    from crawl import known_hosts
+    (tmp_path / "targets.json").write_text(json.dumps([{"url": "https://events.seas.harvard.edu/"}]))
+    (tmp_path / "pending").mkdir()
+    (tmp_path / "pending" / "harvard_gsas.json").write_text(json.dumps(
+        {"target": {"url": "https://gsas.harvard.edu/calendar"}, "crawled_url": "https://gsas.harvard.edu/calendar"}))
+    (tmp_path / "rejected.json").write_text(json.dumps(
+        [{"source_id": "harvard_bkc", "hosts": ["cyber.harvard.edu"], "reason": "past events"}]))
+    found = known_hosts(tmp_path / "targets.json", tmp_path / "pending", tmp_path / "rejected.json")
+    assert found == {"events.seas.harvard.edu", "gsas.harvard.edu", "cyber.harvard.edu"}
+    # No rejected file yet: the other two still count.
+    assert known_hosts(tmp_path / "targets.json", tmp_path / "pending", tmp_path / "missing.json") == {
+        "events.seas.harvard.edu", "gsas.harvard.edu"}

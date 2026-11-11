@@ -45,7 +45,7 @@ def run(*, seeds_file: Path, out_dir: Path, fetcher: Fetcher, now: datetime | No
     """One crawl, start to finish. Returns the report (also written to out_dir)."""
     now = now or datetime.now(timezone.utc)
     seeds = Seeds.load(seeds_file)
-    skip = known_hosts(config.TARGETS_FILE, config.PENDING_DIR)
+    skip = known_hosts(config.TARGETS_FILE, config.PENDING_DIR, config.REJECTED_FILE)
     result = crawl(seeds, fetcher, skip_hosts=skip)
     chosen = select(result.listings, skip_hosts=skip, ignore_hosts=seeds.ignore_hosts)
 

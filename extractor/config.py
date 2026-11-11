@@ -77,6 +77,9 @@ NOMINATIM_INTERVAL_S = float(os.environ.get("NOMINATIM_INTERVAL_S", "1.1"))
 # Targets proposed by --discover and --heal are written here for a person to review;
 # they never go into targets.json on their own. Git-tracked, so review is a PR diff.
 PENDING_DIR = Path(os.environ.get("PENDING_DIR", HERE / "pending"))
+# Proposals a person rejected, with why (review.py). --discover-from and the crawler
+# skip these sites. Git-tracked; delete an entry to allow the site again.
+REJECTED_FILE = Path(os.environ.get("REJECTED_FILE", HERE / "rejected.json"))
 # Characters of cleaned page text the model reads to profile a new site. The profile
 # needs the page's gist, not every event, so this is far below LLM_MAX_CHARS.
 DISCOVER_MAX_CHARS = int(os.environ.get("DISCOVER_MAX_CHARS", "15000"))

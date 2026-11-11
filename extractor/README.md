@@ -166,6 +166,11 @@ Checked live on 2026-11-04, without a model (llm-service in stub mode): SEAS →
 
 **From the crawler: `--discover-from <file>`** runs `--discover` on every target in a file, normally the crawler's `out/candidates.json` ([`../crawler/README.md`](../crawler/README.md)). It skips a candidate whose `source_id` already has a proposal in `pending/`. It drops a candidate whose detected URL is already a target: a department page that embeds the Gazette's Trumba calendar leads back to `harvard_gazette`. It stops after `--max-proposals` (20). Each proposal records the page the crawler found as `crawled_url`. `.github/workflows/crawl.yml` runs the crawl and this step every two weeks, and opens a PR with the new proposals.
 
+**Reviewing: `--pending`, `--accept`, `--reject`** ([`review.py`](review.py)). These are the person's side of the gate, documented in [`pending/README.md`](pending/README.md).
+
+- `--accept <source_id>` validates the target, writes it into `targets.json` and its row into `SOURCES.md`, and deletes the proposal. It does not commit.
+- `--reject <source_id> --reason "..."` deletes the proposal and records the reason in [`rejected.json`](rejected.json). `--discover-from` and the crawler skip the sites listed there.
+
 ## Configuration
 
 Environment variables; see [`.env.example`](.env.example) and [`config.py`](config.py). The main ones are `BACKEND_URL`, `LLM_BASE_URL` (includes `/v1`), `LLM_API_KEY` (only once the gateway sets `GATEWAY_API_KEY`), `TARGETS_FILE`, `CACHE_DIR`, `PAST_DAYS` and `LOOKAHEAD_DAYS`. The extractor never holds a Gemini key.
@@ -176,5 +181,4 @@ Environment variables; see [`.env.example`](.env.example) and [`config.py`](conf
 - **Stale rows.** Ingest only upserts. An event the extractor stops sending (cancelled, or merged into a series) stays in the database until deleted. A prune step, or an ingest that replaces a source's events, would need Simon.
 - **Images and emails** (`kind: image | email`).
 - **Embeddings for RAG**, with Simon. The natural point is right after validation, through `POST {LLM_BASE_URL}/embeddings` at 768 dimensions, or in the backend on ingest. To be decided together.
-- **Reviewing proposals.** `pending/` is reviewed by hand, by copying the proposal into `targets.json`. A command or admin page to accept or reject proposals is the next step.
 - **Healing beyond re-detection.** `--heal` re-chooses how a site is read (URL, parse method, fetch). It does not rewrite prompts or follow a listing that moved to another URL.

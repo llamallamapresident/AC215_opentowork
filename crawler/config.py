@@ -14,6 +14,8 @@ TARGET_SCHEMA_FILE = CONTRACTS_DIR / "target.schema.json"
 TARGETS_FILE = Path(os.environ.get("TARGETS_FILE", CONTRACTS_DIR / "fixtures" / "targets.json"))
 # Proposals waiting for review: their hosts are not proposed again either.
 PENDING_DIR = Path(os.environ.get("PENDING_DIR", HERE.parent / "extractor" / "pending"))
+# Sites a person rejected (extractor --reject): never proposed again.
+REJECTED_FILE = Path(os.environ.get("REJECTED_FILE", HERE.parent / "extractor" / "rejected.json"))
 SEEDS_FILE = Path(os.environ.get("SEEDS_FILE", HERE / "seeds.json"))
 OUT_DIR = Path(os.environ.get("OUT_DIR", HERE / "out"))
 

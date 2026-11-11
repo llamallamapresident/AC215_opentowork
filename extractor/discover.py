@@ -52,6 +52,7 @@ from bs4 import BeautifulSoup
 
 import config
 import history
+import review
 from cache import Cache
 from fetch import Document, Fetcher, FetchError
 from parsers import jsonld, llm, localist, tribe, trumba
@@ -493,7 +494,8 @@ def _proposal(action: str, target: dict, det: Detection, prof: Profile, tried: d
         "review": ("Check the trial's sample events against the site. To accept: put `target` in "
                    "contracts/fixtures/targets.json" + (" in place of the entry with the same source_id"
                    if action == "fix" else "") + ", add or update its row in extractor/SOURCES.md, "
-                   "and delete this file. To reject: delete this file."),
+                   "and delete this file: python main.py --accept <source_id> does all three. To reject: "
+                   "python main.py --reject <source_id> --reason \"...\"."),
     }
 
 
@@ -556,6 +558,8 @@ def discover_many(path: str | Path, tools: Tools, *, targets_path: str | Path = 
         log.error("cannot read candidates from %s: %s", path, exc)
         return 1
     existing = {t.get("url") for t in _existing(targets_path)}
+    rejected = {e.get("source_id") for e in review.load_rejected()}
+    rejected_hosts = review.rejected_hosts()
     status = written = 0
     for item in candidates:
         if written >= limit:
@@ -564,6 +568,9 @@ def discover_many(path: str | Path, tools: Tools, *, targets_path: str | Path = 
             break
         sid, url = item.get("source_id"), item.get("url")
         if not sid or not url:
+            continue
+        if sid in rejected or review.host(url) in rejected_hosts:
+            log.info("%s: rejected before (%s); skipped", sid, config.REJECTED_FILE.name)
             continue
         if (pending / f"{sid}.json").exists():
             log.info("%s: a proposal is already pending; skipped", sid)

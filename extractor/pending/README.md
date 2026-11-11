@@ -22,6 +22,20 @@ In Docker, mount this folder, or the proposal stays in the container: `docker co
 
 Open two or three of the sample events on the site and check the title, date and time.
 
-**To accept:** copy `target` into `contracts/fixtures/targets.json` (for a `fix`, replace the entry with the same `source_id`), add or update its row in [`../SOURCES.md`](../SOURCES.md), delete the proposal file, and commit all three together. Run `python contracts/validate_fixtures.py` before pushing.
+## Accepting or rejecting
 
-**To reject:** delete the file. A note in `SOURCES.md` saying why stops the next person from proposing it again.
+```bash
+python main.py --pending                                   # what is waiting, one line each
+python main.py --accept harvard_gsas                       # into targets.json and SOURCES.md
+python main.py --reject harvard_foo --reason "past events only"
+```
+
+**`--accept`** validates the target against `contracts/target.schema.json`.
+
+- For an `add`, it appends the target to `contracts/fixtures/targets.json`, and refuses if the `source_id` or URL is already there.
+- For a `fix`, it replaces the entry with the same `source_id`.
+- It writes the source's row in [`../SOURCES.md`](../SOURCES.md)'s Active table, and moves the source out of Candidates if it was listed there.
+- It deletes the proposal.
+- It does not commit. Check `git diff`, run `python contracts/validate_fixtures.py`, and commit the three files together.
+
+**`--reject`** deletes the proposal and records the reason in [`../rejected.json`](../rejected.json). `--discover-from` and the crawler read that file, so the site is not proposed again. Delete its entry there to allow it again.
