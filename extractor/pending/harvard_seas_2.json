@@ -1,0 +1,60 @@
+{
+  "action": "add",
+  "generated_at": "2026-11-15T17:34:31+00:00",
+  "git_commit": "42fa860",
+  "target": {
+    "source_id": "harvard_seas_2",
+    "url": "https://seas.harvard.edu/computer-science/bachelors-degree-computer-science",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-15T17:34:03Z",
+    "name": "Bachelor's Degree in Computer Science | Harvard SEAS",
+    "fetch": "httpx",
+    "parse": "llm",
+    "timezone": "America/New_York"
+  },
+  "detection": {
+    "parse": "llm",
+    "url": "https://seas.harvard.edu/computer-science/bachelors-degree-computer-science",
+    "fetch": "httpx",
+    "evidence": [
+      "Localist markers; API at https://seas.harvard.edu/: no (HTTP 404 fetching https://seas.harvard.edu/api/2/events?days=7&pp=100&page=1)",
+      "only 3 dates in the plain page; Playwright is not installed, so rendering it in a browser was not tried",
+      "no platform API, feed, or Event markup: the page goes through the LLM"
+    ]
+  },
+  "profile": {
+    "used_model": false,
+    "is_event_listing": null,
+    "reason": null,
+    "name": "Bachelor's Degree in Computer Science | Harvard SEAS",
+    "category": null,
+    "timezone": null,
+    "events_on_page": null,
+    "note": "llm-service is in stub mode; the page was not checked by a model",
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "trial": {
+    "status": "skipped",
+    "method": "llm",
+    "detail": "llm-service is in stub mode and would invent events; set UPSTREAM_* on llm-service for the real model (or LLM_ALLOW_STUB=true to test plumbing)",
+    "found": 0,
+    "accepted": 0,
+    "rejected": 0,
+    "llm_tokens": 0,
+    "limits": {
+      "listing_pages": 1,
+      "event_pages": 0
+    },
+    "sample": [],
+    "rejection_reasons": {},
+    "report": "/home/runner/work/AC215_opentowork/AC215_opentowork/extractor/.cache/trials/harvard_seas_2-53dd9d88/runs/20261115T173431Z"
+  },
+  "warnings": [
+    "the trial run was skipped (llm-service in stub mode); no events were checked"
+  ],
+  "notes": [],
+  "review": "Check the trial's sample events against the site. To accept: put `target` in contracts/fixtures/targets.json, add or update its row in extractor/SOURCES.md, and delete this file: python main.py --accept <source_id> does all three. To reject: python main.py --reject <source_id> --reason \"...\".",
+  "crawled_url": "https://seas.harvard.edu/computer-science/bachelors-degree-computer-science"
+}
