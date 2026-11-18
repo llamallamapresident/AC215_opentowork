@@ -1,58 +1,68 @@
 {
   "action": "add",
-  "generated_at": "2026-11-15T17:34:25+00:00",
-  "git_commit": "42fa860",
+  "generated_at": "2026-11-18T10:49:53+00:00",
+  "git_commit": "68e1c20",
   "target": {
     "source_id": "harvard_gsd",
-    "url": "https://www.gsd.harvard.edu/calendar/",
+    "url": "https://www.gsd.harvard.edu/public-programs/",
     "kind": "html",
     "geo_hint": null,
-    "discovered_at": "2026-11-15T17:34:03Z",
-    "name": "Calendar - Harvard Graduate School of Design",
+    "discovered_at": "2026-11-18T10:49:47Z",
+    "name": "Harvard Graduate School of Design",
     "fetch": "httpx",
     "parse": "llm",
     "timezone": "America/New_York"
   },
   "detection": {
     "parse": "llm",
-    "url": "https://www.gsd.harvard.edu/calendar/",
+    "url": "https://www.gsd.harvard.edu/public-programs/",
     "fetch": "httpx",
     "evidence": [
       "no platform API, feed, or Event markup: the page goes through the LLM"
     ]
   },
   "profile": {
-    "used_model": false,
-    "is_event_listing": null,
-    "reason": null,
-    "name": "Calendar - Harvard Graduate School of Design",
+    "used_model": true,
+    "is_event_listing": false,
+    "reason": "The page primarily serves as a general website navigation menu and news article archive rather than a dedicated list of upcoming dated events.",
+    "name": "Harvard Graduate School of Design",
     "category": null,
-    "timezone": null,
-    "events_on_page": null,
-    "note": "llm-service is in stub mode; the page was not checked by a model",
-    "prompt_tokens": 0,
-    "completion_tokens": 0
+    "timezone": "America/New_York",
+    "events_on_page": 0,
+    "note": null,
+    "prompt_tokens": 5154,
+    "completion_tokens": 87
   },
   "trial": {
-    "status": "skipped",
+    "status": "dry-run",
     "method": "llm",
-    "detail": "llm-service is in stub mode and would invent events; set UPSTREAM_* on llm-service for the real model (or LLM_ALLOW_STUB=true to test plumbing)",
-    "found": 0,
-    "accepted": 0,
+    "detail": "",
+    "found": 2,
+    "accepted": 2,
     "rejected": 0,
-    "llm_tokens": 0,
+    "llm_tokens": 9148,
     "limits": {
       "listing_pages": 1,
       "event_pages": 0
     },
-    "sample": [],
+    "sample": [
+      {
+        "title": "Infrastructure in a Time of Flux: Methods, Conditions, and Situations",
+        "start_time": "2026-08-26T00:00:00-04:00",
+        "source_url": "https://www.gsd.harvard.edu/exhibition/infrastructure-in-a-time-of-fluxmethods-conditions-and-situations/"
+      },
+      {
+        "title": "Sylvia Lavin “Architecture After Fire”",
+        "start_time": "2026-11-23T18:30:00-05:00",
+        "source_url": "https://www.gsd.harvard.edu/event/architecture-after-fire/"
+      }
+    ],
     "rejection_reasons": {},
-    "report": "/home/runner/work/AC215_opentowork/AC215_opentowork/extractor/.cache/trials/harvard_gsd-cb6cb3d5/runs/20261115T173424Z"
+    "report": "..\\.cache\\extractor\\trials\\harvard_gsd-ef5f3633\\runs\\20261118T104951Z"
   },
   "warnings": [
-    "the trial run was skipped (llm-service in stub mode); no events were checked"
+    "the model does not think this page lists events: The page primarily serves as a general website navigation menu and news article archive rather than a dedicated list of upcoming dated events."
   ],
   "notes": [],
-  "review": "Check the trial's sample events against the site. To accept: put `target` in contracts/fixtures/targets.json, add or update its row in extractor/SOURCES.md, and delete this file: python main.py --accept <source_id> does all three. To reject: python main.py --reject <source_id> --reason \"...\".",
-  "crawled_url": "https://www.gsd.harvard.edu/calendar/"
+  "review": "Check the trial's sample events against the site. To accept: put `target` in contracts/fixtures/targets.json, add or update its row in extractor/SOURCES.md, and delete this file: python main.py --accept <source_id> does all three. To reject: python main.py --reject <source_id> --reason \"...\"."
 }

@@ -64,16 +64,6 @@
     "category": "career"
   },
   {
-    "source_id": "harvard_gazette",
-    "name": "Harvard Gazette events calendar (Trumba feed behind news.harvard.edu)",
-    "url": "https://www.trumba.com/calendars/gazette.json",
-    "kind": "html",
-    "geo_hint": null,
-    "discovered_at": "2026-10-15T00:00:00Z",
-    "parse": "trumba",
-    "timezone": "America/New_York"
-  },
-  {
     "source_id": "harvard_art_museums",
     "url": "https://harvardartmuseums.org/calendar",
     "kind": "html",
@@ -84,5 +74,99 @@
     "parse": "llm",
     "timezone": "America/New_York",
     "category": "social"
+  },
+  {
+    "source_id": "harvard_radcliffe",
+    "url": "https://www.radcliffe.harvard.edu/events-and-exhibitions",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-18T10:46:03Z",
+    "name": "Radcliffe Institute",
+    "fetch": "httpx",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "academic"
+  },
+  {
+    "source_id": "harvard_bkc",
+    "url": "https://cyber.harvard.edu/events",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-18T10:46:48Z",
+    "name": "Berkman Klein Center",
+    "fetch": "httpx",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "academic"
+  },
+  {
+    "source_id": "harvard_hdsi",
+    "url": "https://datascience.harvard.edu/events/",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-18T10:46:54Z",
+    "name": "Harvard Data Science Initiative",
+    "fetch": "httpx",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "academic"
+  },
+  {
+    "source_id": "harvard_salata",
+    "url": "https://salatainstitute.harvard.edu/events/",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-18T10:47:35Z",
+    "name": "The Salata Institute for Climate and Sustainability",
+    "fetch": "httpx",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "academic"
+  },
+  {
+    "source_id": "harvard_countway",
+    "url": "https://countway.harvard.edu/events/countway-reads",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-18T10:46:41Z",
+    "name": "Countway Library: Countway Reads",
+    "fetch": "httpx",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "academic"
+  },
+  {
+    "source_id": "harvard_jchs",
+    "url": "https://www.jchs.harvard.edu/calendar",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-18T10:47:23Z",
+    "name": "Harvard Joint Center for Housing Studies",
+    "fetch": "httpx",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "academic"
+  },
+  {
+    "source_id": "harvard_forest",
+    "url": "https://harvardforest.fas.harvard.edu/",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-18T10:49:55Z",
+    "name": "Harvard Forest",
+    "fetch": "httpx",
+    "parse": "tribe",
+    "timezone": "America/New_York",
+    "category": "academic"
+  },
+  {
+    "source_id": "harvard_gazette",
+    "name": "Harvard Gazette events calendar (Trumba feed behind news.harvard.edu)",
+    "url": "https://www.trumba.com/calendars/gazette.json",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-10-15T00:00:00Z",
+    "parse": "trumba",
+    "timezone": "America/New_York"
   }
 ]

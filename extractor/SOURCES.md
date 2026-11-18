@@ -25,12 +25,19 @@ Method, in order of preference. Use the first one a site supports:
 | `harvard_hks` | [Harvard Kennedy School](https://www.hks.harvard.edu/more/events) | Drupal | `llm` | the listing page | from keywords | ~10 per page |
 | `harvard_ilab` | [Harvard Innovation Labs](https://innovationlabs.harvard.edu/events/upcoming) | Craft CMS | `llm` | the listing page | career | ~60 |
 | `harvard_art_museums` | [Harvard Art Museums](https://harvardartmuseums.org/calendar) | no structured data (rendered in a browser) | `llm` | the listing page | social | 38 in trial |
+| `harvard_radcliffe` | [Radcliffe Institute](https://www.radcliffe.harvard.edu/events-and-exhibitions) | no structured data | `llm` | the listing page | academic | 19 in trial |
+| `harvard_bkc` | [Berkman Klein Center](https://cyber.harvard.edu/events) | no structured data | `llm` | the listing page | academic | 3 in trial |
+| `harvard_hdsi` | [Harvard Data Science Initiative](https://datascience.harvard.edu/events/) | no structured data | `llm` | the listing page | academic | 3 in trial |
+| `harvard_salata` | [The Salata Institute for Climate and Sustainability](https://salatainstitute.harvard.edu/events/) | no structured data | `llm` | the listing page | academic | 4 in trial |
+| `harvard_countway` | [Countway Library: Countway Reads](https://countway.harvard.edu/events/countway-reads) | no structured data | `llm` | the listing page | academic | 4 in trial |
+| `harvard_jchs` | [Harvard Joint Center for Housing Studies](https://www.jchs.harvard.edu/calendar) | no structured data | `llm` | the listing page | academic | 1 in trial |
+| `harvard_forest` | [Harvard Forest](https://harvardforest.fas.harvard.edu/) | WordPress + The Events Calendar | `tribe` | `https://harvardforest.fas.harvard.edu/` | academic | 2 in trial |
 
 Notes on the active sources:
 
 - **The Gazette window is 30 days.** Its feed stops at 1000 records, and 90 days hit that limit.
 - **The Gazette overlaps the others.** It aggregates many units, including some events that SEAS and HBS also publish. Events are not yet deduplicated across sources, so the same event can appear once per source. Doing that needs a cross-source key such as normalized title plus start time. That is for the backend or a later extractor pass.
-- **The Gazette is also how we get the sites that block us.** The Art Museums, HMNH, Radcliffe, the Office for the Arts and others turn away non-browser clients. They all publish to the Gazette feed.
+- **The Gazette is also how we get the sites that block us.** HMNH, the Office for the Arts and others turn away non-browser clients (the Art Museums are read in a browser; Radcliffe answered plain HTTP again on 2026-11-18). They all publish to the Gazette feed.
 - **LLM sources follow their listing's pages** (since 2026-10-15; `parsers/paging.py`). Before, only page 1 was read and most events were missing: a live run found 169 Career Services events on 17 pages (about 10 before) and 113 HKS events on 12 pages. OCS has no `rel="next"`, so its numbered `/page/N/` links are followed; HKS marks `rel="next"` (`?page=N`, zero-based). Innovation Labs is one page. Reading stops at a page whose events all start after the lookahead window, so listings that run into next year are not read to the end.
 - **SEAS and HBS publish JSON-LD too.** The Localist API is used instead because it returns every page of results, not only the first, plus event types, registration and in-person or online. `parse: jsonld` on the same URL also works, and `auto` picks it.
 
@@ -43,15 +50,12 @@ Notes on the active sources:
 | `harvard_cmsa` | [CMSA](https://cmsa.fas.harvard.edu/events/) | WordPress + Tribe | `tribe` | Cloudflare returns 403 to non-browser user agents. Ask the site, or skip. We do not disguise the bot |
 | `harvard_square` | [Harvard Square Business Association](https://harvardsquare.com/happenings/) | WordPress + Tribe | `tribe` | Same Cloudflare 403. About 650 listings, many of them recurring (church services); would need filtering |
 | `harvard_iop` | [Institute of Politics](https://iop.harvard.edu/events) | Drupal | `llm` | Works. The listing shows few dates; detail pages are needed |
-| `harvard_gsas` | [Griffin GSAS](https://gsas.harvard.edu/calendar) | Drupal | `llm` | Works; about 46 event links |
-| `harvard_bkc` | [Berkman Klein Center](https://cyber.harvard.edu/events) | Drupal | `llm` | Works, but the listing mixes past and upcoming events |
-| `harvard_hdsi` | [Data Science Initiative](https://datascience.harvard.edu/events/) | WordPress | `llm` on detail pages | The REST API lists events but has no dates |
+| `harvard_gsas` | [Griffin GSAS](https://gsas.harvard.edu/calendar) | Drupal | `llm` | Works, but the calendar is one 415 KB page (~143 events, ~70k tokens): the model call outlasts llm-service's 60 s upstream timeout (`UPSTREAM_TIMEOUT_SECONDS`) and passed only at 180 s. Proposal in `pending/` (2026-11-18 trial: 53 events after series collapse) |
 | `harvard_hmsc` | [Museums of Science & Culture](https://hmsc.harvard.edu/events/) | WordPress | `llm` on detail pages / Gazette | The listing is rendered in the browser. Covered by the Gazette |
 | `harvard_worldwide` | [Harvard Worldwide](https://worldwide.harvard.edu/events/) | WordPress | Playwright + `llm` | No dates in static HTML |
-| `harvard_gsd` | [GSD Public Programs](https://www.gsd.harvard.edu/public-programs/) | WordPress | `llm` | 403 to non-browser user agents |
+| `harvard_gsd` | [GSD Public Programs](https://www.gsd.harvard.edu/public-programs/) | WordPress | `llm` | Loads over plain HTTP since 2026-11-18, but the model reads both `/public-programs/` and `/calendar/` as navigation, not a listing (2 events in trial). Proposal in `pending/` |
 | `harvard_hls` | [Harvard Law School](https://hls.harvard.edu/calendar/) | WordPress | `llm` | Works; REST API locked |
 | `harvard_film_archive` | [Harvard Film Archive](https://harvardfilmarchive.org/calendar) | custom | `llm` | Works; about 50 screenings a month with clean `<time datetime>` markup. Good for social events |
-| `harvard_radcliffe` | [Radcliffe Institute](https://www.radcliffe.harvard.edu/events-and-exhibitions) | custom | `llm` / Gazette | Covered by the Gazette |
 | `harvard_art_theater` | [American Repertory Theater](https://americanrepertorytheater.org/shows-events/) | WordPress | `llm` | Few events |
 | `harvard_gse` | [Graduate School of Education](https://www.gse.harvard.edu/ideas/events) | Drupal | Playwright + `llm` | No dates in static HTML |
 | `harvard_student_orgs` | [Student organizations (CampusGroups)](https://harvard.campusgroups.com/events) | CampusGroups | n/a | Needs a HarvardKey login. The best social source, but it needs permission and an authentication plan |

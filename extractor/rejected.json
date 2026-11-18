@@ -68,5 +68,15 @@
     ],
     "reason": "a page for one virtual pre-college program, not an event listing",
     "rejected_at": "2026-11-18T10:41:54+00:00"
+  },
+  {
+    "source_id": "harvard_itatti",
+    "url": "https://itatti.harvard.edu/thursday-seminars",
+    "crawled_url": null,
+    "hosts": [
+      "itatti.harvard.edu"
+    ],
+    "reason": "Villa I Tatti's Thursday seminars are in Florence (Europe/Rome); not attendable for students in Cambridge",
+    "rejected_at": "2026-11-18T10:50:57+00:00"
   }
 ]

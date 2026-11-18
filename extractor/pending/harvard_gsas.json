@@ -1,14 +1,14 @@
 {
   "action": "add",
-  "generated_at": "2026-11-15T17:34:06+00:00",
-  "git_commit": "42fa860",
+  "generated_at": "2026-11-18T10:49:46+00:00",
+  "git_commit": "68e1c20",
   "target": {
     "source_id": "harvard_gsas",
     "url": "https://gsas.harvard.edu/calendar",
     "kind": "html",
     "geo_hint": null,
-    "discovered_at": "2026-11-15T17:34:03Z",
-    "name": "Calendar | The Harvard Kenneth C. Griffin Graduate School of Arts and Sciences",
+    "discovered_at": "2026-11-18T10:48:38Z",
+    "name": "Harvard Griffin GSAS",
     "fetch": "httpx",
     "parse": "llm",
     "timezone": "America/New_York"
@@ -22,37 +22,66 @@
     ]
   },
   "profile": {
-    "used_model": false,
-    "is_event_listing": null,
-    "reason": null,
-    "name": "Calendar | The Harvard Kenneth C. Griffin Graduate School of Arts and Sciences",
+    "used_model": true,
+    "is_event_listing": true,
+    "reason": "The page lists multiple upcoming campus events with their specific dates and descriptions.",
+    "name": "Harvard Griffin GSAS",
     "category": null,
-    "timezone": null,
-    "events_on_page": null,
-    "note": "llm-service is in stub mode; the page was not checked by a model",
+    "timezone": "America/New_York",
+    "events_on_page": 26,
+    "note": null,
     "prompt_tokens": 0,
     "completion_tokens": 0
   },
   "trial": {
-    "status": "skipped",
+    "status": "dry-run",
     "method": "llm",
-    "detail": "llm-service is in stub mode and would invent events; set UPSTREAM_* on llm-service for the real model (or LLM_ALLOW_STUB=true to test plumbing)",
-    "found": 0,
-    "accepted": 0,
+    "detail": "",
+    "found": 143,
+    "accepted": 53,
     "rejected": 0,
-    "llm_tokens": 0,
+    "llm_tokens": 70692,
     "limits": {
       "listing_pages": 1,
       "event_pages": 0
     },
-    "sample": [],
-    "rejection_reasons": {},
-    "report": "/home/runner/work/AC215_opentowork/AC215_opentowork/extractor/.cache/trials/harvard_gsas-0438b04c/runs/20261115T173406Z"
+    "sample": [
+      {
+        "title": "Spring 2027 full-term course registration for all students due",
+        "start_time": "2026-11-18T00:00:00-05:00",
+        "source_url": "https://gsas.harvard.edu/event/spring-2027-full-term-course-registration-all-students-due"
+      },
+      {
+        "title": "Federal Public Access Policies: What Every Funded Researcher Needs to Know (Online)",
+        "start_time": "2026-11-18T12:00:00-05:00",
+        "source_url": "https://gsas.harvard.edu/calendar"
+      },
+      {
+        "title": "Rethinking Mentorship: Designing Your Mentoring Practice for the Future",
+        "start_time": "2026-11-18T16:00:00-05:00",
+        "source_url": "https://gsas.harvard.edu/calendar"
+      },
+      {
+        "title": "Abstracts & Elevator Pitches",
+        "start_time": "2026-11-18T16:00:00-05:00",
+        "source_url": "https://gsas.harvard.edu/calendar"
+      },
+      {
+        "title": "Introduction to Mindfulness - Wednesday Series",
+        "start_time": "2026-11-18T16:00:00-05:00",
+        "source_url": "https://gsas.harvard.edu/calendar"
+      }
+    ],
+    "rejection_reasons": {
+      "repeat of a recurring series; kept the next date (Thu Nov 19)": 41,
+      "repeat of a recurring series; kept the next date (Tue Nov 24)": 21,
+      "repeat of a recurring series; kept the next date (Wed Nov 18)": 20,
+      "repeat of a recurring series; kept the next date (Sun Dec 6)": 4,
+      "repeat of a recurring series; kept the next date (Fri Nov 20)": 2
+    },
+    "report": "..\\.cache\\extractor\\trials\\harvard_gsas-446f262f\\runs\\20261118T104839Z"
   },
-  "warnings": [
-    "the trial run was skipped (llm-service in stub mode); no events were checked"
-  ],
+  "warnings": [],
   "notes": [],
-  "review": "Check the trial's sample events against the site. To accept: put `target` in contracts/fixtures/targets.json, add or update its row in extractor/SOURCES.md, and delete this file: python main.py --accept <source_id> does all three. To reject: python main.py --reject <source_id> --reason \"...\".",
-  "crawled_url": "https://gsas.harvard.edu/calendar"
+  "review": "Check the trial's sample events against the site. To accept: put `target` in contracts/fixtures/targets.json, add or update its row in extractor/SOURCES.md, and delete this file: python main.py --accept <source_id> does all three. To reject: python main.py --reject <source_id> --reason \"...\"."
 }

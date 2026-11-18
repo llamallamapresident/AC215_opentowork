@@ -10,6 +10,12 @@ const SOURCE_NAMES = {
   harvard_ocs: 'Harvard Career Services',
   harvard_hks: 'Harvard Kennedy School',
   harvard_ilab: 'Harvard Innovation Labs',
+  harvard_radcliffe: 'Radcliffe Institute',
+  harvard_bkc: 'Berkman Klein Center',
+  harvard_hdsi: 'Harvard Data Science Initiative',
+  harvard_salata: 'Salata Institute',
+  harvard_countway: 'Countway Library',
+  harvard_jchs: 'Joint Center for Housing Studies',
 }
 
 /** 'harvard_seas' -> 'Harvard SEAS'; unknown ids are title-cased: 'career_center' -> 'Career Center'. */
