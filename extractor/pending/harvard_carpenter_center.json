@@ -1,0 +1,79 @@
+{
+  "action": "add",
+  "generated_at": "2026-11-18T10:47:56+00:00",
+  "git_commit": "68e1c20",
+  "target": {
+    "source_id": "harvard_carpenter_center",
+    "url": "https://carpenter.center/",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-18T10:47:42Z",
+    "name": "Carpenter Center",
+    "fetch": "httpx",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "social"
+  },
+  "detection": {
+    "parse": "llm",
+    "url": "https://carpenter.center/",
+    "fetch": "httpx",
+    "evidence": [
+      "no platform API, feed, or Event markup: the page goes through the LLM"
+    ]
+  },
+  "profile": {
+    "used_model": true,
+    "is_event_listing": true,
+    "reason": "The page lists multiple upcoming exhibitions and programs with their respective dates.",
+    "name": "Carpenter Center",
+    "category": "social",
+    "timezone": "America/New_York",
+    "events_on_page": 6,
+    "note": null,
+    "prompt_tokens": 878,
+    "completion_tokens": 73
+  },
+  "trial": {
+    "status": "dry-run",
+    "method": "llm",
+    "detail": "",
+    "found": 6,
+    "accepted": 4,
+    "rejected": 2,
+    "llm_tokens": 2975,
+    "limits": {
+      "listing_pages": 1,
+      "event_pages": 0
+    },
+    "sample": [
+      {
+        "title": "Multi-Site Exhibition Tours with Curators Ally Cirelli and Danni Shen",
+        "start_time": "2026-10-28T00:00:00-04:00",
+        "source_url": "https://carpenter.center/programs/knowledge-is-myth-collaborative-curatorial-tours-with-harvard-art-museum"
+      },
+      {
+        "title": "Knowledge Is Myth: Chimeric Continuities",
+        "start_time": "2026-11-18T00:00:00-05:00",
+        "source_url": "https://carpenter.center/exhibitions/knowledge-is-myth-chimeric-continuities"
+      },
+      {
+        "title": "Constitutive Outside",
+        "start_time": "2026-11-18T00:00:00-05:00",
+        "source_url": "https://carpenter.center/exhibitions/constitutive-outside"
+      },
+      {
+        "title": "Steffani Jemison: Cynosure Performance at ArtLab",
+        "start_time": "2026-11-19T00:00:00-05:00",
+        "source_url": "https://carpenter.center/programs/steffani-jemison-at-harvard-artlab"
+      }
+    ],
+    "rejection_reasons": {
+      "fails event.schema.json: source_url: … is not a …": 2
+    },
+    "report": "..\\.cache\\extractor\\trials\\harvard_carpenter_center-676d8769\\runs\\20261118T104745Z"
+  },
+  "warnings": [],
+  "notes": [],
+  "review": "Check the trial's sample events against the site. To accept: put `target` in contracts/fixtures/targets.json, add or update its row in extractor/SOURCES.md, and delete this file: python main.py --accept <source_id> does all three. To reject: python main.py --reject <source_id> --reason \"...\"."
+}

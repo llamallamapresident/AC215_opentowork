@@ -28,5 +28,55 @@
     ],
     "reason": "/events/ is empty even in a browser (checked 2026-11-11); HMSC programs are in the Gazette",
     "rejected_at": "2026-11-11T06:15:57+00:00"
+  },
+  {
+    "source_id": "harvard",
+    "url": "https://www.harvard.edu/visit/",
+    "crawled_url": "https://www.harvard.edu/visit/",
+    "hosts": [
+      "www.harvard.edu"
+    ],
+    "reason": "www.harvard.edu/visit is visitor information, not an event listing; Harvard-wide events come through the Gazette",
+    "rejected_at": "2026-11-18T10:41:50+00:00"
+  },
+  {
+    "source_id": "harvard_extension",
+    "url": "https://extension.harvard.edu/enrolled-students/rights-regulations/",
+    "crawled_url": "https://extension.harvard.edu/enrolled-students/rights-regulations/",
+    "hosts": [
+      "extension.harvard.edu"
+    ],
+    "reason": "extension.harvard.edu/enrolled-students/rights-regulations is a policy page, not an event listing; remove this entry if Extension gets a real events page",
+    "rejected_at": "2026-11-18T10:41:51+00:00"
+  },
+  {
+    "source_id": "harvard_seas_2",
+    "url": "https://seas.harvard.edu/computer-science/bachelors-degree-computer-science",
+    "crawled_url": "https://seas.harvard.edu/computer-science/bachelors-degree-computer-science",
+    "hosts": [
+      "seas.harvard.edu"
+    ],
+    "reason": "a degree-program page (Localist widget and 3 dates); SEAS events are already read from events.seas.harvard.edu as harvard_seas",
+    "rejected_at": "2026-11-18T10:41:53+00:00"
+  },
+  {
+    "source_id": "harvard_gsd_earlydesigneducation",
+    "url": "https://earlydesigneducation.gsd.harvard.edu/harvard-gsd-design-discovery-virtual/",
+    "crawled_url": "https://earlydesigneducation.gsd.harvard.edu/harvard-gsd-design-discovery-virtual/",
+    "hosts": [
+      "earlydesigneducation.gsd.harvard.edu"
+    ],
+    "reason": "a page for one virtual pre-college program, not an event listing",
+    "rejected_at": "2026-11-18T10:41:54+00:00"
+  },
+  {
+    "source_id": "harvard_itatti",
+    "url": "https://itatti.harvard.edu/thursday-seminars",
+    "crawled_url": null,
+    "hosts": [
+      "itatti.harvard.edu"
+    ],
+    "reason": "Villa I Tatti's Thursday seminars are in Florence (Europe/Rome); not attendable for students in Cambridge",
+    "rejected_at": "2026-11-18T10:50:57+00:00"
   }
 ]

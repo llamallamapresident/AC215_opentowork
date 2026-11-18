@@ -1,0 +1,82 @@
+{
+  "action": "add",
+  "generated_at": "2026-11-18T10:46:02+00:00",
+  "git_commit": "68e1c20",
+  "target": {
+    "source_id": "harvard_fine_arts_library",
+    "url": "https://library.harvard.edu/libraries/fine-arts-library/about/exhibitions",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-18T10:45:54Z",
+    "name": "Fine Arts Library",
+    "fetch": "httpx",
+    "parse": "llm",
+    "timezone": "America/New_York",
+    "category": "academic"
+  },
+  "detection": {
+    "parse": "llm",
+    "url": "https://library.harvard.edu/libraries/fine-arts-library/about/exhibitions",
+    "fetch": "httpx",
+    "evidence": [
+      "no platform API, feed, or Event markup: the page goes through the LLM"
+    ]
+  },
+  "profile": {
+    "used_model": true,
+    "is_event_listing": true,
+    "reason": "The page lists current and past exhibitions with their respective dates.",
+    "name": "Fine Arts Library",
+    "category": "academic",
+    "timezone": "America/New_York",
+    "events_on_page": 18,
+    "note": null,
+    "prompt_tokens": 3002,
+    "completion_tokens": 74
+  },
+  "trial": {
+    "status": "dry-run",
+    "method": "llm",
+    "detail": "",
+    "found": 5,
+    "accepted": 5,
+    "rejected": 0,
+    "llm_tokens": 5337,
+    "limits": {
+      "listing_pages": 1,
+      "event_pages": 0
+    },
+    "sample": [
+      {
+        "title": "András Riedlmayer: Protecting Heritage, Protecting People",
+        "start_time": "2026-11-18T00:00:00-05:00",
+        "source_url": "https://library.harvard.edu/exhibits/andras-riedlmayer-protecting-heritage-protecting-people"
+      },
+      {
+        "title": "Picturing the Sultan",
+        "start_time": "2026-11-18T00:00:00-05:00",
+        "source_url": "https://artsandculture.google.com/story/9AXRScypFtbyIA"
+      },
+      {
+        "title": "Chinese Rubbings Collection",
+        "start_time": "2026-11-18T00:00:00-05:00",
+        "source_url": "https://curiosity.lib.harvard.edu/chinese-rubbings-collection"
+      },
+      {
+        "title": "Early Photography of Japan",
+        "start_time": "2026-11-18T00:00:00-05:00",
+        "source_url": "https://curiosity.lib.harvard.edu/early-photography-of-japan"
+      },
+      {
+        "title": "The Forgotten Cities",
+        "start_time": "2026-11-18T00:00:00-05:00",
+        "source_url": "https://curiosity.lib.harvard.edu/the-forgotten-cities"
+      }
+    ],
+    "rejection_reasons": {},
+    "report": "..\\.cache\\extractor\\trials\\harvard_fine_arts_library-ab14277f\\runs\\20261118T104558Z"
+  },
+  "warnings": [],
+  "notes": [],
+  "review": "Check the trial's sample events against the site. To accept: put `target` in contracts/fixtures/targets.json, add or update its row in extractor/SOURCES.md, and delete this file: python main.py --accept <source_id> does all three. To reject: python main.py --reject <source_id> --reason \"...\"."
+}

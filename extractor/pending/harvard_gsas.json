@@ -1,0 +1,87 @@
+{
+  "action": "add",
+  "generated_at": "2026-11-18T10:49:46+00:00",
+  "git_commit": "68e1c20",
+  "target": {
+    "source_id": "harvard_gsas",
+    "url": "https://gsas.harvard.edu/calendar",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2026-11-18T10:48:38Z",
+    "name": "Harvard Griffin GSAS",
+    "fetch": "httpx",
+    "parse": "llm",
+    "timezone": "America/New_York"
+  },
+  "detection": {
+    "parse": "llm",
+    "url": "https://gsas.harvard.edu/calendar",
+    "fetch": "httpx",
+    "evidence": [
+      "no platform API, feed, or Event markup: the page goes through the LLM"
+    ]
+  },
+  "profile": {
+    "used_model": true,
+    "is_event_listing": true,
+    "reason": "The page lists multiple upcoming campus events with their specific dates and descriptions.",
+    "name": "Harvard Griffin GSAS",
+    "category": null,
+    "timezone": "America/New_York",
+    "events_on_page": 26,
+    "note": null,
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "trial": {
+    "status": "dry-run",
+    "method": "llm",
+    "detail": "",
+    "found": 143,
+    "accepted": 53,
+    "rejected": 0,
+    "llm_tokens": 70692,
+    "limits": {
+      "listing_pages": 1,
+      "event_pages": 0
+    },
+    "sample": [
+      {
+        "title": "Spring 2027 full-term course registration for all students due",
+        "start_time": "2026-11-18T00:00:00-05:00",
+        "source_url": "https://gsas.harvard.edu/event/spring-2027-full-term-course-registration-all-students-due"
+      },
+      {
+        "title": "Federal Public Access Policies: What Every Funded Researcher Needs to Know (Online)",
+        "start_time": "2026-11-18T12:00:00-05:00",
+        "source_url": "https://gsas.harvard.edu/calendar"
+      },
+      {
+        "title": "Rethinking Mentorship: Designing Your Mentoring Practice for the Future",
+        "start_time": "2026-11-18T16:00:00-05:00",
+        "source_url": "https://gsas.harvard.edu/calendar"
+      },
+      {
+        "title": "Abstracts & Elevator Pitches",
+        "start_time": "2026-11-18T16:00:00-05:00",
+        "source_url": "https://gsas.harvard.edu/calendar"
+      },
+      {
+        "title": "Introduction to Mindfulness - Wednesday Series",
+        "start_time": "2026-11-18T16:00:00-05:00",
+        "source_url": "https://gsas.harvard.edu/calendar"
+      }
+    ],
+    "rejection_reasons": {
+      "repeat of a recurring series; kept the next date (Thu Nov 19)": 41,
+      "repeat of a recurring series; kept the next date (Tue Nov 24)": 21,
+      "repeat of a recurring series; kept the next date (Wed Nov 18)": 20,
+      "repeat of a recurring series; kept the next date (Sun Dec 6)": 4,
+      "repeat of a recurring series; kept the next date (Fri Nov 20)": 2
+    },
+    "report": "..\\.cache\\extractor\\trials\\harvard_gsas-446f262f\\runs\\20261118T104839Z"
+  },
+  "warnings": [],
+  "notes": [],
+  "review": "Check the trial's sample events against the site. To accept: put `target` in contracts/fixtures/targets.json, add or update its row in extractor/SOURCES.md, and delete this file: python main.py --accept <source_id> does all three. To reject: python main.py --reject <source_id> --reason \"...\"."
+}
