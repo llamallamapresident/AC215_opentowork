@@ -2,6 +2,7 @@
 // the add page. `values` holds the input strings keyed by field name (see
 // eventFields.js). The edit page passes `edited` (names with an override, drawn
 // differently) and `notes` (a line under a field, "was: ..." there).
+import { categoryLabel } from '../../format.js'
 import { CATEGORIES, FIELDS } from './eventFields.js'
 
 export default function EventFields({ values, onChange, edited = [], notes = {}, disabled = false }) {
@@ -24,10 +25,10 @@ export default function EventFields({ values, onChange, edited = [], notes = {},
         } else if (field.kind === 'category') {
           input = (
             <select {...common}>
-              <option value="">(none)</option>
+              <option value="">None</option>
               {CATEGORIES.map((c) => (
                 <option key={c} value={c}>
-                  {c}
+                  {categoryLabel(c)}
                 </option>
               ))}
             </select>

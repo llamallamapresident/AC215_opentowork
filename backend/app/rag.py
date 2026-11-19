@@ -1,4 +1,4 @@
-"""RAG for POST /ask: embed event chunks after ingest, retrieve by similarity, answer from them.
+"""RAG: embed event chunks after ingest, retrieve them by similarity to a question.
 
     python -m app.rag                 embed upcoming, visible events whose text changed since last time
     python -m app.rag --all           past events too
@@ -7,11 +7,17 @@
     python -m app.rag --limit 50      at most this many events this run
     python -m app.rag --dry-run       chunk and call the model, write nothing
     python -m app.rag --ask "..."     one retrieval from the shell: prints the chunks it
-                                      found, then the model's answer (no user, so no RSVP state)
+                                      found, then a one-shot answer from them (no user,
+                                      so no RSVP state)
     python -m app.rag --ask "..." --retrieval fts    the same with one retrieval mode
 
 The embedding half runs after the classifier (compose: the `embedder` one-shot;
-k8s: the embedder CronJob). The retrieval half is behind POST /ask (main.py).
+k8s: the embedder CronJob). The retrieval half serves the assistant behind POST /ask
+and the daily picks (app/assistant.py): retrieve_among() finds, among the events the
+assistant's plan already filtered, the ones that fit the question, its "question"
+channel. retrieve_for() and generate() below, retrieval over the whole index and a
+one-shot answer, are what /ask did before the assistant; the command line and
+backend/eval/run_retrieval_eval.py still use them to compare the retrieval modes.
 
 What one embedding run does:
 
@@ -26,7 +32,7 @@ What one embedding run does:
    content hash on the event. An event is pending when that hash differs from
    the stored one, so an unchanged event costs nothing. One commit per group.
 
-What /ask does (answer below):
+What a retrieval does:
 
 1. Finds the chunks that fit the question among upcoming, visible events, by
    RAG_RETRIEVAL:
@@ -35,10 +41,10 @@ What /ask does (answer below):
              question's words, stemmed, minus filler and corpus-wide words,
              any of them may match; ranked by ts_rank, title words weighted up
      hybrid  both, fused by reciprocal rank
-   keeps the best chunk per event, and takes TOP_EVENTS events.
-2. One chat completion with those chunks as the only context and a JSON
-   schema: the answer, plus the ids of the events it relied on. The response
-   carries those events as EventCards, in the model's order.
+   keeps the best chunk per event, and takes TOP_EVENTS events (retrieve_for), or,
+   among a given set of events, ranks them all (retrieve_among).
+2. For the one-shot answer (generate): one chat completion with those chunks as the
+   only context and a JSON schema: the answer, plus the ids of the events it relied on.
 
 The three modes share the chunks, the prompt and the answer step, so
 backend/eval/run_retrieval_eval.py can compare them on retrieval alone.
@@ -54,8 +60,6 @@ import json
 import logging
 import os
 import sys
-import time
-from dataclasses import dataclass, field
 from datetime import datetime
 
 import httpx
@@ -413,8 +417,9 @@ def retrieve_for(conn, client: httpx.Client, user_id: int | None, question: str,
     try:
         (vector,), usage, model = llm.embed(client, [question])
     except llm.LLMError as exc:
-        # The words still find the events that use them: a worse answer beats a 502.
-        log.warning("could not embed the question, retrieving by full-text search instead: %s", exc)
+        # The words still find the events that use them: a worse answer beats a 502. The
+        # class only: the message can quote the gateway's reply.
+        log.warning("could not embed the question (%s), retrieving by full-text search instead", exc.kind)
         return retrieve_fts(conn, user_id, question, top_events=top_events), {}, None
     if mode == "vector":
         return retrieve(conn, user_id, vector, top_events=top_events), usage, model
@@ -427,21 +432,128 @@ def retrieve_for(conn, client: httpx.Client, user_id: int | None, question: str,
     return rows, usage, model
 
 
+# -- retrieval among chosen events (the assistant's question channel) ------------------------
+
+# The assistant filters the events first (dates, kinds, schools: app/assistant.py) and
+# then asks which of THOSE fit the question. The HNSW index filters after it finds its
+# nearest chunks, so a strict filter could leave it with nothing; upcoming events are a
+# few hundred, so the distances are computed exactly instead. The MATERIALIZED CTE keeps
+# the planner from turning the ORDER BY into an index scan.
+#
+# Nearest is not the same as relevant: every event has a nearest place, and cosine
+# similarity here is compressed (unrelated events ~0.45-0.55, good hits ~0.6-0.7, with
+# no absolute cut that works across questions). So an event counts as matching only when
+# it is closer to the question than MATCH_QUANTILE of all upcoming events are. Measured
+# 2026-11-18 on the 20 labelled targets of eval/retrieval_questions.json still upcoming:
+# every one sits at or above the 0.925 quantile of its question (median 0.993); 0.85
+# keeps them all with room. Each row is one event's best chunk; `id` is the event's, as
+# fuse() expects.
+#
+# The quantile alone still lets about 15% of all upcoming events through for any text at
+# all: measured 2026-11-18 on the copy of the dev data (262 upcoming events), "underwater
+# basket weaving competitions" and the eval's four no-answer questions each had 41
+# "matches". So each row also carries `z`, how many standard deviations its score sits
+# above the mean over every upcoming event, for the caller's own test of a real match
+# (app/assistant.py real_matches: a z of 3, or 1.5 with the question's words in the event).
+MATCH_QUANTILE = float(os.environ.get("RAG_MATCH_QUANTILE", "0.85"))
+AMONG_VECTOR_SQL = f"""
+WITH chunks AS MATERIALIZED (
+    SELECT c.event_id, c.chunk_index, c.content, 1 - (c.embedding <=> %(vector)s::vector) AS score
+    FROM event_chunks c
+    JOIN events_effective e ON e.id = c.event_id
+    WHERE {db.UPCOMING} AND {db.VISIBLE}
+), best AS (
+    SELECT DISTINCT ON (event_id) event_id AS id, chunk_index, content, score
+    FROM chunks
+    ORDER BY event_id, score DESC
+), floor AS (
+    SELECT COALESCE(percentile_cont(%(quantile)s) WITHIN GROUP (ORDER BY score), 0) AS score,
+           avg(score) AS mean, stddev_pop(score) AS sd
+    FROM best
+)
+SELECT best.id, best.chunk_index, best.content, best.score,
+       (best.score - floor.mean) / NULLIF(floor.sd, 0) AS z
+FROM best, floor
+WHERE best.id = ANY(%(ids)s) AND best.score >= floor.score AND best.score > 0
+ORDER BY best.score DESC, best.id
+LIMIT %(top)s
+"""
+
+AMONG_FTS_SQL = FTS_TERMS_SQL + """
+, best AS (
+    SELECT DISTINCT ON (c.event_id) c.event_id AS id, c.chunk_index, c.content,
+           ts_rank(c.search_vector, q.query, 1) AS score
+    FROM q
+    JOIN event_chunks c ON c.search_vector @@ q.query
+    WHERE c.event_id = ANY(%(ids)s)
+    ORDER BY c.event_id, ts_rank(c.search_vector, q.query, 1) DESC
+)
+SELECT * FROM best ORDER BY score DESC, id LIMIT %(top)s
+"""
+
+
+def retrieve_among_vector(conn, vector: list[float], ids: list[int], *, top: int = 40,
+                          quantile: float | None = None) -> list[dict]:
+    """The events among `ids` whose chunks lie nearest `vector`, nearest first, one row
+    per event: {id, chunk_index, content, score (cosine similarity), z (the score in
+    standard deviations above the mean over all upcoming events; None when they are all
+    alike)}. Only events closer than `quantile` (default MATCH_QUANTILE) of all upcoming
+    events are; 0 keeps every one of `ids` that is similar at all (an event with no
+    similarity never matches)."""
+    if not ids:
+        return []
+    return conn.execute(AMONG_VECTOR_SQL, {
+        "vector": vector_literal(vector), "ids": list(ids), "top": top,
+        "quantile": MATCH_QUANTILE if quantile is None else quantile,
+    }).fetchall()
+
+
+def retrieve_among_fts(conn, text: str, ids: list[int], *, top: int = 40) -> list[dict]:
+    """The events among `ids` whose chunks share the most telling words with `text`, best
+    first, one row per event: {id, chunk_index, content, score (ts_rank)}."""
+    if not ids:
+        return []
+    return conn.execute(AMONG_FTS_SQL, {
+        "question": text, "filler": FTS_FILLER, "max_share": FTS_MAX_DOC_SHARE,
+        "min_chunks": FTS_MIN_CHUNKS_FOR_SHARE, "ids": list(ids), "top": top,
+    }).fetchall()
+
+
+def retrieve_among(conn, client: httpx.Client, text: str, ids: list[int], *, mode: str | None = None,
+                   timeout: float | None = None, top: int = 40) -> tuple[list[dict], str]:
+    """The events among `ids` that fit `text`, best first, by RAG_RETRIEVAL like /ask has
+    always retrieved: (rows as retrieve_among_vector's, the mode that ran). Vector and
+    hybrid embed `text` once, within `timeout` seconds, and fall back to full-text search
+    when that fails: the words still find the events that use them. Events the embedder
+    has not reached yet have no chunks and are found by neither."""
+    mode = mode or RETRIEVAL
+    text = (text or "").strip()
+    if not ids or not text:
+        return [], "none"
+    if mode == "fts":
+        return retrieve_among_fts(conn, text, ids, top=top), "fts"
+    try:
+        (vector,), _, _ = llm.embed(client, [text], timeout=timeout)
+    except llm.LLMError as exc:
+        # The class only: the message can quote the gateway's reply.
+        log.warning("could not embed the search text (%s); full-text search instead", exc.kind)
+        return retrieve_among_fts(conn, text, ids, top=top), "fts"
+    if mode == "vector":
+        return retrieve_among_vector(conn, vector, ids, top=top), "vector"
+    rows = fuse(retrieve_among_vector(conn, vector, ids, top=top), retrieve_among_fts(conn, text, ids, top=top),
+                weights=[1.0, HYBRID_FTS_WEIGHT], top_events=top)
+    return rows, "hybrid"
+
+
+def chunk_body(content: str) -> str:
+    """A chunk without the header every chunk repeats (chunking.event_header): the part of
+    the event's own text that matched."""
+    head, sep, body = (content or "").partition("\n\n")
+    return body if sep else ""
+
+
 def index_is_empty(conn) -> bool:
     return conn.execute("SELECT NOT EXISTS (SELECT 1 FROM event_chunks) AS empty").fetchone()["empty"]
-
-
-@dataclass
-class Answer:
-    answer: str
-    events: list[dict]                       # the rows the model cited, in its order
-    retrieved: list[dict] = field(default_factory=list)   # everything retrieval handed it
-    cited_ids: list[int] = field(default_factory=list)
-    usage: dict = field(default_factory=dict)
-    models: dict = field(default_factory=dict)
-    gateway_retries: int = 0
-    retrieval: str = ""
-    retrieval_ms: float = 0.0
 
 
 def context_text(rows: list[dict]) -> str:
@@ -483,37 +595,14 @@ def generate(client: httpx.Client, question: str, rows: list[dict]) -> tuple[str
     return text, cited, usage, model, retries
 
 
-def answer(conn, client: httpx.Client, user_id: int | None, question: str, *,
-           mode: str | None = None) -> Answer:
-    """The whole flow for one question. Raises llm.LLMError when a model call fails."""
-    mode = mode or RETRIEVAL
-    started = time.perf_counter()
-    rows, embed_usage, embed_model = retrieve_for(conn, client, user_id, question, mode=mode)
-    elapsed = (time.perf_counter() - started) * 1000
-    if not rows:
-        empty = index_is_empty(conn)
-        log.info("ask %r: %s (%s)", question[:80], "nothing indexed" if empty else "nothing matched", mode)
-        return Answer(NOTHING_INDEXED if empty else NOTHING_MATCHED, [], usage={"embedding": embed_usage},
-                      models={"embedding": embed_model}, retrieval=mode, retrieval_ms=elapsed)
-
-    text, cited, chat_usage, chat_model, retries = generate(client, question, rows)
-    by_id = {row["id"]: row for row in rows}
-    log.info("ask %r: %d event(s) by %s in %.0f ms (best %.3f), cited %s", question[:80], len(rows), mode,
-             elapsed, float(rows[0]["score"]), cited)
-    return Answer(text, [by_id[i] for i in cited], retrieved=rows, cited_ids=cited,
-                  usage={"embedding": embed_usage, "chat": chat_usage},
-                  models={"embedding": embed_model, "chat": chat_model}, gateway_retries=retries,
-                  retrieval=mode, retrieval_ms=elapsed)
-
-
 # -- command line ----------------------------------------------------------------------------
 
 def _print_ask(conn, client: httpx.Client, question: str, mode: str) -> int:
-    mode = llm.gateway_mode(client)
-    if mode is None:
+    gateway = llm.gateway_mode(client)
+    if gateway is None:
         print(f"llm-service at {llm.LLM_BASE_URL} is unreachable", file=sys.stderr)
         return 1
-    if mode == "stub" and not ALLOW_STUB:
+    if gateway == "stub" and not ALLOW_STUB:
         print("llm-service is in stub mode; set UPSTREAM_* on it, or LLM_ALLOW_STUB=true here", file=sys.stderr)
         return 1
     # Retrieval first, and printed before the model is asked: the retrieved context is

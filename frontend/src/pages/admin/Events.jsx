@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import api from '../../api.js'
 import AdminNav from '../../components/AdminNav.jsx'
 import EventFlags from './EventFlags.jsx'
-import { formatDateLine } from '../../format.js'
+import { formatDateLine, sourceLabel } from '../../format.js'
 
 const PAGE_SIZE = 50
 const LOW_CONFIDENCE = 0.8 // "low confidence only" means at most this
@@ -109,7 +109,7 @@ export default function AdminEvents() {
           <option value="">All sources</option>
           {sources.map((s) => (
             <option key={s.source_id} value={s.source_id}>
-              {s.source_id} ({s.events})
+              {sourceLabel(s.source_id)} ({s.events})
             </option>
           ))}
         </select>
@@ -155,7 +155,7 @@ export default function AdminEvents() {
                   <td className="wrap">
                     <Link to={`/manage/events/${event.id}`}>{event.title}</Link>
                   </td>
-                  <td>{event.source_id}</td>
+                  <td title={event.source_id}>{sourceLabel(event.source_id)}</td>
                   <td className="num">{event.confidence === null ? '–' : event.confidence.toFixed(2)}</td>
                   <td>
                     <EventFlags event={event} />

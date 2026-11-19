@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../../api.js'
 import AdminNav from '../../components/AdminNav.jsx'
-import { formatDateLine } from '../../format.js'
+import { formatDateLine, sourceLabel } from '../../format.js'
 
 export default function AdminSources() {
   const [sources, setSources] = useState(null)
@@ -43,7 +43,9 @@ export default function AdminSources() {
               {sources.map((s) => (
                 <tr key={s.source_id}>
                   <td>
-                    <Link to={`/manage?source=${encodeURIComponent(s.source_id)}&past=1`}>{s.source_id}</Link>
+                    {/* The name people see, with the id the extractor and the filters use. */}
+                    <Link to={`/manage?source=${encodeURIComponent(s.source_id)}&past=1`}>{sourceLabel(s.source_id)}</Link>
+                    <div className="table-sub">{s.source_id}</div>
                   </td>
                   <td className="num">{s.events}</td>
                   <td className="num">{s.upcoming}</td>

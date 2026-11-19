@@ -1,7 +1,8 @@
-// A small burst of confetti from a button, when the user marks an event I'm Going (a full
-// burst) or Maybe I'll Go (a smaller, softer one). Plain DOM and the Web Animations API, no
-// library: the pieces go in one fixed layer over the page, fly out and fade, and the
-// layer removes itself when the last one lands. It never blocks clicks.
+// A small burst of confetti from a button: a full burst when the user says I'll go, a
+// smaller, softer one for Maybe and for the ♥ Interested heart (the deck's swipe right).
+// Plain DOM and the Web Animations API, no library: the pieces go in one fixed layer over
+// the page (over dialogs too), fly out and fade, and the layer removes itself when the
+// last one lands. It never blocks clicks.
 //
 // Skipped for viewers who ask for reduced motion and where element.animate is missing
 // (tests run in jsdom).
@@ -9,7 +10,7 @@
 const STYLES = {
   // Crimson, gold and white, the app's own colors.
   going: { count: 18, distance: 70, size: 7, duration: 750, colors: ['#a51c30', '#c0233b', '#ffc145', '#ffffff', '#ff5c7a'] },
-  // Fewer, smaller, closer, in Maybe I'll Go's amber.
+  // Fewer, smaller, closer, in Maybe's amber: Maybe and the heart.
   interested: { count: 9, distance: 42, size: 5, duration: 600, colors: ['#ffc145', '#ffd780', '#fff1cc'] },
 }
 

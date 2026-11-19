@@ -1,0 +1,221 @@
+/* Social (pages/Social.jsx): the Friends' plans | Friends switch, the friends' plans by
+   day, the user's own row with the invite, and the friends lists. Saved (styles/saved.css)
+   reuses the day heading, the empty state and the skeleton's shimmer from here. Builds on styles.css's tokens
+   and shared pieces (.chip, .state-pill-*, Segmented, Avatar, FriendsGoing, Modal). */
+
+/* The user's own row at the top of Friends: their handle, how friends find them, and the
+   invite. Shaped like the people below it. */
+.social-me {
+  margin: 0 0 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+}
+.social-me .social-person-actions { color: inherit; }
+.social-invite { height: 36px; border-radius: 999px; }
+
+/* Friends' plans | Friends. The request count rides on the Friends segment, white on crimson, and
+   turns crimson on white while that segment is the crimson one. */
+.social-tabs { margin: 0 0 16px; }
+.social-tabs .seg-label { display: inline-flex; align-items: center; }
+.social-tab-badge {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 7px; padding: 0 5px;
+  border-radius: 999px; background: var(--crimson); color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.seg-option[aria-checked="true"] .social-tab-badge { background: #fff; color: var(--crimson); }
+
+/* One friend's plans, when chosen from their row: a chip with the count and an x. */
+.social-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; }
+.social-chip-count { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.chip[aria-pressed="true"] .social-chip-count { color: inherit; }
+.social-chip-friend { max-width: 100%; }
+
+/* Friend requests waiting, on Friends' plans: the badge on the Social tab lands here. */
+.social-requests-note {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 10px 10px 10px 12px;
+  border: 1px solid var(--accent-border); border-radius: var(--radius); background: var(--accent-bg);
+}
+.social-requests-text { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; }
+.social-requests-note .btn { flex: none; }
+
+/* A day: its heading stays under the top bar while its plans scroll by. */
+.social-day { margin-top: 12px; }
+.social-day-head {
+  position: sticky; top: var(--topbar-h); z-index: 2;
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px;
+  margin: 0; padding: 12px 0 8px; background: var(--bg);
+  font-size: 16px; font-weight: 700; line-height: 1.3;
+}
+.social-day-sub { color: var(--muted); font-size: 13px; font-weight: 500; }
+.social-rows { display: flex; flex-direction: column; gap: 8px; }
+
+/* A friend's plan: the date block in the event's category colors, the title and its line,
+   and on the right the user's own state (when they saved it too) and the friends going.
+   The title's link covers the row. */
+.social-row {
+  position: relative;
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 14px;
+  min-height: 78px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  --avatar-ring: var(--surface);
+  transition: background-color var(--quick) ease, border-color var(--quick) ease;
+}
+.social-row:hover { background: var(--surface-hover); --avatar-ring: var(--surface-hover); }
+.social-row:has(.social-row-link:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.social-row-main { min-width: 0; }
+.social-row-link {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  color: var(--text); font-size: 15.5px; font-weight: 600; line-height: 1.3;
+}
+.social-row-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.social-row-link:focus-visible { outline: none; } /* the row draws the ring */
+.social-row-line {
+  margin: 4px 0 0; color: var(--muted); font-size: 13.5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.social-row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; }
+.social-row-side .friends-going { max-width: 220px; }
+.social-row-state { display: inline-flex; align-items: center; gap: 4px; }
+.social-undo { position: relative; z-index: 1; height: 22px; padding: 0 8px; }
+/* Not for me: faded, with its pill and Undo, until the page is shown again. */
+.social-row-dismissed .social-row-art, .social-row-dismissed .social-row-main { opacity: 0.5; }
+
+/* The row's art: the shared EventArt square (Thumbnail), as on Saved. */
+.social-row-art { display: flex; }
+
+/* Phones: the state and the friends go under the title, in one wrapping row. */
+@media (max-width: 600px) {
+  .social-row { grid-template-columns: 52px minmax(0, 1fr); align-items: start; gap: 12px; padding: 12px; }
+  .social-row-line { white-space: normal; }
+  .social-row-side { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px 10px; }
+  .social-row-side:empty { display: none; }
+  .social-row-side .friends-going { max-width: 100%; }
+  .social-undo { min-height: var(--touch); margin: -10px 0; }
+}
+
+/* An empty list, or one that failed: a mark, a line, and the next step. */
+.social-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  margin-top: 12px; padding: 36px 20px; text-align: center;
+  border: 1px dashed var(--border); border-radius: var(--radius-lg);
+}
+.social-empty-mark {
+  display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 6px;
+  border-radius: 50%; background: var(--accent-bg); color: var(--accent-text);
+}
+.social-empty-title { margin: 0; font-size: 16px; font-weight: 700; }
+.social-empty-text { max-width: 420px; margin: 0; color: var(--muted); font-size: 14px; }
+.social-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+
+/* A line about what happened (a request sent, a part that did not load). */
+.social-notice {
+  margin: 12px 0 0; padding: 10px 14px; font-size: 14px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+}
+.social-notice-error { color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.social-link-button {
+  padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.social-hint-text { margin: 12px 2px 0; color: var(--muted); font-size: 14px; }
+
+/* Placeholders while the lists load, the size of the real rows. */
+.social-skeleton { margin-top: 0; }
+.social-skel {
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface) 0%, var(--surface-hover) 50%, var(--surface) 100%);
+  background-size: 200% 100%; animation: social-shimmer 1.4s ease-in-out infinite;
+}
+.social-skel-day { width: 140px; height: 18px; margin: 14px 0 12px; }
+.social-skel-row {
+  display: flex; align-items: center; gap: 14px; height: 78px; margin-bottom: 8px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.social-skel-date { flex: none; width: 52px; height: 52px; border-radius: 10px; }
+.social-skel-lines { display: flex; flex: 1; flex-direction: column; gap: 8px; }
+.social-skel-line { width: 70%; height: 14px; }
+.social-skel-short { width: 40%; }
+.social-skel-person { height: 60px; }
+.social-skel-avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; }
+@keyframes social-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* Friends: the search box, its privacy note, and the lists of people. */
+.social-search {
+  display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 6px 0 14px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted);
+  transition: border-color var(--quick) ease, box-shadow var(--quick) ease;
+}
+.social-search:focus-within { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-bg); }
+/* 16px: a phone zooms into any smaller field it focuses. */
+.social-search input {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none;
+  background: transparent; color: var(--text); font-size: 16px;
+}
+.social-search input::placeholder { color: var(--muted); }
+.social-search input::-webkit-search-cancel-button { display: none; }
+.social-search-clear {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--surface-hover); color: var(--muted);
+}
+.social-search-clear:hover { color: var(--text); }
+.social-privacy { display: flex; align-items: center; gap: 6px; margin: 8px 4px 0; color: var(--muted); font-size: 13px; }
+.social-privacy svg { flex: none; }
+.social-results { margin-top: 16px; }
+
+.social-block { margin-top: 24px; }
+.social-results .social-section-head, .social-block .social-section-head { margin-top: 0; }
+.social-section-head {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 8px 2px;
+  color: var(--muted); font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+}
+.social-count {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 999px; background: var(--surface-hover); color: var(--text);
+  font-size: 12px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums;
+}
+.social-count-hot { background: var(--crimson); color: #fff; }
+
+/* No overflow: hidden here: a friend's menu opens out of its row. */
+.social-people { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.social-person {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  min-height: 60px; padding: 10px 10px 10px 14px;
+}
+.social-person + .social-person { border-top: 1px solid var(--border); }
+.social-person-main { display: flex; flex-direction: column; min-width: 0; }
+.social-person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.social-person-detail { color: var(--muted); font-size: 13px; }
+/* "4 plans": a way to that friend's plans. */
+.social-person-plans {
+  position: relative; display: inline-flex; align-items: center; gap: 2px; align-self: flex-start;
+  padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer;
+}
+.social-person-plans:hover { text-decoration: underline; text-underline-offset: 2px; }
+.social-person-plans::after { content: ""; position: absolute; inset: -12px -8px; } /* a finger-sized target */
+.social-person-actions { display: flex; align-items: center; gap: 6px; color: var(--success); }
+.social-person-actions .btn { white-space: nowrap; }
+.social-more { width: 36px; height: 36px; }
+.social-menu { width: 210px; padding: 6px; }
+.social-menu .social-menu-danger, .social-menu .social-menu-danger svg { color: var(--danger-text); }
+
+.social-disclosure {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--touch); padding: 0 2px;
+  border: 0; background: none; color: var(--muted); cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+}
+.social-disclosure:hover { color: var(--text); }
+.social-disclosure .chevron { margin-left: auto; transition: transform 240ms var(--ease); }
+.social-disclosure[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+.social-disclosure + .social-people { margin-top: 4px; }
+
+.social-confirm-text { margin: 0; color: var(--muted); }
+
+/* Touch screens: every control in a row is a full tap target. */
+@media (pointer: coarse) {
+  .social-person-actions .btn { min-height: var(--touch); }
+  .social-more { width: var(--touch); height: var(--touch); }
+  .social-search { height: 48px; padding-right: 2px; }
+  .social-search-clear { width: var(--touch); height: var(--touch); }
+}
+@media (max-width: 600px) {
+  .social-invite { height: 40px; }
+  .social-person-actions .btn-small { padding: 4px 12px; }
+}

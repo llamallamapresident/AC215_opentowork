@@ -392,13 +392,15 @@ Decided after the review of 2026-11-05; the record is
   plus the support of the user's *neighbours* (`neighbour_bonus`: the summed
   similarity of the people with tastes like theirs who saved the event,
   saturating at 0.4). The feed sorts by the sum and shows the parts as reasons.
+  A fourth part, the friends going, came on 2026-11-18 (below).
 - **Similarity from use** (idea 6, half of it): the nightly pass learns which
   tags ride the same events (`cooccurrence`, the cosine of incidence) and the
   discount of 2.5 reads it, so synonyms and a category with its own keywords
   count once. Inheritance (2.4) does not read it: co-occurring is not meaning
   the same thing. That still waits for the encoder vectors of 2.8.
-- **Exploration counts implicit evidence** too (`explore_strength` fades with
-  W + Wi), so a user who never presses a button still earns a personal feed.
+- **Exploration counts implicit evidence** too (W + Wi; since 2026-11-18
+  `has_evidence`, which replaced `explore_strength`), so a user who never
+  presses a button still earns a personal feed.
 - **The spread has a floor** (2.3, `sigma_floor` = 0.5): counting every seen
   card at 0 shrank the spread with the square root of browsing, and a heavy
   browser's single heart read as six spreads. It is now at most about two.
@@ -407,10 +409,115 @@ Decided after the review of 2026-11-05; the record is
   co-occurrence discount, which is for tags that mean the same thing.
 - **Variety** (`vary`, maximal marginal relevance): a card loses points for
   resembling the cards just placed, resemblance being how much two scores rest
-  on the same taste terms (`drivers`). Replaced `diversify` on the feed.
+  on the same taste terms (`drivers`). Replaced `diversify` on the feed;
+  `diversify` was deleted on 2026-11-18.
 - **Reasons are the score's terms** (`attribution`): a tag's part of the
   p-norm is x_i^p / S^(p-1), so the parts sum exactly to the score; each splits
-  into own evidence and crowd prior; then the clock and the neighbours.
+  into own evidence and crowd prior; then the clock, the neighbours and (since
+  2026-11-18) the friends.
 - **Reasons.** Each card leaves the feed with the streams of evidence that
-  placed it (`for-you`, `people-like-you`, `popular`, `soon`, `explore`), each
-  naming its tags, the user's own saved events, a count of people, or the date.
+  placed it (`for-you`, `people-like-you`, `popular`, `held-back`, `soon`,
+  `explore`; `profile` and `friends` since 2026-11-18), each naming its tags, a
+  count of people, or the date.
+
+Decided 2026-11-18; the record is `docs/decisions/0008-revamp.md`.
+
+- **Stated preferences are read, not stored.** The profile's picks (categories,
+  subcategories, general tags and sources, each with a "less" twin) are entered
+  into a copy of the decayed totals on every read (`stated`): the more-picks as
+  one implicit +1 at a whole outcome's confidence, the less-picks as one explicit
+  Not for me, both as of now. They never decay; the user's own outcomes on the
+  same tags outvote them through the usual shrinkage. They stay out of the
+  crowd's prior (built from what people did) and are part of the tastes the
+  neighbours are found from. A term reads as the profile's ("You picked …";
+  "You asked for …" since round 1b, below) when the picks make up at least half of the user's own share of it. This
+  replaces 2026-11-07's single pseudo-outcome dated at the save, which decayed
+  like any glance.
+- **Friends going** (`friends_bonus`): `friend_weight` (0.35) times 1 - e^-n for
+  n friends with a Going RSVP, a part of `components` and `attribution` like
+  the neighbours; a Maybe or a heart stays private.
+- **Match tiers.** The feed sends each card's score and a tier from the score
+  without the clock, cut against the user's own undecided cards: top is the best
+  10% (at least three) and above 0.20, good the best 35% and above 0.05, low
+  below -0.20, fair the rest. Hand-set; the floors decided on the dev data.
+- **Exploration.** `has_evidence` (W + Wi > 0 with the picks entered) chooses
+  between `spread` and `vary` with `explore_slots`; the facet is the card's
+  primary category; a category the profile names counts as known; the crowd's
+  slot reports itself (`mark`), so the card says "Popular on campus".
+- **Timing tags.** `morning` and `afternoon` join `evening` and `weekend` as rule
+  tags, so a time-of-day preference, stated or learned, is a taste like any other.
+
+Amended 2026-11-18 (revamp review, round 1b), measured on a persona harness of
+twelve real-data states (mean AP over the ten with positives left 0.380 -> 0.388):
+
+- **Stated picks sit on a fixed scale.** `stated` gives each picked tag one
+  outcome's worth (TagTotals `Ds`) at a fixed place on the centred scale (`Zs`):
+  `stated_more` = +2.8 spreads, `stated_less` = -2.2, outside the user's centre
+  (W, Wi untouched; `has_evidence` counts a pick). As an implicit +1 read against
+  the user's own centre, a pick grew as the user passed over cards (their
+  implicit spread narrows): 0.55 for a newcomer, 2.11 after 25 decisions. A
+  newcomer's pick now reads +0.70, a less -0.55.
+- **Match tiers** place cards by (score without the clock, whole score), so equal
+  fits are ordered sooner-first and a tier holds its share (ties had made 65 of
+  249 "top"), and `low` is at most the worst 25% below -0.20 (it had covered
+  65-95% of a heavy passer's feed). Tiers, and `personalized`, need a pick or an
+  explicit decision; looks alone still order the feed.
+- **The horizon.** The backend takes up to 0.3 points from events more than 30
+  days out (0.3 * (1 - e^-(days - 30)/30)), through the clock's term, so match
+  scores and tiers are untouched (backend/app/ranking.py `horizon_penalty`).
+- **Words.** "You like" rests on hearts and saves, "You often pass on" on Not for
+  me's and real passes; looks alone read "You've been looking at" / "You've
+  scrolled past". A tag on 60% of upcoming events or more ("in person") is never
+  a reason. A pick reads "You asked for <events>". Friends going read "@maya is
+  going", as the card's own friends line writes usernames.
+
+Also from the review (rounds 1 and 1b, the backend's side, `backend/app/ranking.py`
+and `db.py`):
+
+- **General tags count at half** (`MODIFIER_WEIGHT` 0.5, through `Weighted`): the
+  taxonomy's format, access, perks, audience and timing tags say how an event
+  runs, not what it is about, and at full weight "weekend" and "free" outvoted
+  topics. Their tastes and reasons are untouched; only their share of a score
+  shrinks.
+- **The explore label** goes only to the newcomer slot's own picks (never to a
+  card `vary` moved, nor to one whose strongest pull is a pick), and a
+  no-evidence feed's spread says "A mix to learn your taste".
+- **One card per event.** Rows are de-duplicated before scoring: two listings
+  that start together with titles that say the same thing are one event, the
+  copy the user decided on kept (`db.twins`, `distinct_rows`). A listing whose
+  title says it was postponed or cancelled goes after every other undecided
+  card, tier low (`called_off`).
+
+Amendment, review round 2 (2026-11-18), measured on the persona harness (12 truth
+states and 12 more, read-only on the dev data):
+
+- **Looks on a list are not evidence.** An impression or dwell from a surface that
+  shows many cards at once in an order the user did not pick (Catalog's tiles, the
+  multi-day strip, Social's plans) is logged but never enters the totals; an open, a
+  link or a pass still does (`backend/app/signals.py is_evidence`, the fit reads the
+  same rule). Under the old rule fifty seconds of Catalog left on screen, Career
+  Services filling Today and Tomorrow, turned a stated "Less of: Career" (-0.53) into
+  a taste for career (+0.30) and put seven career events in the first ten cards.
+  `engagement.implicit` now counts an open or link with no impression (the backend
+  keeps none for a list tile), and the rebuild re-derives every pair's aggregates
+  from the raw log (`signals.recount`), so the rule reaches old data. A user who
+  never presses a button still earns a personal feed from the deck's looks, but one
+  who only scrolls Catalog has no evidence (`has_evidence`) and stays on the crowd's
+  spread until they open a card.
+- **A stated "Less of" caps the tier**: a card carrying one (unless the user's own
+  hearts and saves are on such events) is never top or good, and its term is always
+  among the reasons. The same for an event aimed at families and kids when the user
+  said who they are (undergraduate, grad student, faculty or staff, alumni) and the
+  event names none of it (a fixed 0.5-point term, "Aimed at families and kids").
+- **Aggregators are not tastes** (the Gazette's calendar), and **format subcategories**
+  (lecture, seminar, panel, workshop, conference) count at half, like general tags.
+- **The slots.** `explore_slots` lets `crowd` return None for an event the crowd slot
+  must not take; the backend allows only events at least three people saved, never a
+  poor match or a "Less of" match, and the newcomer slot skips categories with fewer
+  than three cards and poor matches.
+
+Mean AP over the truth states 0.389 -> 0.404, P@20 67 -> 71 (neg@20 12 -> 15,
+less@20 9 -> 12: each change alone was neutral or better on those, the rise is their
+interaction), Gazette reasons in the top 30 173 -> 0, "Popular on campus" on events
+nobody saved 30 of 72 -> 0, a less_ match tiered top or good 117 -> 15 (each of those
+15 overruled by the user's own saves).

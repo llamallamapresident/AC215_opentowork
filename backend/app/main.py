@@ -4,21 +4,42 @@ Routes:
     GET  /health                    readiness: 200 with the database up, 503 without
     POST /auth/register             create an account, return a JWT
     POST /auth/login                exchange credentials for a JWT
-    GET  /me                        who the token belongs to, with their role
+    GET  /me                        who the token belongs to: role, onboarded, and incoming_requests
+                                    (friend requests waiting on them, the Social tab's badge)
+    PATCH /me                       change the caller's username
     POST /api/v1/events/ingest      validate against contracts/event.schema.json, upsert
     GET  /feed                      upcoming, visible events the caller has not (last) disliked,
-                                    ranked (sort=recommended) or a page at a time soonest first
+                                    ranked (sort=recommended: each card with its score and match
+                                    tier) or a page at a time soonest first; every page says
+                                    whether the caller is personalized
+    GET  /me/taste                  the caller's taste profile: the written profile the assistant
+                                    reads, the strongest likes and passes, the crowd's favourites,
+                                    the stated picks and activity (app/persona.py)
     POST /events/{id}/interaction   record like/dislike/skip for the caller
+    POST /signals                   implicit signals (impressions, dwell, opens, clicks, passes)
     POST /events/{id}/rsvp          save to the caller's list as going or interested
     DELETE /events/{id}/rsvp        remove from the caller's list
     GET  /me/rsvps                  the caller's list, upcoming only, soonest first
-    GET  /me/profile                the onboarding questionnaire's answers (contracts/profile.schema.json)
+    GET  /me/profile                the stated preferences (contracts/profile.schema.json v2: picks
+                                    and their less_ twins)
     PUT  /me/profile                replace them; the first save marks the account onboarded (GET /me)
-    POST /me/picks                  Scout: one model call over the profile and the upcoming events,
-                                    a few picks with a reason each, one set per user per day (app/scout.py)
+    GET  /me/plans                  the caller's upcoming saved (going/interested) and hearted events
+    GET  /users/search              accounts by username prefix, with how the caller stands with each
+    GET  /friends                   accepted friends
+    GET  /friends/requests          pending requests, incoming and outgoing
+    GET  /friends/plans             upcoming events an accepted friend is going to, minus those the
+                                    caller turned down
+    POST /friends/{username}        ask to be friends, or accept their request
+    DELETE /friends/{username}      unfriend, decline or cancel
     GET  /tags                      the taxonomy (contracts/taxonomy.json) with per-tag counts
-    POST /ask                       a question about upcoming events: retrieval over pgvector
-                                    (app/rag.py), then the model answers from the retrieved chunks
+    POST /ask                       the assistant (app/assistant.py): a planner call, code-run filters,
+                                    the taste and question channels, a composer call that picks by
+                                    handle; status no_model without a model, never 502/503; 429 past
+                                    20 questions in 10 minutes
+    GET  /me/picks                  today's daily picks as stored, re-checked; never calls the model
+    POST /me/picks                  make (or return) today's picks: one composer call, or the Pecking
+                                    Order top as mode fallback; 429 past 3 refreshes a day
+    POST /me/picks/seen             the daily pop-up was shown today (204, idempotent)
     GET  /admin/events              every stored event, searchable, with moderation state and counts
     POST /admin/events              add an event by hand (source_id "manual")
     GET  /admin/events/{id}         one event as the admin sees it
@@ -56,13 +77,14 @@ import psycopg
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 load_dotenv()
 
-from . import db, enrich, keywords, llm, rag, ranking, scout, security, signals, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
+from . import assistant, db, enrich, keywords, persona, ranking, security, signals, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
 from . import cursor as cursor_codec  # noqa: E402
 from . import requestlog  # noqa: E402
 
@@ -72,13 +94,26 @@ EVENT_SCHEMA = json.loads((CONTRACTS_DIR / "event.schema.json").read_text(encodi
 # log says which data versions this process ran with (docs/data-versioning.md).
 EVENT_SCHEMA_SHA256 = hashlib.sha256((CONTRACTS_DIR / "event.schema.json").read_bytes()).hexdigest()
 event_validator = Draft202012Validator(EVENT_SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER)
-# The profile (the onboarding questionnaire's answers) is validated the same way, so the
-# form and the backend can never disagree about its shape.
+# The profile (the user's stated preferences: the questionnaire's answers, editable on
+# /profile) is validated the same way, so the form and the backend can never disagree
+# about its shape.
 PROFILE_SCHEMA = json.loads((CONTRACTS_DIR / "profile.schema.json").read_text(encoding="utf-8"))
 profile_validator = Draft202012Validator(PROFILE_SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER)
-# The profile's pick lists and the kind of taxonomy slug each must hold. `sources` is
-# not checked: targets come and go, and the ranking ignores a source it never sees.
-PROFILE_TOPIC_FIELDS = {"categories": "category", "subcategories": "subcategory", "tags": "general"}
+# The pick lists and the kind of taxonomy slug each must hold; a less_ list holds the same
+# kind as its twin. Sources and less_sources are not checked: targets come and go, and the
+# ranking ignores a source it never sees.
+PROFILE_TOPIC_FIELDS = {
+    "categories": "category", "subcategories": "subcategory", "tags": "general",
+    "less_categories": "category", "less_subcategories": "subcategory", "less_tags": "general",
+}
+# Each "more of" list and its less_ twin. A value in both says two opposite things, so it
+# is refused rather than guessed at.
+PROFILE_TWINS = {field: f"less_{field}" for field in ("categories", "subcategories", "tags", "sources")}
+# Profile v1's free-text fields. v2 has none (the assistant reads the written profile,
+# app/persona.py), and migration 0021 took them out of stored profiles. For one release
+# PUT drops them before validating, so a browser still running the old form can save;
+# after that they are unknown fields like any other.
+PROFILE_RETIRED_FIELDS = ("about", "interests", "looking_for", "avoid", "availability")
 # Version and group labels come from the file; the tags themselves are read
 # from the table, which startup keeps in step with the file.
 TAXONOMY = taxonomy.load()
@@ -93,6 +128,10 @@ ADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").sp
 # Events an admin types in by hand carry this source_id. The extractor never
 # posts under it, so nothing it does can overwrite them.
 MANUAL_SOURCE_ID = "manual"
+
+# Responses smaller than this go out as they are: gzip's header and the CPU are not worth
+# it for a 204 or a short JSON object.
+GZIP_MINIMUM_BYTES = 1000
 
 logger = logging.getLogger("yardbird.backend")
 
@@ -117,6 +156,13 @@ async def lifespan(_: FastAPI):
 
 requestlog.configure()
 app = FastAPI(title="Yardbird backend", version="0.2.0", lifespan=lifespan)
+# Compress any response over a kilobyte for a client that accepts gzip (every browser
+# does). The ranked feed is ~700 KB of JSON and the deck refetches it after each burst of
+# decisions; gzip makes it about 5x smaller (704 KB -> 146 KB on the dev feed, 2026-11-18)
+# for ~12 ms of CPU. Added first, so it sits innermost, next to the routes: the request
+# log's middleware passes a response on as a stream, whose size gzip cannot see, and
+# outside it every response would be compressed, however small.
+app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES)
 requestlog.install(app)  # one JSON line per request (app/requestlog.py)
 app.add_middleware(
     CORSMiddleware,
@@ -162,10 +208,12 @@ class Credentials(BaseModel):
 USERNAME_PATTERN = r"^[a-z0-9_]{3,20}$"
 
 # Names the product needs for itself, or that would let one account be mistaken
-# for the app or for staff. Checked after lowercasing.
+# for the app or for staff. Checked after lowercasing. `plans` is a path of its own
+# under /friends/ (GET /friends/plans), so it can never be a handle there.
 RESERVED_USERNAMES = frozenset({
     "admin", "administrator", "yardbird", "support", "help", "api", "root",
     "me", "you", "staff", "moderator", "mod", "official", "system", "team",
+    "plans",
 })
 
 
@@ -254,14 +302,44 @@ class EventTagSet(BaseModel):
     general_tags: list[str] = Field(default_factory=list)
 
 
+class AskTurn(BaseModel):
+    """One earlier message of a chat, oldest first. The server trusts only its text and
+    its event ids, which it reads back from the database (app/assistant.py)."""
+    model_config = ConfigDict(extra="ignore")
+    role: Literal["user", "assistant"]
+    text: str = Field("", max_length=600)
+    event_ids: list[int] = Field(default_factory=list, max_length=6)
+
+
 class AskRequest(BaseModel):
+    """POST /ask. `previous_plan` is the AskResult.plan of the turn being followed up and is
+    validated leniently by the assistant, never with a 422; `replan` false (a chip edit)
+    runs it as given instead of asking the planner again."""
     model_config = ConfigDict(extra="forbid")
-    question: str = Field(min_length=1, max_length=2000)
+    question: str
+    history: list[AskTurn] = Field(default_factory=list, max_length=6)
+    previous_plan: dict | None = None
+    replan: bool = True
+
+    @field_validator("question")
+    @classmethod
+    def _question_length(cls, value: str) -> str:
+        value = value.strip()
+        if not 1 <= len(value) <= 500:
+            raise ValueError("question must be 1 to 500 characters")
+        return value
+
+    @field_validator("previous_plan", mode="before")
+    @classmethod
+    def _any_plan(cls, value):
+        return value if isinstance(value, dict) else None
 
 
-class ScoutRequest(BaseModel):
+class DailyPicksRequest(BaseModel):
+    """POST /me/picks: how many picks (at most 3), and whether to remake today's set."""
     model_config = ConfigDict(extra="forbid")
-    count: int = Field(scout.DEFAULT_COUNT, ge=1, le=scout.MAX_COUNT)
+    count: int = Field(assistant.PICKS_MAX, ge=1, le=assistant.PICKS_MAX)
+    refresh: bool = False
 
 
 class ManualEvent(BaseModel):
@@ -331,23 +409,18 @@ def tag_fields(row: dict) -> dict:
     """The tag part of a card, from the `tags_json` and `keywords_json` arrays
     db.CARD_TAGS_JOIN builds.
 
-    `category` is the primary category: the admin's choice if they made one,
+    `category` is the primary category (ranking.primary_category, which the
+    feed's exploration pass spreads too): the admin's choice if they made one,
     else the rules' or classifier's, else the first category tag, else the
-    extractor's hint for an event that has not been tagged at all.
+    extractor's hint for an event that has not been tagged at all. `categories`
+    lists the primary first.
     """
     tags = row.get("tags_json") or []
-    fallback_category = row["category"]
-    categories = [t for t in tags if t["kind"] == "category"]
-    primary = (
-        next((t for t in categories if t["admin_primary"]), None)
-        or next((t for t in categories if t["auto_primary"]), None)
-        or (categories[0] if categories else None)
-    )
-    ordered = ([primary["slug"]] if primary else []) + [
-        t["slug"] for t in categories if primary is None or t["slug"] != primary["slug"]
-    ]
+    primary = ranking.primary_category(row)
+    categories = [t["slug"] for t in tags if t["kind"] == "category"]
+    ordered = ([primary] if primary in categories else []) + [s for s in categories if s != primary]
     return {
-        "category": primary["slug"] if primary else fallback_category,
+        "category": primary,
         "categories": ordered,
         "subcategories": [t["slug"] for t in tags if t["kind"] == "subcategory"],
         "general_tags": [t["slug"] for t in tags if t["kind"] == "general"],
@@ -379,16 +452,22 @@ def to_event_card(row: dict) -> dict:
         # How many people are going, the event's own headcount. `going` only, and
         # it includes the caller when they are going.
         "going_count": int(row.get("going_count") or 0),
-        # Which of the caller's friends are going. Only on the routes that have a
-        # caller whose friends mean something -- the feed and My list -- so it is
-        # absent, not empty, elsewhere.
+        # Which of the caller's accepted friends are going (a Going RSVP only: the one
+        # thing friends see of each other). Every card query joins it for the caller;
+        # empty when none are, or when a query has no caller.
         "friends_going": list(row.get("friends_going_json") or []),
         "rsvp_status": row.get("rsvp_status", "none"),
         "liked": bool(row.get("liked", False)),
-        # Set by ranking.ranked on the recommended feed: why the card is where it is
-        # (CardReason, strongest first) and the first one's kind; [] and None on sort=soonest.
+        # Set by Pecking Order (app/ranking.py): why the card is where it is (CardReason,
+        # strongest first) and the first one's kind; [] and None on sort=soonest.
         "reason": row.get("reason"),
         "reasons": list(row.get("reasons") or []),
+        # The ranked feed's own number and tier (EventCard in contracts/openapi.yaml). Only
+        # GET /feed?sort=recommended fills them in (_feed_card below): every other card is
+        # null, even one built from rows ranking.score_rows scored, because a score means
+        # "where this sits in your feed" and only the feed ranks the whole list.
+        "score": None,
+        "match": None,
         **tag_fields(row),
     }
 
@@ -518,7 +597,13 @@ def login(body: Credentials):
 
 @app.get("/me")
 def me(user: dict = Depends(get_current_user)):
-    return to_user(user)
+    """The caller, plus `incoming_requests`: how many friend requests are waiting on
+    them, for the Social tab's badge. The frontend reads /me when it starts and after
+    Social actions, so the badge costs no extra call. Only this route counts them; the
+    User from PATCH /me and the admin routes leaves the optional field out."""
+    with db.connect() as conn:
+        incoming = db.incoming_request_count(conn, user["id"])
+    return {**to_user(user), "incoming_requests": incoming}
 
 
 @app.patch("/me")
@@ -568,6 +653,19 @@ def ingest_events(events: list[dict]):
     return {"inserted": inserted, "updated": updated}
 
 
+def _feed_card(row: dict) -> dict:
+    """A ranked feed card: the card plus the ranked feed's own `score` and `match`."""
+    return {**to_event_card(row), "score": row["score"], "match": row["match"]}
+
+
+def _json(body: dict) -> Response:
+    """The body as JSON, written by json.dumps directly. A ranked feed is ~300 cards with
+    their reasons (~700 KB), and FastAPI's generic encoder took about 14 ms to walk it
+    where json.dumps takes 2; every value in a card is already plain JSON."""
+    return Response(content=json.dumps(body, ensure_ascii=False, separators=(",", ":")),
+                    media_type="application/json")
+
+
 @app.get("/feed")
 def get_feed(
     sort: Literal["recommended", "soonest"] = "recommended",
@@ -582,9 +680,13 @@ def get_feed(
     the rows, soonest first among equals, so a new user sees soonest first. It is the
     whole ranked list in one response with `next_cursor` null, because the ranking scores
     and varies the full candidate list and a score has no stable cursor (it moves as the
-    user acts). `soonest` is the plain chronological order, the baseline, and it pages.
+    user acts). Each card carries its `score` (what the order rests on, before the
+    exploration pass) and its `match` tier, null for a user the ranking knows nothing
+    about yet. `soonest` is the plain chronological order, the baseline, and it pages,
+    with no reasons, scores or tiers. Both say whether the user is `personalized`.
     The tag filters are OR within a parameter and AND across them, and unknown slugs
-    match nothing.
+    match nothing; a filtered ranked feed tiers its cards against the whole feed, so a
+    card's tier never depends on the filter it was found through.
 
     Paging is by keyset rather than OFFSET. The cursor carries the sort key of the last
     row returned and the next query asks for rows strictly after it. With OFFSET, an
@@ -601,16 +703,31 @@ def get_feed(
     filters = dict(categories=category, subcategories=subcategory, general_tags=tag)
     with db.connect() as conn:
         if sort == "recommended":
-            rows = ranking.ranked(conn, user["id"], db.feed_rows(conn, user["id"], **filters))
-            return {"events": [to_event_card(r) for r in rows], "next_cursor": None}
+            rows = db.feed_rows(conn, user["id"], **filters)
+            whole = db.feed_rows(conn, user["id"]) if any(filters.values()) else None
+            rows, personalized = ranking.ranked_page(conn, user["id"], rows, tier_rows=whole)
+            return _json({"events": [_feed_card(r) for r in rows], "next_cursor": None,
+                          "personalized": personalized})
         rows = db.feed_rows(conn, user["id"], limit=limit, after=after, **filters)
+        personalized = ranking.personalized(conn, user["id"])
 
     # db.feed_rows fetches limit+1. If it came back full there is another page,
     # and the extra row is not part of this one.
     has_more = len(rows) > limit
     rows = rows[:limit]
     next_cursor = cursor_codec.encode(rows[-1]["start_time"], rows[-1]["id"]) if has_more else None
-    return {"events": [to_event_card(r) for r in rows], "next_cursor": next_cursor}
+    return _json({"events": [to_event_card(r) for r in rows], "next_cursor": next_cursor,
+                  "personalized": personalized})
+
+
+@app.get("/me/taste")
+def get_my_taste(user: dict = Depends(get_current_user)):
+    """The caller's taste profile (TasteProfile, contracts/openapi.yaml): the written
+    profile the assistant reads (app/persona.py), the strongest likes and passes behind
+    the feed with where each comes from, what is popular on campus, the stated picks and
+    how active the user has been. Never the titles of their saves."""
+    with db.connect() as conn:
+        return persona.taste_profile(conn, user["id"])
 
 
 def _totals_follow(conn, user_id: int, event_id: int, before) -> None:
@@ -694,8 +811,8 @@ def get_my_profile(user: dict = Depends(get_current_user)):
 
 
 def _profile_follow(conn, user_id: int, now: datetime) -> None:
-    """The ranking totals follow a profile save (app/ranking.py profile_changed), inside
-    a savepoint like _totals_follow: the profile is stored whatever the ranking does."""
+    """The ranking hears about a profile save (app/ranking.py profile_changed), inside a
+    savepoint like _totals_follow: the profile is stored whatever the ranking does."""
     try:
         with conn.transaction():
             ranking.profile_changed(conn, user_id, now)
@@ -704,12 +821,32 @@ def _profile_follow(conn, user_id: int, now: datetime) -> None:
                          "run python -m app.ranking --rebuild", user_id)
 
 
+def _profile_conflicts(profile: dict) -> list[dict]:
+    """One 422 entry per value that is both in a field and in its less_ twin. The path
+    names its place in the less_ list, so a client that drops what a 422 names (the
+    questionnaire's Skip retries that way) keeps the "more of" pick and loses only the
+    "less of" one."""
+    errors = []
+    for field, twin in PROFILE_TWINS.items():
+        more = set(profile.get(field, ()))
+        errors += [{"path": [twin, i], "message": f"{value!r} is in both {field} and {twin}"}
+                   for i, value in enumerate(profile.get(twin, ())) if value in more]
+    return errors
+
+
 @app.put("/me/profile")
 def put_my_profile(body: dict, user: dict = Depends(get_current_user)):
-    """Replace the whole profile. The schema first (shape, lengths, spelling), like
-    ingest; then the topic slugs against the taxonomy, which a schema cannot know.
-    422 lists every problem and stores nothing. The first successful save, even of
-    {} (a skipped questionnaire), marks the account onboarded."""
+    """Replace the whole profile and return what was stored. Retired v1 text fields are
+    dropped first (PROFILE_RETIRED_FIELDS). Then the schema (shape, lengths, spelling),
+    like ingest; then what a schema cannot know: each topic slug against the taxonomy, of
+    the kind its field holds, and no value in a field and its less_ twin at once. 422
+    lists every problem and stores nothing. The first successful save, even of {} (a
+    skipped questionnaire), marks the account onboarded."""
+    retired = [key for key in PROFILE_RETIRED_FIELDS if key in body]
+    if retired:
+        # How many, never what: the words people wrote about themselves stay out of logs.
+        logger.info("profile save for user %s dropped %d retired text field(s)", user["id"], len(retired))
+        body = {key: value for key, value in body.items() if key not in retired}
     errors = []
     for err in profile_validator.iter_errors(body):
         if err.validator == "additionalProperties" and not err.absolute_path:
@@ -726,12 +863,23 @@ def put_my_profile(body: dict, user: dict = Depends(get_current_user)):
                 for i, slug in enumerate(body.get(field, [])):
                     if known.get(slug, {}).get("kind") != kind:
                         errors.append({"path": [field, i], "message": f"{slug!r} is not a {kind} slug in the taxonomy"})
+            errors += _profile_conflicts(body)
         if errors:
             raise HTTPException(status_code=422, detail=errors)
         now = datetime.now(timezone.utc)
         db.set_profile(conn, user["id"], body, now)
         _profile_follow(conn, user["id"], now)
     return body
+
+
+@app.get("/me/plans")
+def my_plans(user: dict = Depends(get_current_user)):
+    """Social's "Mine": upcoming events the caller saved (Going or Maybe) or hearted,
+    soonest first. A hidden event leaves; one an admin later marked as a duplicate stays,
+    as on GET /me/rsvps, because the user chose that row (db.MY_PLANS_SQL)."""
+    with db.connect() as conn:
+        rows = db.my_plan_rows(conn, user["id"])
+    return {"events": [to_event_card(r) for r in rows]}
 
 
 # -- friends ------------------------------------------------------------------
@@ -742,6 +890,11 @@ def put_my_profile(body: dict, user: dict = Depends(get_current_user)):
 
 def to_friend(row: dict) -> dict:
     return {"id": row["id"], "username": row["username"]}
+
+
+# db.request_friendship's reasons for having nothing to do, as the words a 409 carries:
+# the Social page shows `detail` as it is.
+FRIEND_CONFLICTS = {"already friends": "You're already friends", "already asked": "You already asked them"}
 
 
 def _user_by_username_or_404(conn, username: str) -> dict:
@@ -780,6 +933,20 @@ def list_friend_requests(user: dict = Depends(get_current_user)):
     }
 
 
+# Registered above every /friends/{username} route on purpose: FastAPI matches in
+# registration order, so a GET /friends/{username} added later cannot take "plans" for a
+# username (RESERVED_USERNAMES keeps anyone from registering it, too).
+@app.get("/friends/plans")
+def friends_plans(user: dict = Depends(get_current_user)):
+    """Social's "Friends'": upcoming, visible events at least one accepted friend is
+    going to, soonest first, each with the caller's own RSVP and heart. Going only, the
+    RSVP friends already see on cards: a friend's Maybe and hearts stay private. An event
+    the caller last marked Not for me is left out, as the feed leaves it out."""
+    with db.connect() as conn:
+        rows = db.friend_plan_rows(conn, user["id"])
+    return {"events": [to_event_card(r) for r in rows]}
+
+
 @app.post("/friends/{username}", status_code=200)
 def add_friend(username: str, user: dict = Depends(get_current_user)):
     """Ask to be friends, or accept if they already asked.
@@ -795,7 +962,7 @@ def add_friend(username: str, user: dict = Depends(get_current_user)):
         try:
             status = db.request_friendship(conn, user["id"], other["id"])
         except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc))
+            raise HTTPException(status_code=409, detail=FRIEND_CONFLICTS.get(str(exc), str(exc)))
     return {"username": other["username"], "status": status}
 
 
@@ -838,62 +1005,50 @@ def get_tags(_: dict = Depends(get_current_user)):
         "general": [{**tag(r), "group": r["tag_group"]} for r in rows if r["kind"] == "general"],
     }
 
+
 @app.post("/ask")
 def ask(body: AskRequest, user: dict = Depends(get_current_user)):
-    """One question about upcoming events, answered from retrieved chunks (app/rag.py).
-
-    Synchronous: an embeddings call, one index lookup, one chat completion, a few
-    seconds. 503 while llm-service cannot give real answers, 502 when the model
-    fails; both are final for this question (the gateway already retried).
-    """
+    """The assistant (app/assistant.py): plan, gather from the taste and question
+    channels, compose, guard. Always an AskResult: with no model behind llm-service
+    (stub, unreachable, slow, failing) the status is "no_model" and the picks come from
+    the same channels without the model's words, never a 502 or 503. 429 past the
+    per-user limit."""
     with db.connect() as conn, llm_client() as client:
-        mode = llm.gateway_mode(client)
-        if mode is None:
-            raise HTTPException(status_code=503, detail="llm-service is unreachable")
-        if mode == "stub" and not rag.ALLOW_STUB:
-            raise HTTPException(status_code=503, detail="llm-service is in stub mode; set UPSTREAM_* on it for "
-                                                        "the real model (LLM_ALLOW_STUB=true on the backend accepts "
-                                                        "placeholder answers for development)")
         try:
-            result = rag.answer(conn, client, user["id"], body.question)
-        except llm.LLMError as exc:
-            raise HTTPException(status_code=502, detail=f"the model could not answer: {exc}") from exc
-    return {"answer": result.answer, "events": [to_event_card(r) for r in result.events]}
+            return assistant.ask(conn, client, user["id"], body)
+        except assistant.RateLimited:
+            raise HTTPException(status_code=429, detail="You're asking quickly. Try again in a minute.") from None
+
+
+@app.get("/me/picks")
+def get_daily_picks(user: dict = Depends(get_current_user)):
+    """Today's daily picks as stored, re-checked against the caller's RSVPs and hearts,
+    with whether the pop-up was seen. Never calls the model: status "none" says there is
+    no set yet, and POST makes one."""
+    with db.connect() as conn:
+        return assistant.get_daily_picks(conn, user["id"])
 
 
 @app.post("/me/picks")
-def scout_picks(body: ScoutRequest | None = None, user: dict = Depends(get_current_user)):
-    """Scout's picks for today (app/scout.py): the cache, or one model call over the
-    profile and the upcoming events. 422 with an empty profile, 503 while llm-service
-    is in stub mode or unreachable, 502 when the model fails; the last two are final
-    for this request, since the gateway already retried."""
-    count = body.count if body else scout.DEFAULT_COUNT
+def make_daily_picks(body: DailyPicksRequest | None = None, user: dict = Depends(get_current_user)):
+    """Today's daily picks: the day's set, or a new one (one model call) when there is
+    none or `refresh` asks for more. Without a model, Pecking Order's top as mode
+    "fallback", not stored. 429 once today's set was remade three times."""
+    body = body or DailyPicksRequest()
     with db.connect() as conn, llm_client() as client:
-        # The profile before the gateway: an empty one is the user's to fix, and the
-        # answer should say so even on a machine with no model behind llm-service.
-        if scout.is_empty_profile(db.get_profile(conn, user["id"])):
-            raise HTTPException(status_code=422, detail="Scout needs a profile first: answer the questionnaire "
-                                                        "or fill in /profile")
-        mode = llm.gateway_mode(client)
-        if mode is None:
-            raise HTTPException(status_code=503, detail="llm-service is unreachable")
-        if mode == "stub" and not rag.ALLOW_STUB:
-            raise HTTPException(status_code=503, detail="llm-service is in stub mode; set UPSTREAM_* on it for "
-                                                        "the real model (LLM_ALLOW_STUB=true on the backend accepts "
-                                                        "placeholder answers for development)")
         try:
-            result = scout.picks(conn, client, user["id"], count)
-        except scout.EmptyProfile:
-            raise HTTPException(status_code=422, detail="Scout needs a profile first: answer the questionnaire "
-                                                        "or fill in /profile") from None
-        except llm.LLMError as exc:
-            raise HTTPException(status_code=502, detail=f"the model could not pick: {exc}") from exc
-    return {
-        "picks": [{"event": to_event_card(row), "reason": reason} for row, reason in result.picks],
-        "requested": result.requested,
-        "candidates": result.candidates,
-        "generated_at": result.generated_at.isoformat(),
-    }
+            return assistant.daily_picks(conn, client, user["id"], count=body.count, refresh=body.refresh)
+        except assistant.RefreshLimit:
+            raise HTTPException(status_code=429, detail="That's all the fresh picks for today. "
+                                                        "Come back tomorrow for more.") from None
+
+
+@app.post("/me/picks/seen", status_code=204)
+def daily_picks_seen(user: dict = Depends(get_current_user)):
+    """The pop-up was shown today. Idempotent; the first time is the one kept."""
+    with db.connect() as conn:
+        assistant.mark_seen(conn, user["id"])
+    return Response(status_code=204)
 
 
 # -- admin --------------------------------------------------------------------
@@ -1001,25 +1156,28 @@ def admin_set_tags(event_id: int, body: EventTagSet, admin: dict = Depends(requi
         _admin_event_or_404(conn, event_id)
         known = db.tag_index(conn)
 
+        # One {path, message} entry per problem, the shape the profile and ingest checks
+        # use, so the admin page's error text can name the field (frontend errors.js).
         problems = []
-        wanted = [("category", s) for s in body.categories] + \
-                 [("subcategory", s) for s in body.subcategories] + \
-                 [("general", s) for s in body.general_tags]
-        for kind, slug in wanted:
+        wanted = [("categories", i, "category", s) for i, s in enumerate(body.categories)] + \
+                 [("subcategories", i, "subcategory", s) for i, s in enumerate(body.subcategories)] + \
+                 [("general_tags", i, "general", s) for i, s in enumerate(body.general_tags)]
+        seen = set()
+        for field, i, kind, slug in wanted:
             if slug not in known:
-                problems.append(f"unknown tag {slug!r}")
+                problems.append({"path": [field, i], "message": f"unknown tag {slug!r}"})
             elif known[slug]["kind"] != kind:
-                problems.append(f"{slug!r} is a {known[slug]['kind']}, not a {kind}")
-        for slug in body.subcategories:
-            if slug in known and known[slug]["kind"] == "subcategory" \
-                    and known[slug]["parent_slug"] not in body.categories:
-                problems.append(f"subcategory {slug!r} belongs to {known[slug]['parent_slug']!r}, "
-                                "which is not one of the chosen categories")
-        slugs = [slug for _, slug in wanted]
-        if len(set(slugs)) != len(slugs):
-            problems.append("a tag is listed twice")
+                problems.append({"path": [field, i], "message": f"{slug!r} is a {known[slug]['kind']}, not a {kind}"})
+            elif kind == "subcategory" and known[slug]["parent_slug"] not in body.categories:
+                problems.append({"path": [field, i],
+                                 "message": f"subcategory {slug!r} belongs to {known[slug]['parent_slug']!r}, "
+                                            "which is not one of the chosen categories"})
+            if slug in seen:
+                problems.append({"path": [field, i], "message": f"{slug!r} is listed twice"})
+            seen.add(slug)
         if problems:
             raise HTTPException(status_code=422, detail=problems)
+        slugs = [slug for *_, slug in wanted]
 
         # Store the difference from the automatic assignment, so a later re-run
         # of the rules or the classifier changes the base and the admin's
@@ -1045,7 +1203,8 @@ def admin_clear_tags(event_id: int, _: dict = Depends(require_admin)):
 
 
 def llm_client() -> httpx.Client:
-    """The HTTP client the classifier uses. A function so tests can swap in a fake gateway."""
+    """The HTTP client for llm-service (the assistant, the daily picks, an admin's retag).
+    A function so tests can swap in a fake gateway."""
     return httpx.Client()
 
 

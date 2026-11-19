@@ -1,5 +1,6 @@
 // The implicit-signal pipeline: the dwell clock's honesty rules (pauses, the cap),
-// the queue's batching and coalescing, and the tracker's idle and tab-hide behavior.
+// the queue's batching and coalescing, and the tracker's idle, tab-hide and
+// dialog-over-the-page behavior.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSession, saveSession } from './auth.js'
 
@@ -7,6 +8,11 @@ vi.mock('./api.js', () => ({
   default: { postSignals: vi.fn(() => Promise.resolve(null)) },
   USE_MOCK: false,
 }))
+
+// Whether a dialog is open (Modal.jsx isModalOpen), set by each test. The tracker hears
+// of a change the way it does in the app: the page behind a dialog turns inert.
+const modal = vi.hoisted(() => ({ open: false }))
+vi.mock('./components/Modal.jsx', () => ({ isModalOpen: () => modal.open }))
 
 // A hand-driven IntersectionObserver: tests call FakeObserver.show/hide.
 class FakeObserver {
@@ -42,6 +48,8 @@ afterEach(() => {
   vi.useRealTimers()
   clearSession()
   delete globalThis.IntersectionObserver
+  modal.open = false
+  document.getElementById('app-root')?.remove()
 })
 
 /** Every signal posted so far, across batches. */
@@ -215,6 +223,100 @@ describe('the tracker', () => {
     await vi.advanceTimersByTimeAsync(2_000)
     FakeObserver.hide(host.firstChild)
     expect(exits).toEqual([[2_000, 2_000]])
+    await React.act(async () => root.unmount())
+  })
+})
+
+describe('under a dialog', () => {
+  // The app's root, which a Modal makes inert while it is open.
+  function appRoot() {
+    let root = document.getElementById('app-root')
+    if (!root) {
+      root = document.createElement('div')
+      root.id = 'app-root'
+      document.body.appendChild(root)
+    }
+    return root
+  }
+  async function openDialog() {
+    modal.open = true
+    appRoot().setAttribute('inert', '')
+    await vi.advanceTimersByTimeAsync(0) // the observer reports in a microtask
+  }
+  async function closeDialog() {
+    modal.open = false
+    appRoot().removeAttribute('inert')
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  function card(eventId = 7) {
+    const el = document.createElement('div')
+    appRoot().appendChild(el)
+    const exits = []
+    signals.watchCard(el, { eventId, surface: 'deck', position: 0, onExit: (ms, total) => exits.push([ms, total]) })
+    return { el, exits }
+  }
+
+  it('stops the clock while a dialog covers the card, and starts it again when it goes', async () => {
+    const { el } = card()
+    FakeObserver.show(el)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await openDialog() // the daily picks open over the deck
+    await vi.advanceTimersByTimeAsync(10_000) // the card is still "in view" to the observer
+    await closeDialog()
+    await vi.advanceTimersByTimeAsync(1_000)
+    FakeObserver.hide(el)
+    signals.flush()
+    expect(posted().find((s) => s.kind === 'dwell').ms).toBe(3_000)
+  })
+
+  it('a card that comes into view under a dialog makes its impression only once the dialog is gone', async () => {
+    await openDialog()
+    const { el } = card(8)
+    FakeObserver.show(el)
+    await vi.advanceTimersByTimeAsync(5_000)
+    signals.flush()
+    expect(posted()).toEqual([])
+    await closeDialog()
+    await vi.advanceTimersByTimeAsync(2_000)
+    FakeObserver.hide(el)
+    signals.flush()
+    const sent = posted()
+    expect(sent.filter((s) => s.kind === 'impression')).toEqual([{ event_id: 8, kind: 'impression', surface: 'deck', position: 0 }])
+    expect(sent.find((s) => s.kind === 'dwell').ms).toBe(2_000)
+  })
+
+  it('an idle user coming back under a dialog does not restart the clock', async () => {
+    const { el } = card()
+    FakeObserver.show(el)
+    await vi.advanceTimersByTimeAsync(signals.IDLE_MS + 1_000) // idle: paused at 30 s
+    await openDialog()
+    window.dispatchEvent(new Event('pointermove')) // activity inside the dialog
+    await vi.advanceTimersByTimeAsync(5_000)
+    FakeObserver.hide(el)
+    signals.flush()
+    expect(posted().find((s) => s.kind === 'dwell').ms).toBe(signals.IDLE_MS)
+  })
+
+  it('the React hook stops counting too', async () => {
+    const React = await import('react')
+    const { createRoot } = await import('react-dom/client')
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    function Card() {
+      const ref = React.useRef(null)
+      signals.useCardSignals(ref, { eventId: 9, surface: 'deck', position: 0 })
+      return React.createElement('div', { ref })
+    }
+    const host = appRoot()
+    const root = createRoot(host)
+    await React.act(async () => root.render(React.createElement(Card)))
+    FakeObserver.show(host.firstChild)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await openDialog()
+    await vi.advanceTimersByTimeAsync(8_000)
+    await closeDialog()
+    FakeObserver.hide(host.firstChild)
+    signals.flush()
+    expect(posted().find((s) => s.kind === 'dwell').ms).toBe(1_000)
     await React.act(async () => root.unmount())
   })
 })

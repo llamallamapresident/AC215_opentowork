@@ -1,37 +1,137 @@
-// Small pure helpers for turning EventCard fields into text. No React, no API.
+// Small pure helpers for turning EventCard fields into text. No React, no API. The
+// names of sources, categories and tags come from the contracts, the files the backend
+// reads too, so a label reads the same on every page and in the recommender's reasons.
+import taxonomy from '../../contracts/taxonomy.json'
+import targets from '../../contracts/fixtures/targets.json'
 
-// Readable names for the extractor's sources (contracts/fixtures/targets.json). Title-casing
-// the id gets these wrong: harvard_seas would read "Harvard Seas".
-const SOURCE_NAMES = {
-  harvard_seas: 'Harvard SEAS',
-  harvard_hbs: 'Harvard Business School',
-  harvard_gazette: 'Harvard Gazette',
-  harvard_library: 'Harvard Library',
-  harvard_ocs: 'Harvard Career Services',
-  harvard_hks: 'Harvard Kennedy School',
-  harvard_ilab: 'Harvard Innovation Labs',
-  harvard_radcliffe: 'Radcliffe Institute',
-  harvard_bkc: 'Berkman Klein Center',
-  harvard_hdsi: 'Harvard Data Science Initiative',
-  harvard_salata: 'Salata Institute',
-  harvard_countway: 'Countway Library',
-  harvard_jchs: 'Joint Center for Housing Studies',
+// --- Names ---------------------------------------------------------------------------
+
+// Each source's short `label` (contracts/fixtures/targets.json, the same names the
+// backend's ranking.source_label gives). Title-casing the id gets these wrong:
+// harvard_seas would read "Harvard Seas". Events an admin adds by hand are Yardbird's own.
+const SOURCE_LABELS = {
+  ...Object.fromEntries(targets.filter((target) => target.label).map((target) => [target.source_id, target.label])),
+  manual: 'Yardbird',
 }
 
-/** 'harvard_seas' -> 'Harvard SEAS'; unknown ids are title-cased: 'career_center' -> 'Career Center'. */
-export function prettySourceId(sourceId) {
+const CATEGORY_LABELS = Object.fromEntries(taxonomy.categories.map((category) => [category.slug, category.label]))
+
+// General tags and subcategories share one namespace in the taxonomy (no slug is both).
+// The app says "Online" wherever an event has no room (place lines, filters, the quiz), so
+// the taxonomy's "Virtual" label is shown as "Online" too.
+const UI_TAG_LABELS = { virtual: 'Online' }
+
+const TAG_LABELS = Object.fromEntries([
+  ...taxonomy.general.map((tag) => [tag.slug, UI_TAG_LABELS[tag.slug] ?? tag.label]),
+  ...taxonomy.categories.flatMap((category) => category.subcategories.map((sub) => [sub.slug, sub.label])),
+])
+
+const capitalize = (text) => (text ? text[0].toUpperCase() + text.slice(1) : text)
+
+/** 'harvard_seas' -> 'Harvard SEAS', 'manual' -> 'Yardbird'; an id with no label is
+ *  title-cased: 'career_center' -> 'Career Center'. '' for no id. */
+export function sourceLabel(sourceId) {
+  if (!sourceId) return ''
+  const id = String(sourceId)
   return (
-    SOURCE_NAMES[sourceId] ??
-    sourceId
+    SOURCE_LABELS[id] ??
+    id
       .split('_')
-      .map((word) => word[0].toUpperCase() + word.slice(1))
+      .filter(Boolean)
+      .map((word) => capitalize(word))
       .join(' ')
   )
+}
+
+/** The older name for sourceLabel, kept for the code that calls it. */
+export function prettySourceId(sourceId) {
+  return sourceLabel(sourceId)
+}
+
+/** 'arts' -> 'Arts & Culture': the taxonomy's name for a category. An unknown slug is
+ *  made readable ('food-trucks' -> 'Food trucks'); '' for none. */
+export function categoryLabel(slug) {
+  if (!slug) return ''
+  return CATEGORY_LABELS[slug] ?? capitalize(prettyTag(String(slug)))
+}
+
+/**
+ * 'food-provided' -> 'Food provided', 'film-screening' -> 'Film': the taxonomy's name for
+ * a general tag or a subcategory (a category slug gets its category name). Any other
+ * term of the taste bag reads sensibly too: 'source:harvard_seas' -> 'Harvard SEAS', a
+ * keyword or an extractor tag 'free-food' -> 'Free food'. '' for none.
+ */
+export function tagLabel(slug) {
+  if (!slug) return ''
+  const text = String(slug)
+  if (text.startsWith('source:')) return sourceLabel(text.slice('source:'.length))
+  return TAG_LABELS[text] ?? CATEGORY_LABELS[text] ?? capitalize(prettyTag(text))
+}
+
+const TAG_GROUP = Object.fromEntries(taxonomy.general.map((tag) => [tag.slug, tag.group]))
+
+/** A general tag's display group in the taxonomy ('format', 'access', 'perks', 'audience'
+ *  or 'timing'); null for anything else (a subcategory, a keyword). */
+export function tagGroup(slug) {
+  return TAG_GROUP[slug] ?? null
 }
 
 /** 'free-food' -> 'free food', for tag chips. */
 export function prettyTag(tag) {
   return tag.replace(/-/g, ' ')
+}
+
+// '@maya': a username as every page shows one (Social, search, Settings).
+const atName = (username) => `@${username}`
+
+/**
+ * Who of the user's friends is going, for a line under an event: "@maya going", "@maya
+ * and @sam going", "@maya and 2 friends going" (the first name, then a count, so a
+ * popular event never turns into a wall of usernames). Takes an EventCard (its
+ * friends_going) or the list itself; '' when none of them is going.
+ */
+export function friendsGoingText(eventOrFriends) {
+  const friends = Array.isArray(eventOrFriends) ? eventOrFriends : eventOrFriends?.friends_going
+  const names = (friends ?? []).map((friend) => friend?.username).filter(Boolean).map(atName)
+  if (names.length === 0) return ''
+  if (names.length === 1) return `${names[0]} going`
+  if (names.length === 2) return `${names[0]} and ${names[1]} going`
+  return `${names[0]} and ${names.length - 1} friends going`
+}
+
+/** "AD" for alice_demo, "M" for maya: up to two initials for an avatar, splitting a
+ *  username on underscores, dots, dashes and spaces. "?" when there is no name. */
+export function userInitials(username) {
+  const parts = String(username ?? '').split(/[\s_.-]+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('')
+}
+
+/**
+ * The words for each decision, the same on every surface (spec 4.0): the button that
+ * makes it (`action`) and the state once made (`state`). Keys are what decisionState
+ * returns. The heart's `symbol` goes before its word on a button ("♥ Interested").
+ */
+export const DECISION_LABELS = Object.freeze({
+  going: Object.freeze({ action: "I'll go", state: 'Going' }),
+  interested: Object.freeze({ action: 'Maybe', state: 'Maybe' }),
+  liked: Object.freeze({ action: 'Interested', state: 'Interested', symbol: '♥' }),
+  dismissed: Object.freeze({ action: 'Not for me', state: 'Not for me' }),
+})
+
+/** Where the user stands on an event, as a DECISION_LABELS key: 'going', 'interested'
+ *  (Maybe), 'liked' (the heart alone) or 'dismissed' (Not for me); null when undecided.
+ *  An RSVP says more than the heart that comes with it, so it wins. */
+export function decisionState(event) {
+  if (!event) return null
+  if (event.dismissed) return 'dismissed'
+  if (event.rsvp_status === 'going') return 'going'
+  if (event.rsvp_status === 'interested') return 'interested'
+  if (event.liked) return 'liked'
+  return null
 }
 
 /** 'https://www.hks.harvard.edu/events/x' -> 'hks.harvard.edu'. */
@@ -48,11 +148,15 @@ export function hostOf(url) {
 const DAY_MS = 24 * 60 * 60 * 1000
 // Shorter than this is one long day or an overnight event, not a multi-day one.
 const MULTI_DAY_MIN_MS = 20 * 60 * 60 * 1000
+// A span whose daily window (the end's clock time less the start's) is this short or
+// shorter is a series of sessions, not one event running for days (eventSpan).
+const SERIES_SESSION_MAX_MIN = 90
+const minuteOfDay = (d) => d.getHours() * 60 + d.getMinutes()
 
 export const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const isMidnight = (d) => d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0
-const shortDate = (d) => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
-const clock = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+// 23:59, the other way some calendars write "until the end of the day".
+const isEndOfDay = (d) => d.getHours() === 23 && d.getMinutes() === 59
 
 /** "Friday, May 15", with the year added when the range crosses into another one. */
 function longDate(d, withYear = false) {
@@ -72,17 +176,47 @@ function longDate(d, withYear = false) {
  * Oct 16 00:00 is a single day. Multi-day means the last day is after the first and it
  * runs at least 20 hours, so an overnight party is not one. The extractor's
  * normalize.is_multi_day applies the same rule and tags those events `multi-day`.
+ *
+ * Listings are not always tidy: an end at or before the start (a calendar that repeats
+ * the start) says nothing, so `end` is null then, and midnight to 23:59 is all day.
+ *
+ * A series of short sessions written as one span is not multi-day: the extractor's
+ * dedupe.py merges a run of gallery talks (tagged `exhibition`) from the first talk's
+ * start to the last one's end, and some calendars list a webinar series the same way.
+ * Such a span passes the rule above, but each day's window, the end's clock time less
+ * the start's, is short (Thu 12:30 to Wed 13:00 is 30 minutes a day, where an exhibition
+ * open 10 to 5 is seven hours and one with no hours is whole days). So a timed span whose
+ * daily window is over 0 and at most 90 minutes is `series`: one session (`end` is the
+ * first session's end), with more dates `until` its last day (`last`), shown as
+ * "Thu Nov 19 · 12:30–1 PM" and Recurring rather than "Multi-day · 2 weeks".
+ * normalize.is_multi_day still tags it `multi-day`; nothing here reads that tag.
  */
 export function eventSpan(event) {
   const start = new Date(event.start_time)
-  const end = event.end_time ? new Date(event.end_time) : null
+  const given = event.end_time ? new Date(event.end_time) : null
+  let end = given && given > start ? given : null
   const tags = event.tags ?? []
-  const allDay = tags.includes('all-day') || (isMidnight(start) && (!end || isMidnight(end)))
+  const allDay = tags.includes('all-day') || (isMidnight(start) && (!end || isMidnight(end) || isEndOfDay(end)))
   const last = end ? (isMidnight(end) && end > start ? new Date(end.getTime() - 1) : end) : start
   // Round: a day that crosses a daylight saving change is 23 or 25 hours long.
   const days = Math.round((startOfDay(last) - startOfDay(start)) / DAY_MS) + 1
-  const multiDay = Boolean(end) && end - start >= MULTI_DAY_MIN_MS && days > 1
-  return { start, end, last, allDay, multiDay, days: multiDay ? days : 1 }
+  let multiDay = Boolean(end) && end - start >= MULTI_DAY_MIN_MS && days > 1
+  let until = null
+  if (multiDay && !allDay) {
+    const window = minuteOfDay(end) - minuteOfDay(start)
+    if (window > 0 && window <= SERIES_SESSION_MAX_MIN) {
+      multiDay = false
+      until = startOfDay(last)
+      end = new Date(start.getTime() + window * 60_000)
+    }
+  }
+  return { start, end, last, allDay, multiDay, series: until !== null, until, days: multiDay ? days : 1 }
+}
+
+/** True for a series of short sessions listed as one span (eventSpan `series`), or one
+ *  the extractor collapsed to its next date (tagged `recurring`): more dates follow. */
+export function isRecurring(event) {
+  return eventSpan(event).series || (event.tags ?? []).includes('recurring')
 }
 
 /** True for exhibitions, festivals, conferences: events that span several days (eventSpan). */
@@ -108,11 +242,11 @@ export function splitByRunning(events, now = new Date()) {
   return { running, upcoming }
 }
 
-/** "until Sun, Mar 21" or "Sat, Oct 24 – Sun, Oct 25": a multi-day event's dates, for short lists. */
+/** "until Sun Mar 21" or "Sat Oct 24 – Sun Oct 25": a multi-day event's dates, for short lists. */
 export function formatRange(event, now = new Date()) {
   const span = eventSpan(event)
-  if (span.start <= now) return `until ${shortDate(span.last)}`
-  return `${shortDate(span.start)} – ${shortDate(span.last)}`
+  if (span.start <= now) return `until ${dayName(span.last, now)}`
+  return `${dayName(span.start, now)} – ${dayName(span.last, now)}`
 }
 
 /** "4 days", "3 weeks", "About 10 months": how long a multi-day event runs. */
@@ -124,35 +258,42 @@ export function formatDuration(days) {
 
 /**
  * The date line on a tile. Always shows the end when there is one:
- *   "Thu, Oct 15 · 9:00 AM – 10:30 AM"   timed
- *   "Thu, Oct 15 · All day"              one whole day
- *   "Tue, Oct 13 – Fri, Oct 16"          several days
- *   "Ongoing · until Sun, Mar 21"        several days, already started
+ *   "Thu Oct 15 · 9–10:30 AM"     timed (clock times as compactTimeRange writes them)
+ *   "Thu Oct 15 · All day"        one whole day
+ *   "Tue Oct 13 – Fri Oct 16"     several days
+ *   "Ongoing · until Sun Mar 21"  several days, already started
+ * The year is added to a date that is not in `now`'s year.
  */
 export function formatWhen(event, now = new Date()) {
   const span = eventSpan(event)
+  // A series whose listed session is over: its next date is somewhere before `until`.
+  if (span.series && span.end <= now) return `More dates until ${dayName(span.until, now)}`
   if (span.multiDay) {
-    if (span.start < now) return `Ongoing · until ${shortDate(span.last)}`
-    return `${shortDate(span.start)} – ${shortDate(span.last)}`
+    if (span.start < now) return `Ongoing · until ${dayName(span.last, now)}`
+    return `${dayName(span.start, now)} – ${dayName(span.last, now)}`
   }
-  if (span.allDay) return `${shortDate(span.start)} · All day`
-  const time = span.end ? `${clock(span.start)} – ${clock(span.end)}` : clock(span.start)
-  return `${shortDate(span.start)} · ${time}`
+  if (span.allDay) return `${dayName(span.start, now)} · All day`
+  return `${dayName(span.start, now)} · ${compactTimeRange(span.start, span.end)}`
 }
 
-/** The panel's date block: { main, sub }. */
-export function formatWhenLong(event) {
+/** The panel's date block: { main, sub }. The year is in `main` when it is not this one. */
+export function formatWhenLong(event, now = new Date()) {
   const span = eventSpan(event)
   if (span.multiDay) {
-    const crossesYear = span.start.getFullYear() !== span.last.getFullYear()
-    const hours = span.allDay ? 'all day' : `starts ${clock(span.start)}, ends ${clock(span.end)}`
+    const withYear = span.start.getFullYear() !== span.last.getFullYear() || span.start.getFullYear() !== now.getFullYear()
+    const hours = span.allDay ? 'all day' : `starts ${clockTime(span.start)}, ends ${clockTime(span.end)}`
     return {
-      main: `${longDate(span.start, crossesYear)} – ${longDate(span.last, crossesYear)}`,
+      main: `${longDate(span.start, withYear)} – ${longDate(span.last, withYear)}`,
       sub: `${formatDuration(span.days)} · ${hours}`,
     }
   }
-  if (span.allDay) return { main: longDate(span.start), sub: 'All day' }
-  return { main: longDate(span.start), sub: formatTimeRange(event.start_time, event.end_time) }
+  const main = longDate(span.start, span.start.getFullYear() !== now.getFullYear())
+  if (span.allDay) return { main, sub: 'All day' }
+  const hours = compactTimeRange(span.start, span.end)
+  if (span.series && span.end <= now) {
+    return { main: `More dates until ${longDate(span.until, span.until.getFullYear() !== now.getFullYear())}`, sub: `${hours} · the first was ${dayName(span.start, now)}` }
+  }
+  return { main, sub: span.series ? `${hours} · more dates until ${dayName(span.until, now)}` : hours }
 }
 
 /** '2026-10-15': a day in the viewer's time zone, as the By date view names its days. */
@@ -205,31 +346,21 @@ export function groupByDay(events, now = new Date()) {
     .sort((a, b) => (a.key === 'now' ? -1 : b.key === 'now' ? 1 : a.day - b.day))
     .map(({ key, day, events: list }) => {
       const offset = Math.round((day - today) / DAY_MS)
-      let title = longDate(day)
+      // "Tuesday, April 27, 2027": a day in another year says which.
+      const date = longDate(day, day.getFullYear() !== today.getFullYear())
+      let title = date
       let subtitle = null
       if (key === 'now') [title, subtitle] = ['Happening now', 'Started earlier, still running']
-      else if (offset === 0) [title, subtitle] = ['Today', longDate(day)]
-      else if (offset === 1) [title, subtitle] = ['Tomorrow', longDate(day)]
+      else if (offset === 0) [title, subtitle] = ['Today', date]
+      else if (offset === 1) [title, subtitle] = ['Tomorrow', date]
       return { key, day: key === 'now' ? today : day, title, subtitle, events: [...list].sort(byStart) }
     })
 }
 
-/** "FC" for "Fall Career Fair": up to two initials, for the thumbnail fallback. */
-export function initials(title) {
-  return title
-    .split(/\s+/)
-    .filter((word) => /^[A-Za-z0-9]/.test(word))
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join('')
-}
-
-/** "11:00 AM – 3:00 PM", or just the start when there is no end. */
+/** "11 AM–3 PM", or just the start when there is no end: compactTimeRange, the one style
+ *  every page writes times in. Kept for the code that calls it by this name. */
 export function formatTimeRange(startIso, endIso) {
-  const opts = { hour: 'numeric', minute: '2-digit' }
-  const start = new Date(startIso).toLocaleTimeString(undefined, opts)
-  if (!endIso) return start
-  return `${start} – ${new Date(endIso).toLocaleTimeString(undefined, opts)}`
+  return compactTimeRange(startIso, endIso)
 }
 
 /** { month: 'OCT', day: 14 } for the little calendar chip. */
@@ -377,17 +508,15 @@ export function icsFileName(event) {
   return `${slug || 'event'}.ics`
 }
 
-/** "Wed, Oct 14 · 11:00 AM", in the viewer's time zone. The admin tables use it. */
-export function formatDateLine(iso) {
+/** "Wed Oct 14 · 11 AM", in the viewer's time zone. The admin tables use it. */
+export function formatDateLine(iso, now = new Date()) {
   const d = new Date(iso)
-  const date = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-  return `${date} · ${time}`
+  return `${dayName(d, now)} · ${clockTime(d)}`
 }
 
 /**
  * The day as event apps say it: "Today", "Tomorrow", the bare weekday within the
- * next six days ("Friday"), then "Fri, Nov 13" (with the year only when it is not
+ * next six days ("Friday"), then "Fri Nov 13" (with the year only when it is not
  * this year). Compared on calendar days in the viewer's time zone.
  */
 export function relativeDay(iso, now = new Date()) {
@@ -398,43 +527,161 @@ export function relativeDay(iso, now = new Date()) {
   if (diff === 0) return 'Today'
   if (diff === 1) return 'Tomorrow'
   if (diff > 1 && diff <= 6) return d.toLocaleDateString(undefined, { weekday: 'long' })
-  const opts = { weekday: 'short', month: 'short', day: 'numeric' }
-  if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric'
-  return d.toLocaleDateString(undefined, opts)
+  return dayName(d, now)
 }
 
+// --- Clock times: one style on every page ---------------------------------------------
+// "7 PM", "7:30 PM", "7:30–9 PM", "9 AM–2 PM" where the viewer's locale uses AM/PM, and
+// "19:00", "19:30–21:00" where it uses a 24-hour clock. Minutes only when they are not
+// :00, the meridiem once when both ends share it, an unspaced en dash, and a no-break
+// space before AM/PM so a narrow line never leaves "PM" alone on the next one.
+
+let twelveHours = null
 /** Whether the viewer's locale tells time with AM/PM (true) or on a 24-hour clock. */
 export const usesTwelveHours = () =>
-  new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 !== false
+  (twelveHours ??= new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 !== false)
+
+const pad2 = (n) => String(n).padStart(2, '0')
+const NBSP = ' '
+
+function clockParts(d) {
+  const h = d.getHours()
+  const m = d.getMinutes()
+  const hour = h % 12 || 12
+  return { text: m ? `${hour}:${pad2(m)}` : `${hour}`, half: h >= 12 ? 'PM' : 'AM' }
+}
+
+/** "7 PM", "7:30 AM", or "19:00" on a 24-hour clock: one time, written the way the ends
+ *  of compactTimeRange are. Takes an ISO string or a Date. */
+export function clockTime(value, { hour12 = usesTwelveHours() } = {}) {
+  const d = new Date(value)
+  if (!hour12) return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  const p = clockParts(d)
+  return `${p.text}${NBSP}${p.half}`
+}
 
 /**
- * "12–1 PM", "7:30–9 PM", "9 AM–2 PM", or "7 PM" with no end: minutes only when
- * they are not :00, the meridiem once when both ends share it. On a 24-hour
- * locale it is "14:00–16:00" instead, as the viewer expects.
+ * "12–1 PM", "7:30–9 PM", "9 AM–2 PM", or "7 PM" with no end; "14:00–16:00" on a
+ * 24-hour locale. An end at or before the start says nothing, so only the start shows
+ * (some listings repeat the start as the end). Takes ISO strings or Dates.
  */
 export function compactTimeRange(startIso, endIso, { hour12 = usesTwelveHours() } = {}) {
-  if (!hour12) {
-    const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    const s = hm(new Date(startIso))
-    return endIso ? `${s}–${hm(new Date(endIso))}` : s
-  }
-  const part = (d) => {
-    const h = d.getHours()
-    const m = d.getMinutes()
-    const hour = h % 12 || 12
-    return { text: m ? `${hour}:${String(m).padStart(2, '0')}` : `${hour}`, half: h >= 12 ? 'PM' : 'AM' }
-  }
-  const s = part(new Date(startIso))
-  if (!endIso) return `${s.text} ${s.half}`
-  const e = part(new Date(endIso))
-  return s.half === e.half ? `${s.text}–${e.text} ${s.half}` : `${s.text} ${s.half}–${e.text} ${e.half}`
+  const start = new Date(startIso)
+  const end = endIso ? new Date(endIso) : null
+  if (!end || !(end > start)) return clockTime(start, { hour12 })
+  if (!hour12) return `${clockTime(start, { hour12 })}–${clockTime(end, { hour12 })}`
+  const s = clockParts(start)
+  const e = clockParts(end)
+  return s.half === e.half ? `${s.text}–${e.text}${NBSP}${s.half}` : `${s.text}${NBSP}${s.half}–${e.text}${NBSP}${e.half}`
 }
 
 /** The deck's date block: a calendar tile plus "Friday · 12–1 PM" (or "· All day"). */
 export function deckWhen(event, now = new Date(), opts = {}) {
   const span = eventSpan(event)
   const tile = monthDay(event.start_time)
-  if (span.multiDay) return { tile, line: formatWhen(event, now) }
+  if (span.multiDay || (span.series && span.end <= now)) return { tile, line: formatWhen(event, now) }
   if (span.allDay) return { tile, line: `${relativeDay(event.start_time, now)} · All day` }
-  return { tile, line: `${relativeDay(event.start_time, now)} · ${compactTimeRange(event.start_time, event.end_time, opts)}` }
+  return { tile, line: `${relativeDay(event.start_time, now)} · ${compactTimeRange(span.start, span.end, opts)}` }
+}
+
+// Calendar days from `now`'s day to `d`'s, in the viewer's time zone (a day across a
+// daylight saving change is 23 or 25 hours long, hence the rounding).
+const daysFrom = (now, d) => Math.round((startOfDay(d) - startOfDay(now)) / DAY_MS)
+
+// Made once each: a Catalog list formats a few hundred dates per render.
+const DAY_NAME = {}
+const dayFormat = (withYear) =>
+  (DAY_NAME[withYear] ??= new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(withYear ? { year: 'numeric' } : {}),
+  }))
+
+/** "Sat Nov 21" (in the viewer's locale's order, without its commas), with the year
+ *  when it is not `now`'s: the one short date every page writes. */
+function dayName(d, now) {
+  return dayFormat(d.getFullYear() !== now.getFullYear())
+    .formatToParts(d)
+    .filter((part) => part.type !== 'literal')
+    .map((part) => part.value)
+    .join(' ')
+}
+
+/** "Today", "Tomorrow", or "Sat Nov 21". */
+function shortDay(d, now) {
+  const offset = daysFrom(now, d)
+  if (offset === 0) return 'Today'
+  if (offset === 1) return 'Tomorrow'
+  return dayName(d, now)
+}
+
+/**
+ * When an event starts, in a few words, for cards and the daily picks:
+ *   "Today · 6 PM", "Tomorrow · 9:30 AM", "Sat Nov 21 · 2 PM"   timed (clockTime)
+ *   "Sat Nov 21 · All day"                                    one whole day
+ *   "Sat Nov 21 – Mon Nov 23", "Until Sun Nov 22"              several days
+ * In the viewer's time zone and clock (12 or 24 hours, as their locale has it).
+ */
+export function whenShort(event, now = new Date()) {
+  const span = eventSpan(event)
+  if (span.series && span.end <= now) return `Until ${dayName(span.until, now)}`
+  if (span.multiDay) {
+    if (span.start <= now) return `Until ${dayName(span.last, now)}`
+    return `${shortDay(span.start, now)} – ${dayName(span.last, now)}`
+  }
+  const day = shortDay(span.start, now)
+  return span.allDay ? `${day} · All day` : `${day} · ${clockTime(span.start)}`
+}
+
+/**
+ * How soon, as a nudge beside the date: "Starts in 25 min", "Starts in 2 hours" (later
+ * today), "Tomorrow", "In 3 days", "In 2 weeks"; "Happening now" once it has begun and
+ * until it ends (a timed event with no end counts as an hour long), "Ended" after.
+ */
+export function timeUntil(event, now = new Date()) {
+  const span = eventSpan(event)
+  if (span.start <= now) {
+    const end = span.end ?? (span.allDay ? new Date(startOfDay(span.start).getTime() + DAY_MS) : new Date(span.start.getTime() + HOUR_MS))
+    if (end > now) return 'Happening now'
+    return span.series ? 'More dates to come' : 'Ended'
+  }
+  const days = daysFrom(now, span.start)
+  if (days === 0) {
+    const minutes = Math.round((span.start - now) / 60_000)
+    if (minutes < 1) return 'Starting now'
+    if (minutes < 60) return `Starts in ${minutes} min`
+    const hours = Math.round(minutes / 60)
+    return `Starts in ${hours} ${hours === 1 ? 'hour' : 'hours'}`
+  }
+  if (days === 1) return 'Tomorrow'
+  if (days < 14) return `In ${days} days`
+  return `In ${Math.round(days / 7)} weeks`
+}
+
+/**
+ * An event already under way, in a few words, for cards and the panel; null before it
+ * starts. A timed event: "Just started" (under 10 minutes), "Started 25 min ago",
+ * "Started 2h ago", with " · until 8:30 PM" when its end is known; an all-day or
+ * multi-day event that is on: "Happening now"; "Ended" once its end has passed (a timed
+ * event with no end is taken to run on). A series between sessions is null: its next
+ * date is not known yet. In the viewer's time zone and clock (clockTime).
+ */
+export function underWay(event, now = new Date()) {
+  const span = eventSpan(event)
+  if (span.start > now) return null
+  if (span.allDay || span.multiDay) {
+    const end = span.multiDay ? span.end : new Date(startOfDay(span.last).getTime() + DAY_MS)
+    return end > now ? 'Happening now' : 'Ended'
+  }
+  if (span.end && span.end <= now) return span.series ? null : 'Ended'
+  const minutes = Math.floor((now - span.start) / 60_000)
+  const ago = minutes < 10 ? 'Just started' : minutes < 60 ? `Started ${minutes} min ago` : `Started ${Math.floor(minutes / 60)}h ago`
+  return span.end ? `${ago} · until ${clockTime(span.end)}` : ago
+}
+
+/** True while the event is on (underWay says something other than "Ended"). */
+export function isUnderWay(event, now = new Date()) {
+  const text = underWay(event, now)
+  return text !== null && text !== 'Ended'
 }

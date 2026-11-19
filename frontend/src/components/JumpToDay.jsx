@@ -1,61 +1,33 @@
-// "Jump to a day": a button that opens a month calendar. Each day with events shows how
-// many (after the current search and filters) under its date and can be picked; the rest
-// are dimmed. Picking one hands
-// its key ('2026-10-24') to `onJump`; Catalog then shows By date and scrolls to it.
-import { useMemo, useState } from 'react'
-import Dropdown from './Dropdown.jsx'
-import { CalendarIcon, ChevronIcon } from './icons.jsx'
-import { dayKey, groupByDay, monthGrid } from '../format.js'
+// A month calendar for picking one day, Sunday first. Each day with events shows how many
+// under its date (with the page's other filters applied; filters.js eventsPerDay, the
+// rule the date presets and the list use, so an exhibition counts on each day it is open)
+// and can be picked; the rest are dimmed. Catalog's When menu and its filter sheet use it: picking a day narrows the
+// list and the map to that day (?when=2026-11-21).
+//
+//   <MonthCalendar counts={Map('2026-11-21' -> 4)} selected="2026-11-21" onPick={key => …} />
+//
+// It opens on the selected day's month, else this one, and pages between this month and
+// the last month with events.
+import { useState } from 'react'
+import { ChevronIcon } from './icons.jsx'
+import { dayKey, monthGrid } from '../format.js'
 
 const WEEKDAYS = Array.from({ length: 7 }, (_, i) =>
   new Date(2026, 0, 4 + i).toLocaleDateString(undefined, { weekday: 'narrow' }), // Jan 4 2026 is a Sunday
 )
 
-/** `events` are the tiles Catalog shows (filtered, no multi-day). */
-export default function JumpToDay({ events, onJump }) {
-  // How many events each day has, by day key. "Happening now" counts toward today.
-  const counts = useMemo(() => {
-    const today = dayKey(new Date())
-    const map = new Map()
-    for (const group of groupByDay(events)) {
-      const key = group.key === 'now' ? today : group.key
-      map.set(key, (map.get(key) ?? 0) + group.events.length)
-    }
-    return map
-  }, [events])
+const monthsFrom = (from, to) => (to.getFullYear() - from.getFullYear()) * 12 + to.getMonth() - from.getMonth()
+const dateOf = (key) => new Date(`${key}T12:00:00`)
 
-  const label = (
-    <>
-      <CalendarIcon />
-      Jump to day
-      <ChevronIcon />
-    </>
-  )
-
-  return (
-    <Dropdown label={label} ariaLabel="Jump to a day" buttonClassName="btn btn-small toolbar-button" align="right" menuClassName="calendar-menu">
-      {(close) => (
-        <MonthCalendar
-          counts={counts}
-          onPick={(key) => {
-            close()
-            onJump(key)
-          }}
-        />
-      )}
-    </Dropdown>
-  )
-}
-
-function MonthCalendar({ counts, onPick }) {
+export default function MonthCalendar({ counts, onPick, selected = null }) {
   const today = new Date()
   const todayKey = dayKey(today)
   const keys = [...counts.keys()].sort()
-  const last = keys.length ? new Date(`${keys[keys.length - 1]}T12:00:00`) : today
+  const last = keys.length ? dateOf(keys[keys.length - 1]) : today
   // Months are numbered from now: 0 is this month. Never before this month or after the
-  // last month with events.
-  const [offset, setOffset] = useState(0)
-  const maxOffset = (last.getFullYear() - today.getFullYear()) * 12 + last.getMonth() - today.getMonth()
+  // last month with events (or the picked day's month).
+  const maxOffset = Math.max(monthsFrom(today, last), selected ? monthsFrom(today, dateOf(selected)) : 0)
+  const [offset, setOffset] = useState(() => (selected ? Math.max(0, Math.min(maxOffset, monthsFrom(today, dateOf(selected)))) : 0))
   const shown = new Date(today.getFullYear(), today.getMonth() + offset, 1)
   const weeks = monthGrid(shown.getFullYear(), shown.getMonth())
   const title = shown.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
@@ -79,7 +51,7 @@ function MonthCalendar({ counts, onPick }) {
         </button>
       </div>
 
-      <div className="month-grid" role="grid" aria-label={title} key={`grid-${title}`}>
+      <div className="month-grid" role="group" aria-label={title} key={`grid-${title}`}>
         {WEEKDAYS.map((d, i) => (
           <span key={`wd-${i}`} className="weekday" aria-hidden="true">
             {d}
@@ -90,12 +62,14 @@ function MonthCalendar({ counts, onPick }) {
           const key = dayKey(date)
           const count = counts.get(key) ?? 0
           const label = date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+          const isSelected = key === selected
           return (
             <button
               key={key}
               type="button"
-              className={`day${count ? ' day-has' : ''}${key === todayKey ? ' day-today' : ''}`}
-              disabled={!count}
+              className={`day${count ? ' day-has' : ''}${key === todayKey ? ' day-today' : ''}${isSelected ? ' cat-day-selected' : ''}`}
+              disabled={!count && !isSelected}
+              aria-pressed={isSelected}
               aria-label={count ? `${label}, ${count} ${count === 1 ? 'event' : 'events'}` : `${label}, no events`}
               title={count ? `${count} ${count === 1 ? 'event' : 'events'}` : undefined}
               onClick={() => onPick(key)}
@@ -108,10 +82,10 @@ function MonthCalendar({ counts, onPick }) {
       </div>
 
       <div className="month-foot">
-        <button type="button" className="link-button" disabled={!keys.length} onClick={() => onPick(todayKey)}>
+        <button type="button" className="link-button" disabled={!counts.get(todayKey)} onClick={() => onPick(todayKey)}>
           Today
         </button>
-        <span className="muted">Numbers: events that day, with your filters.</span>
+        <span className="muted">Numbers: events on that day</span>
       </div>
     </div>
   )

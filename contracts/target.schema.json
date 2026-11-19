@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/llamallamapresident/opentowork/contracts/target.schema.json",
   "title": "Target",
-  "description": "One page or site the extractor reads. fixtures/targets.json is an array of these, and it is the format the crawler emits. The crawler only has to fill the first five fields; the rest are optional extractor hints with defaults.",
+  "description": "One page or site the extractor reads. fixtures/targets.json is an array of these, and it is the format the crawler emits. The crawler only has to fill the first five fields; the rest are optional: extractor hints with defaults, and the display label.",
   "type": "object",
   "properties": {
     "source_id": {
@@ -44,6 +44,12 @@
     "name": {
       "type": "string",
       "description": "Human-readable name of the source, for logs and docs."
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "Short display name of the source, the one users see on cards, filters, reasons and the written profile: \"Harvard SEAS\". The backend (ranking.source_label) and the frontend (format.js sourceLabel) both read it from fixtures/targets.json, so the two never name a source differently. Optional because the crawler cannot know it; a reviewer adds it when accepting a target, and every target in fixtures/targets.json has one (extractor/tests/test_targets_file.py)."
     },
     "fetch": {
       "type": "string",

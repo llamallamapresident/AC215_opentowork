@@ -29,6 +29,14 @@ def make_event(days_from_now: float) -> dict:
     }
 
 
+@pytest.fixture(autouse=True)
+def no_common_tags(monkeypatch):
+    """Which tags ride on most upcoming events (ranking.common_tags, never a reason)
+    depends on whatever else the test database holds at the moment; pinned to none here,
+    so the reasons these tests read are the cards' own."""
+    monkeypatch.setattr(ranking, "common_tags", lambda conn: frozenset())
+
+
 @pytest.fixture
 def events():
     """events(days_from_now, *keywords) inserts one event carrying those keywords and
@@ -146,7 +154,7 @@ def test_engagement_lifts_an_event_and_the_totals_check_out(client, auth, events
 
 def test_a_dwell_report_is_never_believed_past_the_cap(client, auth, events):
     e = events(1, "jazz")
-    post_signals(client, auth, {"event_id": e, "kind": "dwell", "ms": 7_200_000, "surface": "catalog"})
+    post_signals(client, auth, {"event_id": e, "kind": "dwell", "ms": 7_200_000, "surface": "deck"})
     uid = user_id(client, auth)
     with db.connect() as conn:
         row = conn.execute("SELECT ms FROM event_signals WHERE user_id = %s AND event_id = %s", (uid, e)).fetchone()
@@ -268,6 +276,21 @@ def test_cards_say_why_they_were_recommended(client, auth, other_auth, events, m
     # The plain clock order carries no marks.
     soonest = feed_cards(client, auth, sort="soonest")
     assert all(card["reason"] is None and card["reasons"] == [] for card in soonest if card["id"] in set(events.ids))
+
+
+def test_the_crowd_and_discount_tables_are_read_once_until_they_change(events):
+    """Both only change at the nightly pass, so a process keeps them; a change to either
+    table, a pass or a hand edit, is seen on the next read."""
+    with db.connect() as conn:
+        ranking.clear_caches()
+        pop, sim = ranking.population(conn), ranking.similarity(conn)
+        assert ranking.population(conn) is pop and ranking.similarity(conn) is sim
+        conn.execute("INSERT INTO population_tastes (tag_slug, taste, as_of) VALUES (%s, 0.3, now())",
+                     (PREFIX + "cached",))
+        assert ranking.population(conn) is not pop and ranking.population(conn)[PREFIX + "cached"] == 0.3
+        conn.execute("DELETE FROM population_tastes WHERE tag_slug = %s", (PREFIX + "cached",))
+        assert PREFIX + "cached" not in ranking.population(conn)
+        assert ranking.similarity(conn) is sim
 
 
 def test_offline_pass_builds_the_population_prior_for_new_users(client, auth, other_auth, events):

@@ -1,6 +1,6 @@
 # 0007 — Why a card is here: reasons, the clock, the neighbours, and an honest simulator
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by 0008 (2026-11-18): a score gains a fourth part, the friends going (`friends_bonus`); the reasons gain `profile` ("You picked …", since 0008's review amendments "You asked for …") and `friends`; ranked cards carry their `score` and a match tier; `pecking.diversify` and `explore_strength` are deleted (the exploration rows below name them as they were), `pecking.has_evidence` (W + Wi > 0, picks entered) now decides who gets the crowd's spread, and the crowd's exploration slot reads "Popular on campus"
 - **Date:** 2026-11-05
 - **Owner:** Russell
 - **Affects:** `recommender/pecking.py`, `backend/app/ranking.py` (migration 0015: `tag_similarity`, `user_neighbours`), `contracts/openapi.yaml` (`EventCard.reasons`, `CardReason`, two new `reason` kinds), `frontend/` (the deck's "why this card?" sheet), `synthetic/` (the harness and its report)

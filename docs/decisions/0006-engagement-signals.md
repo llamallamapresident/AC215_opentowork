@@ -1,6 +1,6 @@
 # 0006 — Engagement signals, the learned ladder, and the population prior
 
-- **Status:** Accepted (amended 2026-11-02: the swipe page shipped as "Flit", was renamed **Discover**, and became the landing page at `/`; the old grid is **Catalog** at `/catalog`; the wire surface names became `deck` and `catalog`, describing the surface's shape so page renames never break stored signal rows)
+- **Status:** Accepted (amended 2026-11-02: the swipe page shipped as "Flit", was renamed **Discover**, and became the landing page at `/`; the old grid is **Catalog** at `/catalog`; the wire surface names became `deck` and `catalog`, describing the surface's shape so page renames never break stored signal rows). Exploration amended by 0007 (`pecking.vary` replaced `diversify` on the feed) and 0008 (2026-11-18: `diversify` and `explore_strength` deleted; `pecking.has_evidence` decides between the spread and the user's own order, the facet is the card's primary category, and the crowd's slot says "Popular on campus"). Which signals count as evidence amended by review round 2 (2026-11-18): looks on a list are logged, not counted (the amendments at the end)
 - **Date:** 2026-11-02
 - **Owner:** Russell (building on Austin's Pecking Order, PRs from `austin/recommender-contracts`)
 - **Affects:** `contracts/openapi.yaml` (`POST /signals`), `recommender/` (`engagement.py`, `pecking.py`), `backend/` (`app/signals.py`, `app/ranking.py`, migration 0012), `frontend/` (`src/signals.js`, the Flit page, instrumented tiles and panel), `docker-compose.yml` (`ranker`), `k8s/58-ranker.yaml`, `synthetic/`
@@ -54,3 +54,25 @@ exist.
 - The implicit values are honest predictions only as long as the explicit
   outcomes keep arriving; if explicit actions died out entirely, the fit would
   have nothing to anchor on. Flit's low-friction actions are the mitigation.
+
+## Review amendments (2026-11-18)
+
+Review round 2 of the 2026-11-18 revamp (decision 0008) found a student whose stated
+"Less of: Career" was outvoted by Catalog left on screen. The table above records the
+decision as first made; where the two differ, this section is current.
+
+| | Amendment |
+|---|---|
+| Looks on a list are not evidence (amends "Signals" and "The ladder is learned") | An `impression` or `dwell` from a surface that shows many cards at once, in an order the user did not pick (`catalog`, Catalog's tiles; `list`, Social's plans; `multiday`, the retired strip page), is written to `event_signals` but never folded into `pair_signals`, so it never reaches the totals (`signals.is_evidence`; `ranking.LIST_SURFACES`, `LOOK_KINDS`, `EVIDENCE_SQL`). On a list the dwell clock runs for every tile on screen at once, and the default order is by date, so where a card sat is not what the user chose to look at. Everything else counts from any surface: `detail` and `link` (the panel's opens and link clicks are what Catalog teaches the feed) and `pass` (which only the deck sends). The deck's impressions and dwell still count: one card holds the screen there. The engagement fit reads the same rule (`FIT_SQL`), and `engagement.implicit` now values a pair that has only an open or a link, which used to need an impression |
+| Old data follows the rule | `ranking.rebuild` (so `--rebuild`, the nightly `--offline` and every profile save) first re-derives `pair_signals` from the raw log under the rule (`signals.recount`): a pair whose signals are all looks on a list loses its row, every other pair gets the sums a batch would have written. The raw log keeps everything, as before |
+| Exploration (amends "Exploration") | A user whose only signals are looks on a list has no evidence (`has_evidence`), so their feed stays on the crowd's category spread until they open a card, follow a link, look at deck cards or decide. The crowd's slot now takes only an event at least three people saved, and the newcomer slot only a category with at least three cards left (0008's review amendments) |
+
+Evidence. A replay of the reviewer's case through the API (16 Catalog tiles, 14 of them
+career events, each with an impression and two 25-second dwells): under the old rule the
+career taste went from −0.53 (the stated pick) to +0.30, with 7 career events in the
+first ten cards and none saying "You asked for fewer career events"; under the new rule
+it stays at −0.53, no career event is in the first ten, and all 82 career cards carry
+that reason. On the persona harness the deck users' ordering is unchanged (mean AP
+0.4042 either way), and the reviewer's own account lost the 10 career events it had in
+its first 20 cards. `backend/tests/test_feed_trust.py` covers it (leaving Catalog on
+screen never outvotes a Less of pick; opening a card still counts; a rebuild recounts).

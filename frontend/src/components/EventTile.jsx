@@ -1,37 +1,60 @@
-// One row in Catalog or My list: thumbnail left (with a corner icon when the event is on
-// the user's list: a check for I'm Going, a star for Maybe I'll Go, named again in words beside
-// the heart), then the date line (with its end, or the
-// date range of a multi-day event), title, organizer and place, as many tags as fit on
-// one line, and a footer with badges, the I'm interested heart, and one action button.
+// One row in Catalog's list: thumbnail left (with a corner icon when the user has said
+// they are going, a check, or Maybe, a star), then the date line (with its end, or the
+// date range of a multi-day event; "Started 25 min ago · until 8 PM" once it is under
+// way, format.js underWay), title, organizer and place (the place alone when it names
+// the organizer; on phones each on its own line, so the place is never cut to "Harvard
+// A…"), the friends going, as many of its tags as fit on one line (Recurring first for
+// a series of sessions, format.js isRecurring), and a footer: its match badge (Top pick,
+// Good match: only once the recommender has tiers for the user, `showMatch`), its
+// category, Multi-day, and the decisions in the words of format.js
+// DECISION_LABELS: Maybe (when set, a button that takes it back), the ♥ Interested heart
+// and I'll go (styles.css .btn-go, the one look of I'll go everywhere).
 //
-// Every tile has the heart and an I'm Going toggle (pressed again, it undoes); a Maybe I'll Go
-// badge, when set, is a button that undoes it too; mode="mine"
-// adds Remove. Each reports the event's new state through onChange: the updated card, or
-// null to remove it.
-// The heart is on every tile and flips at once; it flips back if the call fails.
+// Each decision reports the event's new state through onChange: the updated card. The
+// heart flips at once and back if the call fails, and a failure is worded as the
+// panel words it (EventPanel decisionError), never as the backend's own text.
+// decisions.js publishes every change, so the deck and Social see it too.
 //
 // Clicking anywhere on the tile opens the detail panel by adding ?event=<id> to the
-// current URL, keeping its other parameters (sort=date). The title is the real link and
-// is stretched over the tile with CSS; the button is lifted above it so it does not also
-// open the panel. Each tile carries a view-transition-name, so layout changes animate it
-// (motion.js).
+// current URL, keeping its other parameters. The title is the real link and is stretched
+// over the tile with CSS; the buttons are lifted above it so they do not also open the
+// panel. Each tile carries a view-transition-name near the screen, so layout changes
+// animate it (motion.js), and reports what was seen (signals.js) on `surface` at
+// `position`, its place in the list as shown.
 import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import Thumbnail from './Thumbnail.jsx'
-import { eventPlace, eventSpan, formatDuration, formatWhen, prettySourceId, prettyTag } from '../format.js'
-import { CheckIcon, HeartIcon, StarIcon } from './icons.jsx'
-import { mustGo, removeFromList, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
+import FriendsGoing from './FriendsGoing.jsx'
+import { decisionError } from './EventPanel.jsx'
+import {
+  DECISION_LABELS,
+  categoryLabel,
+  eventPlace,
+  eventSpan,
+  formatDuration,
+  formatWhen,
+  isRecurring,
+  prettySourceId,
+  prettyTag,
+  tagGroup,
+  underWay,
+} from '../format.js'
+import { CheckIcon, HeartIcon, SparkleIcon, StarIcon } from './icons.jsx'
+import { mustGo, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import { tileTransitionName, useNearViewport } from '../motion.js'
 import { celebrate } from '../celebrate.js'
 import { useCardSignals } from '../signals.js'
+import { TIER_BADGES, TIER_TITLES, chipLabel } from '../filters.js'
+import '../styles/catalog.css'
 
-// Said by the date line or the badge already.
-const TAGS_SHOWN_ELSEWHERE = new Set(['multi-day', 'all-day'])
+// Said by the date line or the badges already.
+const SAID_ELSEWHERE = new Set(['multi-day', 'all-day'])
+const L = DECISION_LABELS
 
 // The icon on the thumbnail's corner for each rsvp_status.
 const STATUS = {
-  going: { label: "I'm Going!", Icon: CheckIcon },
-  interested: { label: "Maybe I'll Go", Icon: StarIcon },
+  going: { label: L.going.state, Icon: CheckIcon },
+  interested: { label: L.interested.state, Icon: StarIcon },
 }
 
 /** The thumbnail's corner icon. Keyed by status, so a change replays its pop-in. */
@@ -45,7 +68,19 @@ export function StatusIcon({ status }) {
   )
 }
 
-export default function EventTile({ event, onChange, mode = 'catalog', active = false, surface = 'catalog', position }) {
+/** The chips on a tile: Recurring first for a series (`recurring`), then its
+ *  subcategories and general tags by their taxonomy names (without the timing ones the
+ *  date line says, nor Online when the place says it), else the extractor's tags. */
+function tileTags(event, place, recurring) {
+  const first = recurring ? [{ key: 'recurring', label: 'Recurring' }] : []
+  const said = (slug) => tagGroup(slug) === 'timing' || (slug === 'virtual' && place?.online)
+  const tagged = [...(event.subcategories ?? []), ...(event.general_tags ?? []).filter((slug) => !said(slug))]
+  if (tagged.length > 0) return [...first, ...[...new Set(tagged)].map((slug) => ({ key: slug, label: chipLabel(slug) }))]
+  const own = (event.tags ?? []).filter((tag) => !SAID_ELSEWHERE.has(tag) && !(recurring && tag === 'recurring'))
+  return [...first, ...own.map((tag) => ({ key: tag, label: prettyTag(tag) }))]
+}
+
+export default function EventTile({ event, onChange, active = false, surface = 'catalog', position, showMatch = false }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const location = useLocation()
@@ -56,8 +91,14 @@ export default function EventTile({ event, onChange, mode = 'catalog', active = 
 
   const organizer = event.organizer ?? prettySourceId(event.source_id)
   const place = eventPlace(event)
+  // "Harvard Art Museums · Harvard Art Museums" says it twice: the place alone then.
+  const placeNamesOrganizer = Boolean(place && !place.online && organizer && place.name.toLowerCase().includes(organizer.toLowerCase()))
   const span = eventSpan(event)
-  const tags = (event.tags ?? []).filter((tag) => !TAGS_SHOWN_ELSEWHERE.has(tag))
+  const live = span.multiDay ? null : underWay(event)
+  const recurring = !span.multiDay && isRecurring(event)
+  const tags = tileTags(event, place, recurring)
+  const category = event.category ?? 'other'
+  const tier = showMatch ? TIER_BADGES[event.match] : null
   const params = new URLSearchParams(location.search)
   params.set('event', event.id)
 
@@ -69,7 +110,7 @@ export default function EventTile({ event, onChange, mode = 'catalog', active = 
       onChange(await decision(event)) // the page swaps in the updated event
       if (from) celebrate(from, 'going')
     } catch (err) {
-      setError(err.message)
+      setError(decisionError(err))
     } finally {
       setBusy(false)
     }
@@ -82,7 +123,7 @@ export default function EventTile({ event, onChange, mode = 'catalog', active = 
       await toggleInterest(event)
     } catch (err) {
       onChange(event)
-      setError(err.message)
+      setError(decisionError(err))
     }
   }
 
@@ -102,37 +143,57 @@ export default function EventTile({ event, onChange, mode = 'catalog', active = 
         <StatusIcon status={event.rsvp_status} />
       </div>
       <div className="tile-body">
-        <p className="tile-date">{formatWhen(event)}</p>
+        <p className="tile-date">
+          {live && live !== 'Ended' ? (
+            <>
+              <span className="live">{live}</span>
+              {span.allDay && ' · All day'}
+            </>
+          ) : (
+            formatWhen(event)
+          )}
+        </p>
         <h3 className="tile-title">
           <Link to={{ search: `?${params}` }} className="tile-link" viewTransition>
             {event.title}
           </Link>
         </h3>
         <p className="tile-where">
-          {organizer}
-          {place && ' · '}
+          {!placeNamesOrganizer && <span className="tile-org">{organizer}</span>}
+          {place && !placeNamesOrganizer && (
+            <span className="tile-sep" aria-hidden="true">
+              {' · '}
+            </span>
+          )}
           {/* Lifted above the tile's link (styles.css), so it opens the map, not the panel. */}
           {place?.href ? (
             <a className="tile-place" href={place.href} target="_blank" rel="noopener noreferrer" title={place.online ? 'Open the event page' : 'Open in Google Maps'}>
               {place.name}
             </a>
           ) : (
-            place?.name
+            place && <span className="tile-place-text">{place.name}</span>
           )}
         </p>
+        <FriendsGoing event={event} compact className="cat-tile-friends" />
         {tags.length > 0 && (
           // One line; chips that do not fit are hidden by the overflow (styles.css .tile-tags).
           <ul className="tile-tags" aria-label="Tags">
             {tags.map((tag) => (
-              <li key={tag} className="tag">
-                {prettyTag(tag)}
+              <li key={tag.key} className={`tag${tag.key === 'recurring' ? ' tag-recurring' : ''}`}>
+                {tag.label}
               </li>
             ))}
           </ul>
         )}
         <div className="tile-foot">
+          {tier && (
+            <span className={`cat-tier cat-tier-${event.match}`} title={TIER_TITLES[event.match]}>
+              {event.match === 'top' && <SparkleIcon size={11} />}
+              {tier}
+            </span>
+          )}
+          <span className={`badge badge-${category} cat-badge-type`}>{categoryLabel(category)}</span>
           {span.multiDay && <span className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</span>}
-          {event.category && <span className={`badge badge-${event.category}`}>{event.category}</span>}
           {error && <span className="error small">{error}</span>}
           {/* Marked Not for me: dimmed, and Undo instead of the actions, until the user
               leaves the page (useEventList.js). */}
@@ -144,50 +205,45 @@ export default function EventTile({ event, onChange, mode = 'catalog', active = 
               </button>
             </span>
           ) : (
-            // Fixed order, so nothing shifts when a status changes: the Maybe I'll Go badge
-            // (when set) appears to the left, the heart and I'm Going keep their places.
+            // Fixed order, so nothing shifts when a status changes: the Maybe badge (when
+            // set) appears to the left, the heart and I'll go keep their places.
             <span className="tile-actions">
-              {/* Maybe I'll Go is set from the panel; here it can be taken back, like I'm Going. */}
+              {/* Maybe is set from the panel; here it can be taken back, like Going. */}
               {event.rsvp_status === 'interested' && (
                 <button
                   type="button"
                   className="status-label status-label-interested"
                   aria-pressed="true"
-                  title="Maybe I'll Go. Click to undo."
+                  title={`${L.interested.state}. Click to take it back.`}
                   onClick={() => run(undoMightGo)}
                   disabled={busy}
                 >
                   <StarIcon size={13} />
-                  Maybe I'll Go
+                  {L.interested.state}
                 </button>
               )}
               <button
                 type="button"
                 className={`icon-btn heart${event.liked ? ' on' : ''}`}
                 aria-pressed={Boolean(event.liked)}
-                aria-label="I'm interested"
-                title={event.liked ? 'Interested. Click to take it back.' : "I'm interested: show me more like this"}
+                aria-label={L.liked.action}
+                title={event.liked ? `${L.liked.state}. Click to take it back.` : `${L.liked.action}: show me more like this`}
                 onClick={interest}
               >
                 <HeartIcon filled={event.liked} />
               </button>
-              {/* A toggle: I'm Going, then again to undo it. Same width either way. */}
+              {/* A toggle: I'll go, then again to undo it. Same width either way. */}
               <button
                 type="button"
-                className={`btn btn-small must-go${going ? ' on' : ''}`}
+                className={`btn btn-small btn-go cat-go${going ? ' on' : ''}`}
                 aria-pressed={going}
-                title={going ? "I'm Going! Click again to undo." : "I'll Go! Save it to My list as going"}
+                title={going ? `${L.going.state}. Click again to take it back.` : `${L.going.action}: save it to your plans`}
                 onClick={(e) => (going ? run(undoMustGo) : run(mustGo, e.currentTarget))}
                 disabled={busy}
               >
                 {going && <CheckIcon size={13} />}
-                {going ? "I'm Going!" : "I'll Go!"}
+                {going ? L.going.state : L.going.action}
               </button>
-              {mode === 'mine' && (
-                <button type="button" className="btn btn-small btn-ghost" onClick={() => run(removeFromList)} disabled={busy}>
-                  Remove
-                </button>
-              )}
             </span>
           )}
         </div>

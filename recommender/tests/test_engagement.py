@@ -42,6 +42,14 @@ def test_never_shown_says_nothing():
     assert value == 0.0 and confidence == 0.0
 
 
+def test_an_open_or_a_link_counts_without_an_impression():
+    """The backend keeps no impression for a card seen on a list (its place there is not
+    the user's choice), but opening the card or following its link still says something."""
+    opened, confidence = engagement.implicit({"details": 1})
+    assert confidence > 0 and opened > val(impressions=1)
+    assert engagement.implicit({"links": 1})[0] > opened
+
+
 def test_rank_never_buys_credit_at_serve_time():
     top = val(impressions=1, dwell_ms=10_000, rank=0)
     deep = val(impressions=1, dwell_ms=10_000, rank=25)

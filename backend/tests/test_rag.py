@@ -1,11 +1,12 @@
-"""The RAG pipeline (app/chunking.py, app/rag.py) and POST /ask, against a fake gateway.
+"""The RAG pipeline (app/chunking.py, app/rag.py), against a fake gateway.
 
 The fake embeds text as a normalised bag of words hashed into 768 dimensions,
 so cosine similarity is real: a question that shares words with one event's
 chunk lands nearest to that chunk. That is enough to test the flow end to end
-(chunk, embed, store, retrieve, answer) without a model or a key.
+(chunk, embed, store, retrieve, answer) without a model or a key. POST /ask is
+the assistant now (tests/test_assistant.py); retrieve_among() below is its
+question channel.
 """
-import hashlib
 import json
 import math
 import re
@@ -15,18 +16,23 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
-from app import chunking, db, llm, main, rag
+from app import chunking, db, llm, rag
 
 DIM = 768
 
 
 # --- a fake llm-service ---------------------------------------------------------------
 
+# Each word its own dimension, in the order words are first seen. Hashed slots let a
+# header word that changes with the clock (a minute, a weekday) collide with a question's
+# word now and then, which made "the only similar event" assertions flaky.
+SLOTS: dict[str, int] = {}
+
+
 def bag_of_words_vector(text: str) -> list[float]:
     vector = [0.0] * DIM
     for word in re.findall(r"[a-z0-9]+", text.lower()):
-        slot = int(hashlib.md5(word.encode("utf-8")).hexdigest(), 16) % DIM
-        vector[slot] += 1.0
+        vector[SLOTS.setdefault(word, len(SLOTS) % DIM)] += 1.0
     norm = math.sqrt(sum(x * x for x in vector)) or 1.0
     return [x / norm for x in vector]
 
@@ -273,7 +279,7 @@ def test_prune_drops_hidden_and_past_events(ingest, clean_index):
     assert chunks_of(visible) and not chunks_of(hidden) and not chunks_of(past)
 
 
-# --- retrieval and the answer ------------------------------------------------------------------
+# --- retrieval and the one-shot answer -------------------------------------------------------------
 
 def test_retrieval_finds_the_event_that_shares_the_words(ingest, clean_index):
     film, robots = ingest(
@@ -283,18 +289,18 @@ def test_retrieval_finds_the_event_that_shares_the_words(ingest, clean_index):
     gateway = fake_gateway()
     embed(gateway, [film, robots])
     client, calls = gateway
+    question = "robotics workshop with free pizza"
     with db.connect() as conn:
-        result = rag.answer(conn, client, None, "robotics workshop with free pizza", mode="vector")
-    assert [r["id"] for r in result.retrieved][:2] == [robots, film]
-    assert result.retrieved[0]["score"] > result.retrieved[1]["score"]
-    assert "Robotics workshop" in result.retrieved[0]["matched_chunk"]
-    assert result.cited_ids == [robots] and [r["id"] for r in result.events] == [robots]
-    assert result.answer == f"Try event {robots}."
+        rows, usage, model = rag.retrieve_for(conn, client, None, question, mode="vector")
+    assert [r["id"] for r in rows][:2] == [robots, film]
+    assert rows[0]["score"] > rows[1]["score"]
+    assert "Robotics workshop" in rows[0]["matched_chunk"]
+    assert model == "fake-embedding" and usage["prompt_tokens"] == 10
+    text, cited, _, chat_model, retries = rag.generate(client, question, rows)
+    assert cited == [robots] and text == f"Try event {robots}." and chat_model == "fake-chat" and retries == 0
     prompt = calls["chat"][-1]["messages"][-1]["content"]
-    assert f"### id {robots}" in prompt and f"### id {film}" in prompt and "robotics workshop with free pizza" in prompt
+    assert f"### id {robots}" in prompt and f"### id {film}" in prompt and question in prompt
     assert calls["chat"][-1]["response_format"]["json_schema"]["schema"] == rag.ANSWER_SCHEMA
-    assert result.models == {"embedding": "fake-embedding", "chat": "fake-chat"}
-    assert result.retrieval == "vector"
 
 
 # --- full-text search and hybrid -------------------------------------------------------------
@@ -318,11 +324,10 @@ def test_fts_matches_any_telling_word_without_a_model_call(ingest, clean_index):
     client, calls = fake_gateway()
     with db.connect() as conn:
         # Most of these words appear nowhere; one that does is enough (OR, not AND).
-        result = rag.answer(conn, client, None, "any hands-on robotics thing next week?", mode="fts")
-    assert [r["id"] for r in result.retrieved] == [robots]
+        rows, usage, model = rag.retrieve_for(conn, client, None, "any hands-on robotics thing next week?", mode="fts")
+    assert [r["id"] for r in rows] == [robots]
     assert calls["embeddings"] == [], "full-text search embeds nothing"
-    assert result.cited_ids == [robots] and result.retrieval == "fts"
-    assert result.models["embedding"] is None
+    assert usage == {} and model is None
 
 
 def test_fts_query_drops_filler_and_stop_words():
@@ -355,13 +360,29 @@ def test_fts_ranks_a_title_match_above_a_passing_mention(ingest, clean_index):
     assert [r["id"] for r in rows] == [titled, mention]
 
 
-def test_fts_with_no_match_says_so_without_calling_chat(ingest, clean_index):
+def test_the_command_line_says_when_nothing_matches_without_calling_chat(ingest, clean_index, capsys):
     (event_id,) = ingest(make_event())
     embed(fake_gateway(), [event_id])
     client, calls = fake_gateway()
     with db.connect() as conn:
-        result = rag.answer(conn, client, None, "underwater basket weaving", mode="fts")
-    assert result.answer == rag.NOTHING_MATCHED and result.events == [] and calls["chat"] == []
+        assert rag._print_ask(conn, client, "underwater basket weaving", "fts") == 0
+    out = capsys.readouterr().out
+    assert "retrieved 0 event(s) by fts" in out and rag.NOTHING_MATCHED in out and calls["chat"] == []
+
+
+def test_the_command_line_retrieves_by_the_mode_it_was_given(ingest, clean_index, capsys):
+    """It once overwrote the retrieval mode with the gateway's ("proxy")."""
+    film, robots = ingest(
+        make_event(title="Documentary night", description="A screening followed by a reception."),
+        make_event(title="Robotics workshop", description="Build a robot arm; free pizza afterwards."),
+    )
+    embed(fake_gateway(), [film, robots])
+    client, calls = fake_gateway()
+    with db.connect() as conn:
+        assert rag._print_ask(conn, client, "robotics", "fts") == 0
+    out = capsys.readouterr().out
+    assert "full-text query: 'robot'" in out and "by fts (ts_rank" in out and calls["embeddings"] == []
+    assert f"cited: [{robots}]" in out
 
 
 def test_vector_falls_back_to_fts_when_the_question_cannot_be_embedded(ingest, clean_index):
@@ -372,9 +393,9 @@ def test_vector_falls_back_to_fts_when_the_question_cannot_be_embedded(ingest, c
     embed(fake_gateway(), [film, robots])
     client, calls = fake_gateway(embed_status=429)
     with db.connect() as conn:
-        result = rag.answer(conn, client, None, "robotics", mode="vector")
-    assert [r["id"] for r in result.retrieved] == [robots]
-    assert result.cited_ids == [robots], "still answered, from full-text search"
+        rows, usage, model = rag.retrieve_for(conn, client, None, "robotics", mode="vector")
+    assert [r["id"] for r in rows] == [robots], "still found, by full-text search"
+    assert model is None and len(calls["embeddings"]) == 1, "no retry here"
 
 
 def test_daily_copies_of_one_event_come_back_once_as_the_soonest(ingest, clean_index):
@@ -413,63 +434,77 @@ def test_hybrid_finds_what_either_side_finds(ingest, clean_index):
     embed(fake_gateway(), [film, robots])
     client, calls = fake_gateway()
     with db.connect() as conn:
-        result = rag.answer(conn, client, None, "robotics workshop", mode="hybrid")
-    assert [r["id"] for r in result.retrieved][0] == robots
+        rows, _, _ = rag.retrieve_for(conn, client, None, "robotics workshop", mode="hybrid")
+    assert [r["id"] for r in rows][0] == robots
     assert len(calls["embeddings"]) == 1, "hybrid embeds the question once"
-    assert result.retrieval == "hybrid"
 
 
-def test_empty_index_answers_without_calling_chat(clean_index):
+def test_the_command_line_says_when_the_index_is_empty(clean_index, capsys):
     client, calls = fake_gateway()
     with db.connect() as conn:
-        result = rag.answer(conn, client, None, "anything?")
-    assert result.answer == rag.NOTHING_INDEXED and result.events == [] and calls["chat"] == []
+        assert rag.index_is_empty(conn)
+        assert rag._print_ask(conn, client, "anything?", "vector") == 0
+    assert rag.NOTHING_INDEXED in capsys.readouterr().out and calls["chat"] == []
 
 
-def test_ask_route(client, auth, ingest, clean_index, monkeypatch):
+# --- retrieval among chosen events: the assistant's question channel -------------------------------
+
+def test_retrieval_among_events_ranks_only_those_events(ingest, clean_index, monkeypatch):
+    film, robots, robot_film = ingest(
+        make_event(title="Documentary night", description="A screening followed by a reception."),
+        make_event(title="Robotics workshop", description="Build a robot arm; robotics club."),
+        make_event(title="Robot film festival", description="Films about robotics."),
+    )
+    embed(fake_gateway(), [film, robots, robot_film])
+    client, calls = fake_gateway()
+    monkeypatch.setattr(rag, "MATCH_QUANTILE", 0.0)  # the floor has its own test below
+    with db.connect() as conn:
+        rows, how = rag.retrieve_among(conn, client, "robotics workshop", [film, robot_film], mode="vector")
+        assert how == "vector" and [r["id"] for r in rows] == [robot_film], "the workshop was not among them"
+        assert "Robot film festival" in rows[0]["content"] and rows[0]["score"] > 0
+        assert rag.retrieve_among(conn, client, "robotics", [], mode="vector") == ([], "none")
+        assert rag.retrieve_among(conn, client, "   ", [film], mode="vector") == ([], "none")
+    assert [e["input"] for e in calls["embeddings"]] == [["robotics workshop"]]
+
+
+def test_only_events_closer_than_most_count_as_matching(ingest, clean_index, monkeypatch):
+    ids = ingest(make_event(title="Robotics workshop", description="robotics robotics robotics"),
+                 make_event(title="Robotics and dance", description="An evening of movement."),
+                 *[make_event(title=f"Pottery {i}", description="Clay, wheels and glaze.") for i in range(5)])
+    embed(fake_gateway(), ids)
+    client, _ = fake_gateway()
+    with db.connect() as conn:
+        found, _ = rag.retrieve_among(conn, client, "robotics", ids, mode="vector")
+        # Of seven, the 0.85 quantile lies between the second-closest and the closest.
+        assert [r["id"] for r in found] == [ids[0]], "only the best of seven clears the 0.85 quantile"
+        everything, _ = rag.retrieve_among(conn, client, "robotics", ids, mode="vector", top=10)
+        monkeypatch.setattr(rag, "MATCH_QUANTILE", 0.0)
+        similar, _ = rag.retrieve_among(conn, client, "robotics", ids, mode="vector")
+    assert everything == found
+    assert [r["id"] for r in similar] == ids[:2], "with no floor, every event similar at all; none of the pottery"
+
+
+def test_retrieval_among_events_falls_back_to_words(ingest, clean_index):
     film, robots = ingest(
         make_event(title="Documentary night", description="A screening followed by a reception."),
         make_event(title="Robotics workshop", description="Build a robot arm; free pizza afterwards."),
     )
     embed(fake_gateway(), [film, robots])
-    # A fresh client per request: the route closes the one it is handed.
-    monkeypatch.setattr(main, "llm_client", lambda: fake_gateway()[0])
-
-    assert client.post("/ask", json={"question": "robots?"}).status_code == 401
-    assert client.post("/ask", json={"question": ""}, headers=auth).status_code == 422
-    assert client.post("/ask", json={"q": "robots?"}, headers=auth).status_code == 422
-
-    response = client.post("/ask", json={"question": "robotics workshop with free pizza"}, headers=auth)
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["answer"] == f"Try event {robots}."
-    assert [e["id"] for e in body["events"]] == [robots]
-    card = body["events"][0]
-    assert card["title"] == "Robotics workshop" and card["rsvp_status"] == "none" and card["liked"] is False
-    assert "categories" in card and "tags" in card, "a full EventCard, like /feed"
-
-    # The user's own state rides along, like on the feed.
-    client.post(f"/events/{robots}/rsvp", json={"status": "going"}, headers=auth)
-    again = client.post("/ask", json={"question": "robotics workshop with free pizza"}, headers=auth).json()
-    assert again["events"][0]["rsvp_status"] == "going"
+    client, calls = fake_gateway(embed_status=502)
+    with db.connect() as conn:
+        rows, how = rag.retrieve_among(conn, client, "robotics", [film, robots], mode="vector", timeout=2)
+        assert how == "fts" and [r["id"] for r in rows] == [robots]
+        assert rag.retrieve_among(conn, client, "robotics", [film], mode="fts") == ([], "fts")
+        hybrid, how = rag.retrieve_among(conn, fake_gateway()[0], "robotics workshop", [film, robots], mode="hybrid")
+    assert how == "hybrid" and hybrid[0]["id"] == robots
+    assert len(calls["embeddings"]) == 1, "the failed embedding is not retried"
 
 
-def test_ask_refuses_stub_mode_and_reports_model_failures(client, auth, ingest, clean_index, monkeypatch):
-    (event_id,) = ingest(make_event())
-    monkeypatch.setattr(rag, "ALLOW_STUB", False)
-    monkeypatch.setattr(main, "llm_client", lambda: fake_gateway(mode="stub")[0])
-    response = client.post("/ask", json={"question": "anything?"}, headers=auth)
-    assert response.status_code == 503 and "stub mode" in response.json()["detail"]
-
-    embed(fake_gateway(), [event_id])
-    monkeypatch.setattr(main, "llm_client", lambda: fake_gateway(chat_status=502)[0])
-    response = client.post("/ask", json={"question": "anything?"}, headers=auth)
-    assert response.status_code == 502 and "502" in response.json()["detail"]
-
-    def handler(request):
-        raise httpx.ConnectError("refused")
-    monkeypatch.setattr(main, "llm_client", lambda: httpx.Client(transport=httpx.MockTransport(handler)))
-    assert client.post("/ask", json={"question": "anything?"}, headers=auth).status_code == 503
+def test_chunk_body_drops_the_repeated_header():
+    row = {"id": 1, "source_id": "x", "title": "T", "description": "The talk itself.", "start_time": datetime.now(timezone.utc)}
+    (chunk,) = chunking.chunk_event(row)
+    assert rag.chunk_body(chunk) == "The talk itself."
+    assert rag.chunk_body(chunking.event_header(row)) == ""
 
 
 def test_embed_client_checks_the_dimension():

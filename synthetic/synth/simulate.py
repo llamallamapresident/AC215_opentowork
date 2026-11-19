@@ -255,8 +255,8 @@ def _rank(policy: str, user: SynthUser, upcoming: list[Event], day: int, now: da
     if policy in ("population", "static"):
         # Both rank everyone by the same crowd table. population's table is
         # recomputed at the offline pass; static's is whatever it started with,
-        # forever. Neither has personal totals, so the exploration pass runs at
-        # full strength, exactly what a user with no history gets in production.
+        # forever. Neither has personal totals, so the exploration pass is the
+        # crowd's category spread, exactly what a user with no history gets in production.
         totals = pecking.Totals()
         tastes = pecking.Tastes(totals, population=pop)
     else:
@@ -269,14 +269,15 @@ def _rank(policy: str, user: SynthUser, upcoming: list[Event], day: int, now: da
         # with no evidence gets slots in proportion to the crowd's tastes (spread);
         # one with evidence gets variety over what each card's score rests on
         # (vary, on the cards' attribution); and every fifth card near the top is a
-        # newcomer. bag[0] is the event's category.
+        # newcomer. bag[0] is the event's category, as the backend's facet is the
+        # category the card shows. Simulated users have no profile and no friends, so
+        # the backend's stated picks and friends' term are nothing here.
         facet = lambda r: by_id[r["id"]].bag[0]  # noqa: E731
         crowd_scores: dict[int, float] = {}
         if pop:
             crowd_tastes = pecking.Tastes(pecking.Totals(), population=pop)
             crowd_scores = {r["id"]: pecking.score(r["tags"], crowd_tastes, similarity) for r in ranked}
-        strength = pecking.explore_strength(totals)
-        if strength >= 1.0:
+        if not pecking.has_evidence(totals):
             typical: dict[str, float] = {}
             if crowd_scores:
                 total: dict[str, float] = {}

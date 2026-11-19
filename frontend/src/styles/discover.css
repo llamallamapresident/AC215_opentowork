@@ -1,0 +1,191 @@
+/* Discover's newer rules (pages/Discover.jsx), after styles.css's deck section, which
+   still draws the cards themselves. Everything here is .deck2-: the toast over the deck,
+   friends on the cards, the why box's kinds and details, the loading card and the
+   empty states. The deck's art and everything over it keep their dark palette in both
+   themes (white text, dark glass); the empty and error states sit on the page and use
+   its tokens. */
+
+/* The deck plus what floats over it. */
+.deck2-wrap { position: relative; }
+
+/* The toast's stage: over the whole deck, framed exactly like a card (the slide's
+   padding, the card's width and height caps), so the toast sits just above the ✕ and ♥
+   of whichever card is in view, on every screen size. It never takes a click itself. */
+.deck2-stage {
+  position: absolute; inset: 0; z-index: 6; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; padding: 10px 16px;
+}
+.deck2-stage-card { position: relative; width: min(100%, 560px); height: 100%; max-height: 780px; }
+.deck2-toast-slot {
+  position: absolute; left: 10px; right: 10px; bottom: 82px;
+  display: flex; justify-content: center;
+}
+.deck2-toast {
+  --heart: #ff5c7a; /* the dark palette's heart, as on the cards */
+  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  padding: 5px 5px 5px 14px; border-radius: 999px;
+  font-size: 14px; font-weight: 600; white-space: nowrap; color: #fff;
+  background: rgba(10, 11, 13, 0.88); backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  animation: deck2-toast-in 220ms var(--ease) both;
+}
+.deck2-toast :focus-visible { outline-color: #fff; }
+.deck2-toast-text { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; min-width: 0; }
+.deck2-toast-text svg { flex: none; }
+/* The state, then the event's title, cut to the room the buttons leave. */
+.deck2-toast-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deck2-toast-title { font-weight: 500; color: rgba(255, 255, 255, 0.78); }
+.deck2-toast-btn, .deck2-toast-link { flex: none; }
+.deck2-toast-liked svg { color: var(--heart); }
+.deck2-toast-going svg { color: #9fe3bf; }
+.deck2-toast-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.1); color: #fff;
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  transition: background-color var(--quick) ease;
+}
+.deck2-toast-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.deck2-toast-go { background: var(--crimson); border-color: var(--crimson); }
+.deck2-toast-go:hover { background: var(--crimson-hover); }
+.deck2-toast-link {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 6px 12px;
+  border-radius: 999px; font-size: 13px; color: #fff;
+}
+.deck2-toast-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+@keyframes deck2-toast-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@media (pointer: coarse) {
+  .deck2-toast-btn, .deck2-toast-link { min-height: 44px; }
+}
+/* Phones keep the offer and the event's name and drop the link (Social is one tab
+   away in the bar below). */
+@media (max-width: 600px) {
+  .deck2-toast-optional { display: none; }
+}
+
+/* An event already under way (format.underWay): a crimson chip with a softly pulsing dot
+   beside the date chip, "Started 25 min ago", "Happening now". */
+.deck2-live {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
+  font-size: 13px; font-weight: 700; color: #fff; background: rgba(165, 28, 48, 0.88); backdrop-filter: blur(6px);
+}
+.deck2-live i { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: deck2-live-pulse 1.6s ease-in-out infinite; }
+.deck2-live-ended { background: rgba(0, 0, 0, 0.45); }
+.deck2-live-ended i { display: none; }
+@keyframes deck2-live-pulse { 50% { opacity: 0.35; } }
+
+/* A failed refresh over the deck from earlier (RefreshNotice), in the toast's band while
+   no toast is there, in the toast's dark glass (it sits over the card's art). */
+.deck2-status { position: absolute; left: 10px; right: 10px; bottom: 82px; display: flex; justify-content: center; }
+.deck2-status .refresh-notice {
+  pointer-events: auto; margin: 0; color: rgba(255, 255, 255, 0.86);
+  background: rgba(10, 11, 13, 0.88); border-color: rgba(255, 255, 255, 0.18); backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  flex-wrap: nowrap; border-radius: 16px; /* Retry stays beside the words when they wrap */
+}
+.deck2-status .refresh-notice > span { min-width: 0; line-height: 1.3; }
+.deck2-status .refresh-notice-retry { flex: none; }
+.deck2-status .refresh-notice-retry { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.deck2-status .refresh-notice-retry:hover { background: rgba(255, 255, 255, 0.24); }
+.deck2-status :focus-visible { outline-color: #fff; }
+
+/* The "Tuned for you" cue, over the card in view and under its chips (which may wrap
+   to two rows on a phone), whatever the screen's height. */
+.deck2-notice { position: absolute; left: 0; right: 0; top: 108px; height: 0; }
+.deck-tuned.deck2-tuned { position: absolute; top: 0; z-index: auto; white-space: nowrap; }
+
+/* Every card keeps a band free above the ✕ and ♥ for the toast (the actions' 86px plus
+   the toast's row), so the toast never covers the footnote or the tags and nothing on
+   the card moves when it comes and goes. */
+.deck2-wrap .deck-body { margin-bottom: 142px; }
+
+/* Who is going, under the organizer and place: friends by face and name, else the
+   headcount. White on the card's dark art; each avatar's ring is the dark glass. */
+.deck2-social { display: flex; align-items: center; min-height: 26px; margin: -4px 0 12px; }
+.deck2-friends {
+  --avatar-ring: rgba(12, 13, 16, 0.85);
+  font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.94);
+}
+.deck2-going {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.88);
+}
+
+/* The footnote: up to two lines (an assistant's sentence is longer than a reason), a
+   mark for its kind, and a tap area 44px tall around the 20px line (12px above and
+   below, invisible, so the card's layout does not move). */
+.deck2-why-trigger { position: relative; align-items: flex-start; text-align: left; }
+.deck2-why-trigger svg { margin-top: 2px; }
+.deck2-why-trigger::after { content: ""; position: absolute; inset: -12px -8px; }
+.deck2-why-text {
+  min-width: 0; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+.deck2-why-trigger:hover .deck2-why-text { text-decoration: underline; text-underline-offset: 3px; }
+
+/* The why box: each term's sign, its kind's mark, its words with where they come from
+   beneath, and its dots. It scrolls inside the card when the terms run long. */
+.deck2-why { max-height: calc(100% - 130px); overflow-y: auto; overscroll-behavior: contain; }
+.deck2-why .deck-why-list { gap: 9px; }
+.deck2-why-item { grid-template-columns: 12px 14px minmax(0, 1fr) auto; align-items: start; }
+.deck2-why-icon { display: inline-flex; justify-content: center; padding-top: 2px; color: rgba(255, 255, 255, 0.78); }
+.deck2-why-item.held .deck2-why-icon { color: #f0a0a0; }
+.deck2-why-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.deck2-why-detail { font-size: 12px; line-height: 1.35; color: rgba(255, 255, 255, 0.64); }
+.deck2-why-item .deck-why-dots { padding-top: 6px; }
+
+/* The details sheet: dark enough that the card's own title does not ghost through it. */
+.deck2-wrap .deck-details { background: rgba(10, 11, 13, 0.9); }
+
+/* A card outside the few around the one in view: its art only (Discover.jsx WINDOW_*). */
+.deck2-placeholder { pointer-events: none; }
+
+/* "More →" in the details sheet: a link's look, a button's job (it opens the panel). */
+.deck2-more {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0;
+  border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* The small corner buttons (details, next, the event page) reach 44px on phones and
+   touch screens, centred on the decisions as before. */
+@media (max-width: 600px), (pointer: coarse) {
+  .deck2-tap { width: 44px; height: 44px; }
+  .deck2-tap.deck-side { bottom: 21px; }
+}
+
+/* Loading: one card's shape, dark like the art that replaces it, pulsing gently. */
+.deck2-skeleton { gap: 12px; background: linear-gradient(160deg, #2a2d33, #3a3e46); }
+.deck2-bone { display: block; border-radius: 8px; background: rgba(255, 255, 255, 0.1); }
+.deck2-bone-chip { position: absolute; top: 18px; left: 18px; width: 172px; height: 44px; border-radius: 999px; }
+.deck2-bone-title { height: 34px; width: 82%; }
+.deck2-bone-short { width: 56%; }
+.deck2-bone-line { height: 16px; width: 48%; margin-top: 4px; }
+.deck2-bone-tags { height: 26px; width: 62%; margin-bottom: 92px; border-radius: 999px; }
+.deck2-bone-actions {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 18px;
+}
+.deck2-bone-actions i { width: 54px; height: 54px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); }
+.deck2-bone, .deck2-bone-actions i { animation: deck2-pulse 1.4s ease-in-out infinite; }
+@keyframes deck2-pulse { 50% { opacity: 0.45; } }
+
+/* Empty, all-decided and error states on the page, and the deck's last slide. */
+.deck2-state { text-align: center; }
+.deck2-state p { margin: 0; }
+.deck2-state-title { font-size: 18px; font-weight: 650; color: var(--text); }
+.deck2-end-title { margin: 0; font-size: 20px; font-weight: 650; }
+.deck-end p { margin: 0; text-align: center; }
+.deck2-end-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; margin-top: 4px; }
+.deck2-end-links a {
+  display: inline-flex; align-items: center; min-height: 44px;
+  font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+}
+.deck2-state .deck2-end-links a { color: var(--text); }
+
+@media (prefers-reduced-motion: reduce) {
+  .deck2-live i { animation: none; }
+  .deck2-toast { animation: fade-in 160ms ease-out both; }
+  .deck2-bone, .deck2-bone-actions i { animation: none; }
+}

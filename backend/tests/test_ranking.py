@@ -12,6 +12,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from recommender import pecking
 
 from app import db, ranking
 
@@ -30,6 +31,14 @@ def make_event(days_from_now: float) -> dict:
         "end_time": (start + timedelta(hours=1)).isoformat(),
         "extracted_at": datetime.now(timezone.utc).isoformat(),
     }
+
+
+@pytest.fixture(autouse=True)
+def no_common_tags(monkeypatch):
+    """Which tags ride on most upcoming events (ranking.common_tags, never a reason)
+    depends on whatever else the test database holds at the moment; pinned to none here,
+    so the reasons these tests read are the cards' own."""
+    monkeypatch.setattr(ranking, "common_tags", lambda conn: frozenset())
 
 
 @pytest.fixture
@@ -192,6 +201,102 @@ def test_a_failed_totals_update_never_loses_the_action(client, auth, events, mon
     with db.connect() as conn:
         ranking.rebuild(conn, uid)
     assert check(uid)["ok"] and taste(uid, "jazz") > 0                # and a rebuild repairs it
+
+
+def test_score_rows_scores_every_row_once_with_no_exploration(client, auth, events, monkeypatch):
+    """The hook the assistant and the daily picks share with the feed: copies of the
+    rows, best first, each with its score, the score without the clock and its reasons."""
+    monkeypatch.setattr(ranking, "population", lambda conn: {})
+    a = events(1, "career-fair")
+    c = events(3, "jazz")
+    later = events(6, "jazz")
+    client.post(f"/events/{events(5, 'jazz')}/rsvp", headers=auth)
+    uid = user_id(client, auth)
+    now = datetime.now(timezone.utc)
+    with db.connect() as conn:
+        rows = [r for r in db.feed_rows(conn, uid) if r["id"] in {a, c, later}]
+        scored = ranking.score_rows(conn, uid, rows, now)
+    assert [r["id"] for r in scored] == [c, later, a]
+    assert all("score" not in r for r in rows)                    # copies: what was passed in is untouched
+    for r in scored:
+        assert r["score"] == round(r["score"], 9)
+        assert math.isclose(r["score"] - r["match_score"], pecking.time_bonus(r["start_time"], now), abs_tol=1e-8)
+        assert r["reasons"] and r["reason"] == r["reasons"][0]["kind"]
+    assert ranking.score_rows(None, uid, []) == []                 # nothing to score: no query at all
+
+
+def test_match_tiers_are_cut_from_the_users_own_cards():
+    # Twenty undecided cards: the best three are top picks (10%, at least three), the best
+    # seven top or good (35%: 7 exactly, where floats would say 7.000000000000001 and take
+    # 8), and at most the worst five (25%) low, of those under the low floor.
+    scores = [round(1.0 - i * 0.1, 2) for i in range(20)]       # 1.0 ... -0.9
+    top, good, low = ranking.match_thresholds(scores)
+    tiers = [ranking.match_tier(s, top, good, low) for s in scores]
+    assert tiers == ["top"] * 3 + ["good"] * 4 + ["fair"] * 8 + ["low"] * 5
+    # A lukewarm list: nothing clears the floors, so no top pick, a good match only where
+    # the card scores above the good floor, and "low" only below the low floor.
+    cuts = ranking.match_thresholds([0.1, 0.04, 0.0, -0.1])
+    assert [ranking.match_tier(s, *cuts) for s in (0.1, 0.04, -0.1)] == ["good", "fair", "fair"]
+    # Fewer cards than the minimum: the last stands in. None at all: the floors alone.
+    assert ranking.match_thresholds([0.5, 0.3])[0] == (0.3, 0.0)
+    top, good, low = ranking.match_thresholds([])
+    assert [ranking.match_tier(s, top, good, low) for s in (0.25, 0.1, 0.0, -0.25)] == ["top", "good", "fair", "low"]
+
+
+def test_ties_never_inflate_a_tier_and_low_stays_a_minority():
+    """Cards with the same tags score exactly alike; placed by (match_score, score), the
+    sooner of equal fits comes first, so a tier holds its share. And a heavy passer, with
+    most of the catalogue below zero, sees "Less your thing" on a quarter of it at most."""
+    n = 100
+    ties = [(0.8, 0.8 + 0.2 * (n - i) / n) for i in range(40)]  # forty equal fits, sooner ones scoring a little more
+    rest = [(0.1 - i * 0.01, 0.1 - i * 0.01) for i in range(60)]
+    cuts = ranking.match_thresholds(ties + rest)
+    tiers = [ranking.match_tier(k, *cuts) for k in ties + rest]
+    assert tiers.count("top") == 10 and tiers[:10] == ["top"] * 10       # not all forty
+    passer = [(-0.3 - i * 0.01, -0.3 - i * 0.01) for i in range(90)] + [(0.3, 0.3)] * 10
+    cuts = ranking.match_thresholds(passer)
+    tiers = [ranking.match_tier(k, *cuts) for k in passer]
+    assert tiers.count("low") == 25 and all(t == "low" for t in tiers[65:90])   # the worst quarter only
+
+
+TIER_ORDER = {"top": 0, "good": 1, "fair": 2, "low": 3}
+
+
+def test_the_ranked_feed_carries_each_cards_score_and_tier(client, auth, events, monkeypatch):
+    monkeypatch.setattr(ranking, "population", lambda conn: {})
+    jazz = [events(d, "jazz") for d in (2, 3, 4)]
+    fairs = [events(d, "career-fair") for d in (2.5, 3.5, 4.5)]
+    client.post(f"/events/{jazz[0]}/rsvp", headers=auth)
+    client.post(f"/events/{fairs[0]}/interaction", json={"action": "dislike"}, headers=auth)
+    body = client.get("/feed", headers=auth).json()
+    assert body["personalized"] is True and body["next_cursor"] is None
+    cards = {card["id"]: card for card in body["events"]}
+    uid = user_id(client, auth)
+    with db.connect() as conn:
+        expected = {r["id"]: r["score"] for r in ranking.score_rows(conn, uid, db.feed_rows(conn, uid))}
+    assert all(math.isclose(cards[i]["score"], expected[i], abs_tol=1e-6) for i in cards)
+    # Every card has a tier, the saved one too, and a better match never has a worse tier.
+    assert {cards[i]["match"] for i in cards} <= set(TIER_ORDER)
+    assert cards[jazz[0]]["match"] is not None
+    now = datetime.now(timezone.utc)
+    by_match = sorted(cards.values(), key=lambda card: (   # placed as tiers place them: fit, then the whole score
+        -round(card["score"] - pecking.time_bonus(datetime.fromisoformat(card["start_time"]), now), 6), -card["score"]))
+    ranks = [TIER_ORDER[card["match"]] for card in by_match]
+    assert ranks == sorted(ranks)
+    assert TIER_ORDER[cards[jazz[1]]["match"]] < TIER_ORDER[cards[fairs[1]]["match"]]
+
+
+def test_a_filtered_feed_tiers_its_cards_as_the_whole_feed_does(client, auth, events, monkeypatch):
+    monkeypatch.setattr(ranking, "population", lambda conn: {})
+    picked = [events(d, "jazz") for d in (2, 3, 4)]
+    with db.connect() as conn:
+        for e in picked:
+            conn.execute("INSERT INTO event_tags (event_id, tag_slug, set_by) VALUES (%s, 'arts', 'rule')", (e,))
+    client.post(f"/events/{events(5, 'jazz')}/rsvp", headers=auth)
+    whole = {c["id"]: c for c in client.get("/feed", headers=auth).json()["events"]}
+    only_arts = client.get("/feed", headers=auth, params={"category": "arts"}).json()["events"]
+    assert {c["id"] for c in only_arts} >= set(picked)
+    assert all(c["match"] == whole[c["id"]]["match"] for c in only_arts)
 
 
 def test_command_line(client, auth, events, capsys):

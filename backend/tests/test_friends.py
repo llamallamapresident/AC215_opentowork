@@ -1,4 +1,5 @@
-"""Mutual friendships: asking, accepting, and the ways a pair comes apart."""
+"""Mutual friendships: asking, accepting, the ways a pair comes apart, the request badge on
+GET /me, and what friends are going to (on cards, and as GET /friends/plans)."""
 import uuid
 
 import pytest
@@ -74,11 +75,12 @@ def test_a_request_that_crosses_theirs_accepts_it(client, account, monkeypatch):
 
 
 def test_asking_twice_is_409(client, account):
+    """In words the Social page can show as they are."""
     _, a = account()
     b_name, _ = account()
     client.post(f"/friends/{b_name}", headers=a)
     response = client.post(f"/friends/{b_name}", headers=a)
-    assert response.status_code == 409 and "asked" in response.json()["detail"]
+    assert response.status_code == 409 and response.json()["detail"] == "You already asked them"
 
 
 def test_asking_an_existing_friend_is_409(client, account):
@@ -87,7 +89,7 @@ def test_asking_an_existing_friend_is_409(client, account):
     client.post(f"/friends/{b_name}", headers=a)
     client.post(f"/friends/{a_name}", headers=b)
     response = client.post(f"/friends/{b_name}", headers=a)
-    assert response.status_code == 409 and "already friends" in response.json()["detail"]
+    assert response.status_code == 409 and response.json()["detail"] == "You're already friends"
 
 
 def test_you_cannot_add_yourself(client, account):
@@ -248,9 +250,43 @@ def test_a_third_party_cannot_be_the_requester(client, account):
 def test_every_friend_route_needs_a_token(client):
     assert client.get("/friends").status_code == 401
     assert client.get("/friends/requests").status_code == 401
+    assert client.get("/friends/plans").status_code == 401
     assert client.get("/users/search", params={"q": "x"}).status_code == 401
     assert client.post("/friends/someone").status_code == 401
     assert client.delete("/friends/someone").status_code == 401
+
+
+# --- the request badge -------------------------------------------------------
+
+def incoming(client, auth):
+    return client.get("/me", headers=auth).json()["incoming_requests"]
+
+
+def test_me_counts_the_requests_waiting_on_you(client, account):
+    a_name, a = account()
+    b_name, b = account()
+    c_name, c = account()
+    assert incoming(client, a) == 0
+    client.post(f"/friends/{a_name}", headers=b)
+    client.post(f"/friends/{a_name}", headers=c)
+    client.post(f"/friends/{c_name}", headers=b)    # c, the newer account, is that pair's user_hi
+    assert incoming(client, a) == 2 and incoming(client, c) == 1
+    assert incoming(client, b) == 0, "your own unanswered requests are not waiting on you"
+    client.post(f"/friends/{b_name}", headers=a)    # accept
+    assert incoming(client, a) == 1
+    client.delete(f"/friends/{c_name}", headers=a)  # decline
+    assert incoming(client, a) == 0 and incoming(client, b) == 0 and incoming(client, c) == 1
+
+
+def test_only_get_me_carries_the_count(client, account):
+    """Optional on User: PATCH /me and the admin's list of accounts leave it out."""
+    name, auth = account()
+    changed = client.patch("/me", json={"username": name}, headers=auth)
+    assert changed.status_code == 200 and "incoming_requests" not in changed.json()
+    with db.connect() as conn:
+        db.set_user_role(conn, db.get_user_by_username(conn, name)["id"], "admin")
+    users = client.get("/admin/users", headers=auth).json()
+    assert users and not any("incoming_requests" in u for u in users)
 
 
 # --- friends going to an event -----------------------------------------------
@@ -331,3 +367,128 @@ def test_my_list_carries_the_friends_too(client, account, make_events):
     entry = next(e for e in saved if e["id"] == event_id)
     assert [f["username"] for f in entry["friends_going"]] == [b_name]
     assert entry["going_count"] == 2
+
+
+# --- what friends are going to (GET /friends/plans) -----------------------------
+#
+# The same privacy as the cards: only accepted friends, and only their Going.
+
+def friend_plans(client, auth):
+    response = client.get("/friends/plans", headers=auth)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert set(body) == {"events"}
+    return body["events"]
+
+
+def friend_plan_ids(client, auth):
+    return [e["id"] for e in friend_plans(client, auth)]
+
+
+def test_plans_is_a_route_not_a_username(client, account):
+    _, auth = account()
+    assert friend_plans(client, auth) == []
+    taken = client.post("/auth/register", json={
+        "email": f"plans-{uuid.uuid4().hex[:12]}@example.com", "username": "plans", "password": "a-good-password"})
+    assert taken.status_code == 422
+
+
+def test_what_a_friend_is_going_to_comes_soonest_first_with_your_own_state(client, account, make_events):
+    later, sooner = make_events(3, 1)
+    a_name, a = account()
+    b_name, b = account()
+    befriend(client, a, a_name, b, b_name)
+    for event_id in (later, sooner):
+        client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=b)
+    client.post(f"/events/{later}/rsvp", json={"status": "interested"}, headers=a)
+    client.post(f"/events/{sooner}/interaction", json={"action": "like"}, headers=a)
+    cards = friend_plans(client, a)
+    assert [c["id"] for c in cards] == [sooner, later]
+    assert all([f["username"] for f in c["friends_going"]] == [b_name] for c in cards)
+    assert {c["id"]: (c["rsvp_status"], c["liked"]) for c in cards} == {
+        sooner: ("none", True), later: ("interested", False)}, "the caller's own state, not the friend's"
+
+
+def test_two_friends_going_is_one_card_naming_both(client, account, make_events):
+    (event_id,) = make_events(2)
+    a_name, a = account()
+    friends = sorted([account(), account()])
+    for name, auth in friends:
+        befriend(client, a, a_name, auth, name)
+        client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    (card,) = friend_plans(client, a)
+    assert [f["username"] for f in card["friends_going"]] == [name for name, _ in friends]
+    assert set(card["friends_going"][0]) == {"id", "username"}, "never an email"
+
+
+def test_a_friends_maybe_is_not_a_plan_of_theirs(client, account, make_events):
+    (event_id,) = make_events(3)
+    a_name, a = account()
+    b_name, b = account()
+    befriend(client, a, a_name, b, b_name)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "interested"}, headers=b)
+    client.post(f"/events/{event_id}/interaction", json={"action": "like"}, headers=b)
+    assert friend_plan_ids(client, a) == []
+
+
+def test_a_pending_request_shares_no_plans_either_way(client, account, make_events):
+    (event_id,) = make_events(3)
+    a_name, a = account()
+    b_name, b = account()
+    client.post(f"/friends/{b_name}", headers=a)  # asked, not accepted
+    for auth in (a, b):
+        client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=auth)
+    assert friend_plan_ids(client, a) == [] and friend_plan_ids(client, b) == []
+
+
+def test_unfriending_takes_their_plans_away(client, account, make_events):
+    (event_id,) = make_events(3)
+    a_name, a = account()
+    b_name, b = account()
+    befriend(client, a, a_name, b, b_name)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=b)
+    assert friend_plan_ids(client, a) == [event_id]
+    client.delete(f"/friends/{a_name}", headers=b)
+    assert friend_plan_ids(client, a) == []
+
+
+def test_your_own_going_is_not_a_friends_plan(client, account, make_events):
+    (event_id,) = make_events(3)
+    a_name, a = account()
+    b_name, b = account()
+    befriend(client, a, a_name, b, b_name)
+    client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=a)
+    assert friend_plan_ids(client, a) == []
+    assert friend_plan_ids(client, b) == [event_id], "it is a plan of a's, for a's friends"
+
+
+def test_hidden_duplicate_and_past_events_are_not_friends_plans(client, account, make_events):
+    shown, hidden, copy, past = make_events(1, 2, 3, -2)
+    a_name, a = account()
+    b_name, b = account()
+    befriend(client, a, a_name, b, b_name)
+    for event_id in (shown, hidden, copy, past):
+        client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=b)
+    with db.connect() as conn:
+        db.set_event_hidden(conn, hidden, True)
+        db.set_event_duplicate_of(conn, copy, shown)
+    assert friend_plan_ids(client, a) == [shown]
+
+
+def test_what_you_turned_down_is_not_shown_again_until_you_undo_it(client, account, make_events):
+    """Not for me leaves a friend's plan out, exactly as the feed leaves the event out:
+    only while the caller's latest signal about it is a dislike. The friend still sees it."""
+    kept, turned_down = make_events(1, 2)
+    a_name, a = account()
+    b_name, b = account()
+    befriend(client, a, a_name, b, b_name)
+    for event_id in (kept, turned_down):
+        client.post(f"/events/{event_id}/rsvp", json={"status": "going"}, headers=b)
+    client.post(f"/events/{turned_down}/interaction", json={"action": "dislike"}, headers=a)
+    assert friend_plan_ids(client, a) == [kept]
+    feed = client.get("/feed", params={"sort": "soonest", "limit": 100}, headers=a).json()["events"]
+    assert turned_down not in [e["id"] for e in feed], "the same rule as the feed"
+    client.post(f"/events/{turned_down}/interaction", json={"action": "skip"}, headers=a)
+    assert friend_plan_ids(client, a) == [kept, turned_down], "undoing Not for me brings it back"
+    client.post(f"/events/{kept}/interaction", json={"action": "dislike"}, headers=b)
+    assert friend_plan_ids(client, a) == [kept, turned_down], "only the caller's own dislike counts"

@@ -144,7 +144,7 @@ spec:
                 name: backend
                 port:
                   number: 8000
-          # POST /ask: the RAG answer, needs a token like the feed. The
+          # POST /ask: the assistant's answer, needs a token like the feed. The
           # frontend's page for it lives at /chat for this reason: a page at
           # /ask would never reach the app on a reload.
           - path: /ask
@@ -154,9 +154,9 @@ spec:
                 name: backend
                 port:
                   number: 8000
-          # Friends: GET /friends, /friends/requests, POST and DELETE
-          # /friends/{username}, and GET /users/search to find someone. The
-          # page is /people for the same reason Ask's is /chat.
+          # Friends: GET /friends, /friends/requests, /friends/plans, POST and
+          # DELETE /friends/{username}, and GET /users/search to find someone.
+          # The page is /social for the same reason the assistant's is /chat.
           - path: /friends
             pathType: Prefix
             backend:
@@ -174,7 +174,7 @@ spec:
 
           # --- frontend: everything else -----------------------------------
           # Last, so the more specific prefixes above win. Serves index.html
-          # for unknown paths, which is what makes a refresh on /mine work.
+          # for unknown paths, which is what makes a refresh on /catalog work.
           - path: /
             pathType: Prefix
             backend:

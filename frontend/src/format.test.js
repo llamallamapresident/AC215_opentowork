@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import taxonomy from '../../contracts/taxonomy.json'
+import targets from '../../contracts/fixtures/targets.json'
 import {
+  DECISION_LABELS,
+  categoryLabel,
   dayKey,
+  decisionState,
   eventPlace,
   eventSpan,
   formatDuration,
@@ -8,12 +13,12 @@ import {
   formatWhen,
   formatRange,
   formatWhenLong,
+  friendsGoingText,
   googleCalendarUrl,
   groupByDay,
   hostOf,
   icsContent,
   icsFileName,
-  initials,
   isMultiDay,
   jumpTarget,
   monthGrid,
@@ -22,9 +27,23 @@ import {
   prettySourceId,
   prettyTag,
   runsOn,
+  sourceLabel,
   splitByRunning,
-  relativeDay, compactTimeRange, deckWhen,
+  tagGroup,
+  tagLabel,
+  timeUntil,
+  userInitials,
+  whenShort,
+  relativeDay, compactTimeRange, clockTime, deckWhen,
+  isRecurring, isUnderWay, underWay,
 } from './format.js'
+
+// How many hours the Google Calendar entry lasts.
+function calendarHours(event) {
+  const [from, to] = new URL(googleCalendarUrl({ title: 'x', ...event })).searchParams.get('dates').split('/')
+  const parse = (s) => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(9, 11), +s.slice(11, 13))
+  return (parse(to) - parse(from)) / 3_600_000
+}
 
 describe('format', () => {
   it('turns a source id into a name', () => {
@@ -36,11 +55,6 @@ describe('format', () => {
     expect(prettyTag('free-food')).toBe('free food')
     expect(hostOf('https://www.hks.harvard.edu/events/x')).toBe('hks.harvard.edu')
     expect(hostOf('not a url')).toBe('not a url')
-  })
-
-  it('takes up to two initials and skips punctuation', () => {
-    expect(initials('Fall Career Fair: Tech & Engineering')).toBe('FC')
-    expect(initials('& Friends')).toBe('F')
   })
 
   it('shows only the start time when there is no end', () => {
@@ -203,6 +217,16 @@ describe('when an event happens', () => {
     expect(groups.map((g) => g.title).slice(0, 3)).toEqual(['Happening now', 'Today', 'Tomorrow'])
     expect(groups.map((g) => g.events.map((e) => e.id))).toEqual([[3], [4, 2], [1], [5]])
   })
+
+  it('names the year of a day in another year', () => {
+    const now = new Date(2026, 10, 18, 12)
+    const groups = groupByDay([{ id: 1, start_time: at(11, 25, 9) }, { id: 2, start_time: new Date(2027, 3, 27, 12).toISOString() }], now)
+    expect(groups[0].title).not.toMatch(/2026/)
+    expect(groups[1].title).toMatch(/2027/)
+    expect(formatWhen({ start_time: new Date(2027, 3, 27, 12).toISOString() }, now)).toMatch(/2027/)
+    expect(formatWhen({ start_time: at(11, 25, 9) }, now)).not.toMatch(/2026|,/) // this year: no year, no commas
+    expect(formatWhenLong({ start_time: new Date(2027, 3, 27, 12).toISOString() }, now).main).toMatch(/2027/)
+  })
 })
 
 describe('where an event is', () => {
@@ -240,24 +264,252 @@ describe("the deck's date line", () => {
     expect(relativeDay(at(11, 3, 18), now)).toBe('Today')
     expect(relativeDay(at(11, 4, 18), now)).toBe('Tomorrow')
     expect(relativeDay(at(11, 6, 18), now)).toBe('Friday')
-    expect(relativeDay(at(11, 13, 18), now)).toMatch(/^Fri, (Nov 13|13 Nov)$/) // the viewer's locale orders it
+    expect(relativeDay(at(11, 13, 18), now)).toMatch(/^Fri (Nov 13|13 Nov)$/) // the viewer's locale orders it, no commas
     expect(relativeDay(new Date(2027, 0, 8, 18).toISOString(), now)).toMatch(/2027/)
   })
 
   it('keeps the time short', () => {
     const h12 = { hour12: true }
-    expect(compactTimeRange(at(11, 13, 12), at(11, 13, 13), h12)).toBe('12–1 PM')
-    expect(compactTimeRange(at(11, 13, 19, 30), at(11, 13, 21), h12)).toBe('7:30–9 PM')
-    expect(compactTimeRange(at(11, 13, 9), at(11, 13, 14), h12)).toBe('9 AM–2 PM')
-    expect(compactTimeRange(at(11, 13, 19), null, h12)).toBe('7 PM')
+    // A no-break space before AM/PM: a narrow line never leaves "PM" alone.
+    const nb = (text) => text.replace(/ /g, ' ')
+    expect(compactTimeRange(at(11, 13, 12), at(11, 13, 13), h12)).toBe(nb('12–1 PM'))
+    expect(compactTimeRange(at(11, 13, 19, 30), at(11, 13, 21), h12)).toBe(nb('7:30–9 PM'))
+    expect(compactTimeRange(at(11, 13, 9), at(11, 13, 14), h12)).toBe(nb('9 AM–2 PM'))
+    expect(compactTimeRange(at(11, 13, 19), null, h12)).toBe(nb('7 PM'))
     expect(compactTimeRange(at(11, 13, 14), at(11, 13, 16), { hour12: false })).toBe('14:00–16:00')
+    expect(clockTime(at(11, 13, 19, 30), h12)).toBe(nb('7:30 PM'))
+    expect(clockTime(at(11, 13, 9), { hour12: false })).toBe('09:00')
+  })
+
+  it('prints only the start when the end is not after it', () => {
+    const h12 = { hour12: true }
+    // HGC Glee Club, Midwinter Revels: listed with the end equal to the start.
+    expect(compactTimeRange(at(11, 20, 20), at(11, 20, 20), h12)).toBe('8 PM')
+    expect(compactTimeRange(at(11, 20, 20), at(11, 20, 19), { hour12: false })).toBe('20:00')
+    expect(formatTimeRange(at(11, 20, 20), at(11, 20, 20))).not.toContain('–')
+    const same = { start_time: at(11, 20, 20), end_time: at(11, 20, 20) }
+    expect(eventSpan(same).end).toBeNull()
+    expect(formatWhen(same, new Date(2026, 10, 1))).not.toContain('–')
+    expect(formatWhenLong(same).sub).not.toContain('–')
+    expect(deckWhen(same, new Date(2026, 10, 1), h12).line).toMatch(/· 8 PM$/)
+    // The calendar entry falls back to an hour, not zero minutes.
+    expect(new URL(googleCalendarUrl({ title: 'x', ...same })).searchParams.get('dates')).toMatch(/T\d{6}Z\/\d{8}T\d{6}Z$/)
+    expect(calendarHours(same)).toBe(1)
+  })
+
+  it('counts midnight to 23:59 as all day', () => {
+    const now = new Date(2026, 10, 18)
+    const dayWithoutArt = { start_time: at(12, 1), end_time: at(12, 1, 23, 59) }
+    expect(eventSpan(dayWithoutArt)).toMatchObject({ allDay: true, multiDay: false, days: 1 })
+    expect(formatWhen(dayWithoutArt, now)).toMatch(/· All day$/)
+    expect(formatWhenLong(dayWithoutArt).sub).toBe('All day')
+    expect(deckWhen(dayWithoutArt, now).line).toMatch(/· All day$/)
+    expect(new URL(googleCalendarUrl({ title: 'x', ...dayWithoutArt })).searchParams.get('dates')).toBe('20261201/20261202')
+    // A real time that happens to start at midnight is still timed.
+    expect(eventSpan({ start_time: at(12, 1), end_time: at(12, 1, 2) }).allDay).toBe(false)
   })
 
   it('builds the tile and the line', () => {
     const when = deckWhen({ start_time: at(11, 13, 12), end_time: at(11, 13, 13) }, now, { hour12: true })
     expect(when.tile).toEqual({ month: 'NOV', day: 13 })
-    expect(when.line).toMatch(/^Fri, .*13.* · 12–1 PM$/)
+    expect(when.line).toMatch(/^Fri .*13.* · 12–1 PM$/)
     const allDay = { start_time: at(11, 4), end_time: at(11, 5), tags: ['all-day'] }
     expect(deckWhen(allDay, now).line).toBe('Tomorrow · All day')
+  })
+})
+
+describe('names from the contracts', () => {
+  it("names a source by its target's label, Yardbird for hand-added events, else title-cased", () => {
+    expect(sourceLabel('harvard_seas')).toBe('Harvard SEAS')
+    expect(sourceLabel('harvard_ocs')).toBe('Harvard Career Services')
+    expect(sourceLabel('manual')).toBe('Yardbird')
+    expect(sourceLabel('career_center')).toBe('Career Center')
+    expect(sourceLabel(null)).toBe('')
+    // Every target has a label, and prettySourceId is the same function under its old name.
+    for (const target of targets) {
+      expect(sourceLabel(target.source_id)).toBe(target.label)
+      expect(prettySourceId(target.source_id)).toBe(target.label)
+    }
+  })
+
+  it('names categories and tags as the taxonomy does', () => {
+    expect(categoryLabel('arts')).toBe('Arts & Culture')
+    expect(categoryLabel('wellness')).toBe('Wellness & Recreation')
+    expect(categoryLabel('other')).toBe('Other')
+    expect(categoryLabel('food-trucks')).toBe('Food trucks') // not in the taxonomy: readable anyway
+    expect(categoryLabel(undefined)).toBe('')
+    for (const category of taxonomy.categories) expect(categoryLabel(category.slug)).toBe(category.label)
+
+    expect(tagLabel('food-provided')).toBe('Food provided') // a general tag
+    expect(tagLabel('film-screening')).toBe('Film') // a subcategory
+    expect(tagLabel('morning')).toBe('Morning') // taxonomy v2's timing tags
+    expect(tagLabel('career')).toBe('Career') // a category slug in a taste bag
+    expect(tagLabel('source:harvard_bkc')).toBe('Berkman Klein Center')
+    expect(tagLabel('free-food')).toBe('Free food') // the extractor's vocabulary, or a keyword
+    expect(tagLabel('')).toBe('')
+    // Every general tag reads as the taxonomy names it, except `virtual`, which the app
+    // calls "Online" everywhere (place lines, filters, the quiz).
+    expect(tagLabel('virtual')).toBe('Online')
+    for (const tag of taxonomy.general) {
+      if (tag.slug !== 'virtual') expect(tagLabel(tag.slug)).toBe(tag.label)
+    }
+  })
+
+  it("knows each general tag's group", () => {
+    expect(tagGroup('evening')).toBe('timing')
+    expect(tagGroup('afternoon')).toBe('timing')
+    expect(tagGroup('free')).toBe('access')
+    expect(tagGroup('in-person')).toBe('format')
+    expect(tagGroup('lecture')).toBeNull() // a subcategory
+  })
+})
+
+describe('friends and people', () => {
+  const friends = (...names) => ({ friends_going: names.map((username, i) => ({ id: i + 1, username })) })
+
+  it('says who is going: names, then a count', () => {
+    expect(friendsGoingText(friends())).toBe('')
+    expect(friendsGoingText({})).toBe('')
+    // Usernames with their @, as Social, search and Settings write them.
+    expect(friendsGoingText(friends('maya'))).toBe('@maya going')
+    expect(friendsGoingText(friends('maya', 'sam'))).toBe('@maya and @sam going')
+    expect(friendsGoingText(friends('maya', 'sam', 'lee'))).toBe('@maya and 2 friends going')
+    expect(friendsGoingText(friends('maya', 'sam', 'lee', 'ana', 'bo'))).toBe('@maya and 4 friends going')
+    expect(friendsGoingText([{ username: 'maya' }])).toBe('@maya going') // the list itself works too
+  })
+
+  it("takes a username's initials, splitting on underscores and spaces", () => {
+    expect(userInitials('alice_demo')).toBe('AD')
+    expect(userInitials('maya')).toBe('M')
+    expect(userInitials('jo_ann_lee')).toBe('JA')
+    expect(userInitials('_x_')).toBe('X')
+    expect(userInitials('mary jane')).toBe('MJ')
+    expect(userInitials('')).toBe('?')
+    expect(userInitials(null)).toBe('?')
+  })
+})
+
+describe('when, in a few words', () => {
+  const now = new Date(2026, 10, 18, 9, 0) // Wednesday, Nov 18, 9:00
+  const time = /(\d{1,2}(:\d{2})? [AP]M|\d{2}:\d{2})$/ // "6 PM", "9:30 AM" or "18:00", as the locale tells time
+
+  it('says Today, Tomorrow, or the date, then the start time', () => {
+    expect(whenShort({ start_time: at(11, 18, 18) }, now)).toMatch(new RegExp(`^Today · ${time.source}`))
+    expect(whenShort({ start_time: at(11, 19, 9, 30) }, now)).toMatch(/^Tomorrow · /)
+    expect(whenShort({ start_time: at(11, 21, 14) }, now)).toMatch(/^(Sat Nov 21|Sat 21 Nov) · /)
+    expect(whenShort({ start_time: at(11, 21, 14) }, now)).not.toContain(',') // no locale commas
+    expect(whenShort({ start_time: new Date(2027, 0, 9, 14).toISOString() }, now)).toMatch(/2027/)
+  })
+
+  it('says All day, and gives multi-day events their range', () => {
+    const allDay = { start_time: at(11, 21), end_time: at(11, 22), tags: ['all-day'] }
+    expect(whenShort(allDay, now)).toMatch(/^(Sat Nov 21|Sat 21 Nov) · All day$/)
+    const fest = { start_time: at(11, 21, 10), end_time: at(11, 23, 18) }
+    expect(whenShort(fest, now)).toMatch(/^(Sat Nov 21|Sat 21 Nov) – (Mon Nov 23|Mon 23 Nov)$/)
+    const running = { start_time: at(11, 10), end_time: at(11, 23), tags: ['all-day'] } // through Sun Nov 22
+    expect(whenShort(running, now)).toMatch(/^Until (Sun Nov 22|Sun 22 Nov)$/)
+  })
+
+  it('counts down: minutes, hours, then days', () => {
+    expect(timeUntil({ start_time: at(11, 18, 9, 25) }, now)).toBe('Starts in 25 min')
+    expect(timeUntil({ start_time: at(11, 18, 11, 10) }, now)).toBe('Starts in 2 hours')
+    expect(timeUntil({ start_time: at(11, 18, 10, 0) }, now)).toBe('Starts in 1 hour')
+    expect(timeUntil({ start_time: new Date(now.getTime() + 20_000).toISOString() }, now)).toBe('Starting now')
+    expect(timeUntil({ start_time: at(11, 19, 8) }, now)).toBe('Tomorrow') // under 24 hours, but another day
+    expect(timeUntil({ start_time: at(11, 21, 14) }, now)).toBe('In 3 days')
+    expect(timeUntil({ start_time: at(12, 9, 14) }, now)).toBe('In 3 weeks')
+  })
+
+  it('says when it is on now, and when it is over', () => {
+    expect(timeUntil({ start_time: at(11, 18, 8, 30), end_time: at(11, 18, 10) }, now)).toBe('Happening now')
+    expect(timeUntil({ start_time: at(11, 18, 8, 30) }, now)).toBe('Happening now') // no end: an hour long
+    expect(timeUntil({ start_time: at(11, 18, 7), end_time: at(11, 18, 8) }, now)).toBe('Ended')
+    expect(timeUntil({ start_time: at(11, 18), end_time: at(11, 19), tags: ['all-day'] }, now)).toBe('Happening now')
+  })
+})
+
+describe('the words for decisions', () => {
+  it('has one action and one state per decision', () => {
+    expect(DECISION_LABELS.going).toEqual({ action: "I'll go", state: 'Going' })
+    expect(DECISION_LABELS.interested).toEqual({ action: 'Maybe', state: 'Maybe' })
+    expect(DECISION_LABELS.liked).toEqual({ action: 'Interested', state: 'Interested', symbol: '♥' })
+    expect(DECISION_LABELS.dismissed).toEqual({ action: 'Not for me', state: 'Not for me' })
+    expect(Object.isFrozen(DECISION_LABELS) && Object.isFrozen(DECISION_LABELS.going)).toBe(true)
+  })
+
+  it('reads where the user stands, the RSVP before the heart', () => {
+    expect(decisionState({ rsvp_status: 'none', liked: false })).toBeNull()
+    expect(decisionState({ rsvp_status: 'none', liked: true })).toBe('liked')
+    expect(decisionState({ rsvp_status: 'interested', liked: true })).toBe('interested')
+    expect(decisionState({ rsvp_status: 'going', liked: true })).toBe('going')
+    const dismissed = { rsvp_status: 'none', liked: false, dismissed: { rsvp_status: 'going', liked: true } }
+    expect(decisionState(dismissed)).toBe('dismissed')
+    expect(decisionState(null)).toBeNull()
+  })
+})
+
+describe('a series of short sessions listed as one span', () => {
+  // Gallery talks merged by the extractor: Thu Nov 19 12:30 to Wed Dec 2 13:00.
+  const talks = { start_time: at(11, 19, 12, 30), end_time: at(12, 2, 13), tags: ['multi-day', 'exhibition'] }
+  const before = new Date(2026, 10, 18, 9)
+
+  it('is one session with more dates, not a two-week event', () => {
+    const span = eventSpan(talks)
+    expect(span.series).toBe(true)
+    expect(span.multiDay).toBe(false)
+    expect(span.days).toBe(1)
+    expect(span.end.getTime() - span.start.getTime()).toBe(30 * 60_000)
+    expect(dayKey(span.until)).toBe('2026-12-02')
+    expect(isMultiDay(talks)).toBe(false)
+    expect(isRecurring(talks)).toBe(true)
+  })
+
+  it('reads as its first session, then its last date', () => {
+    expect(formatWhen(talks, before)).toMatch(/^(Thu Nov 19|Thu 19 Nov) · .*–/)
+    expect(formatWhen(talks, before)).not.toMatch(/Multi|weeks/)
+    expect(formatWhenLong(talks, before).sub).toMatch(/ · more dates until (Wed Dec 2|Wed 2 Dec)$/)
+    expect(calendarHours(talks)).toBe(0.5) // the calendar gets the one session
+    // Once that session is over, the next date is not known: only the last one is.
+    const after = new Date(2026, 10, 19, 15)
+    expect(formatWhen(talks, after)).toMatch(/^More dates until (Wed Dec 2|Wed 2 Dec)$/)
+    expect(whenShort(talks, after)).toMatch(/^Until (Wed Dec 2|Wed 2 Dec)$/)
+    expect(underWay(talks, after)).toBe(null)
+  })
+
+  it('keeps real spans multi-day: open hours, whole days, all-day runs, long sessions', () => {
+    expect(eventSpan({ start_time: at(11, 18, 10), end_time: at(12, 17, 17) }).multiDay).toBe(true) // open 10 to 5
+    expect(eventSpan({ start_time: at(11, 18, 10), end_time: at(12, 17, 10) }).multiDay).toBe(true) // whole days
+    expect(eventSpan({ start_time: at(11, 18), end_time: at(11, 23), tags: ['all-day'] }).multiDay).toBe(true)
+    expect(eventSpan({ start_time: at(12, 3, 9), end_time: at(12, 4, 11) }).multiDay).toBe(true) // a 2-day conference
+    expect(isRecurring({ start_time: at(11, 18, 10), end_time: at(12, 17, 17) })).toBe(false)
+    expect(isRecurring({ start_time: at(11, 18, 8), tags: ['recurring'] })).toBe(true)
+  })
+})
+
+describe('an event under way', () => {
+  const show = { start_time: at(11, 18, 17, 30), end_time: at(11, 18, 20, 30) }
+  const minutes = (m) => new Date(new Date(show.start_time).getTime() + m * 60_000)
+  const endsAt = clockTime(new Date(show.end_time))
+
+  it('says nothing before it starts', () => {
+    expect(underWay(show, minutes(-5))).toBe(null)
+    expect(isUnderWay(show, minutes(-5))).toBe(false)
+  })
+
+  it('says how long ago it started, and until when', () => {
+    expect(underWay(show, minutes(4))).toMatch(/^Just started/)
+    expect(underWay(show, minutes(25))).toMatch(/^Started 25 min ago/)
+    expect(underWay(show, minutes(130))).toMatch(/^Started 2h ago/)
+    expect(underWay(show, minutes(130))).toBe(`Started 2h ago · until ${endsAt}`)
+    expect(underWay({ start_time: show.start_time }, minutes(70))).toBe('Started 1h ago') // no end known
+    expect(isUnderWay(show, minutes(25))).toBe(true)
+  })
+
+  it('says Happening now for a day or a span that is on, and Ended after', () => {
+    const now = new Date(2026, 10, 18, 15)
+    expect(underWay({ start_time: at(11, 18), end_time: at(11, 19), tags: ['all-day'] }, now)).toBe('Happening now')
+    expect(underWay({ start_time: at(11, 10, 10), end_time: at(12, 17, 17) }, now)).toBe('Happening now')
+    expect(underWay(show, minutes(200))).toBe('Ended')
+    expect(isUnderWay(show, minutes(200))).toBe(false)
   })
 })

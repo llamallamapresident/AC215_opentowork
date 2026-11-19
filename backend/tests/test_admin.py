@@ -190,7 +190,9 @@ def test_overrides_obey_the_event_schema(client, admin, events):
 
 def test_hidden_and_duplicate_events_leave_the_feed(client, auth, admin, events):
     _, admin_auth = admin
-    original, copy, junk = events.make(1, 1, 2)
+    # A few minutes apart: the ranked feed already shows one card per title and start
+    # time (ranking.distinct_rows); this checks the admin's own duplicate mark.
+    original, copy, junk = events.make(1, 1.01, 2)
 
     assert client.patch(f"/admin/events/{junk}", json={"hidden": True}, headers=admin_auth).json()["hidden"] is True
     assert feed_card(client, auth, junk) is None

@@ -36,6 +36,6 @@ python main.py --reject harvard_foo --reason "past events only"
 - For a `fix`, it replaces the entry with the same `source_id`.
 - It writes the source's row in [`../SOURCES.md`](../SOURCES.md)'s Active table, and moves the source out of Candidates if it was listed there.
 - It deletes the proposal.
-- It does not commit. Check `git diff`, run `python contracts/validate_fixtures.py`, and commit the three files together.
+- It does not commit. An added target has no `label` yet (a person names the source; a `--heal` fix keeps the existing one): give it a short display name of at most 40 characters, as the other targets have. Then check `git diff`, run `python contracts/validate_fixtures.py` and the extractor tests (`tests/test_targets_file.py` fails on a missing label), and commit the three files together.
 
 **`--reject`** deletes the proposal and records the reason in [`../rejected.json`](../rejected.json). `--discover-from` and the crawler read that file, so the site is not proposed again. Delete its entry there to allow it again.

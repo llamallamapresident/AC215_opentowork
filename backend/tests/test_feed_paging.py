@@ -142,5 +142,15 @@ def test_the_ranked_feed_is_one_response_with_every_event(client, auth, own):
     """No cursor through a ranking: the default feed returns every candidate at once,
     so the deck never loses events past a first page."""
     body = client.get("/feed", headers=auth).json()
-    assert body["next_cursor"] is None
+    assert body["next_cursor"] is None and body["personalized"] is False
     assert set(own) <= {e["id"] for e in body["events"]}
+    assert all(isinstance(e["score"], float) and e["match"] is None for e in body["events"])
+
+
+def test_a_page_says_whether_the_user_is_personalized_and_carries_no_scores(client, auth, own):
+    """Scores and tiers belong to the ranked order; the plain clock order has none."""
+    body = page(client, auth, limit=5)
+    assert body["personalized"] is False
+    assert all(e["score"] is None and e["match"] is None and e["reasons"] == [] for e in body["events"])
+    client.post(f"/events/{own[0]}/interaction", json={"action": "like"}, headers=auth)
+    assert page(client, auth, limit=5)["personalized"] is True

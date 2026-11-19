@@ -20,7 +20,7 @@ turned off where uvicorn starts (`--no-access-log`).
 
 `configure()` also gives the `yardbird` and `app` loggers a stdout handler:
 uvicorn configures only its own loggers, so without one the backend's INFO lines
-(`data versions:` at startup, the RAG and Scout logs) were dropped.
+(`data versions:` at startup, the RAG and assistant logs) were dropped.
 """
 import json
 import logging

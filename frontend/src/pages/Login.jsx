@@ -1,9 +1,11 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import AuthForm from '../components/AuthForm.jsx'
 import { useAuth } from '../AuthContext.jsx'
 
 export default function Login() {
   const { signIn } = useAuth()
+  // Switching to the other form keeps the page RequireAuth sent the visitor here from.
+  const { state } = useLocation()
   return (
     <AuthForm
       title="Welcome to Yardbird"
@@ -13,7 +15,7 @@ export default function Login() {
       action={signIn}
       footer={
         <>
-          New here? <Link to="/register">Create an account</Link>
+          New here? <Link to="/register" state={state}>Create an account</Link>
         </>
       }
     />

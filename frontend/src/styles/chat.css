@@ -1,0 +1,305 @@
+/* Chat (pages/Chat.jsx, components/chat/*). Imported by the page after styles.css; every
+   rule starts with .chat- and uses the shared tokens, so both themes come for free.
+
+   The page is full-bleed and exactly as tall as the two bars leave (like .deck-page):
+   the transcript scrolls inside it, the composer stays at its bottom. */
+
+.chat-page {
+  margin: -24px calc(50% - 50vw) calc(-64px - var(--tabbar-h));
+  width: 100vw;
+  height: calc(100dvh - var(--topbar-h) - 1px - var(--tabbar-h));
+  display: flex; flex-direction: column;
+}
+/* On phones the tab bar slides away while the user types and --tabbar-h drops to 0
+   (Layout.jsx, styles/shell.css), so the composer settles just over the keyboard. */
+
+.chat-head, .chat-thread, .chat-composer { width: 100%; max-width: 800px; margin-inline: auto; }
+.chat-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 20px 16px 8px;
+}
+.chat-page .chat-title { margin: 0; font-size: 28px; line-height: 1.2; }
+.chat-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-head-btn svg { flex: none; }
+
+/* The transcript fades out under the header instead of being cut off at a hard line. */
+.chat-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+}
+.chat-thread { display: flex; flex-direction: column; gap: 24px; padding: 12px 16px 28px; }
+
+/* The composer: one rounded box with the send button inside it. */
+.chat-dock { flex: none; padding: 10px 16px 12px; border-top: 1px solid var(--border); background: var(--bg); }
+.chat-composer-box {
+  display: flex; align-items: flex-end; gap: 8px; padding: 5px 5px 5px 16px;
+  border: 1px solid var(--border); border-radius: 24px; background: var(--surface);
+  transition: border-color var(--quick) ease;
+}
+.chat-composer-box:focus-within { border-color: var(--muted); }
+/* The textarea draws no ring of its own (it would sit inside the box): the box shows it,
+   as its own border, not a second ring around it. A text field is focus-visible for as
+   long as the user is in it, which in Chat is most of the time; a border and an outline
+   2px apart made the page's loudest element a double pink ring. */
+.chat-composer-box:has(.chat-input:focus-visible) { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.chat-input {
+  flex: 1; min-width: 0; max-height: 140px; margin: 0; padding: 9px 0; resize: none;
+  border: 0; background: transparent; color: var(--text);
+  font: inherit; font-size: 16px; line-height: 1.4; /* 16px: phones do not zoom into the field */
+}
+.chat-input:focus, .chat-input:focus-visible { outline: none; }
+.chat-input::placeholder { color: var(--muted); opacity: 1; }
+.chat-send { flex: none; height: 40px; min-width: 40px; padding: 0 16px; border-radius: 999px; }
+.chat-counter { margin: 6px 12px 0; text-align: right; font-size: 12px; color: var(--muted); }
+.chat-counter-full { color: var(--danger-text); }
+
+/* --- Turns --- */
+
+.chat-turn-user { display: flex; justify-content: flex-end; }
+.chat-bubble {
+  max-width: min(80%, 560px); margin: 0; padding: 10px 14px;
+  border-radius: 18px 18px 4px 18px; border: 1px solid var(--accent-border); background: var(--accent-bg);
+  color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45;
+}
+
+.chat-turn-assistant { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: start; }
+.chat-bird {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+}
+.chat-turn-body { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.chat-answer { margin: 0; padding-top: 4px; font-size: 15px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.chat-edit-heading { margin: 0; padding-top: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.chat-offline {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 9px 12px;
+  border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  background: color-mix(in srgb, var(--warn) 10%, transparent); color: var(--warn); font-size: 13px; line-height: 1.4;
+}
+.chat-offline svg { flex: none; margin-top: 1px; }
+.chat-failed { margin: 0; padding-top: 4px; color: var(--danger-text); }
+.chat-turn-body > .btn-small { align-self: flex-start; }
+
+/* The answer's filters: removable chips; dropped ones struck through and dashed. */
+.chat-plan { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-plan-chip svg { opacity: 0.7; }
+.chat-plan-chip:hover svg { opacity: 1; }
+.chat-plan-relaxed { border-style: dashed; background: transparent; color: var(--muted); }
+.chat-relaxed-note { margin: -4px 0 0; font-size: 13px; color: var(--muted); }
+
+.chat-follow-ups { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-follow-up { height: auto; min-height: 32px; padding: 6px 12px; white-space: normal; text-align: left; line-height: 1.3; }
+
+/* --- Picks: one hero, a row of two or three, a grid of four to six --- */
+
+.chat-picks { display: grid; gap: 12px; }
+.chat-picks-row[data-count="2"], .chat-picks-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.chat-picks-row[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* The event's art (components/EventArt.jsx): sized here, drawn by styles.css .art. On a
+   card the photo is whole over a blurred copy; a More row's square crops it. */
+
+.chat-card {
+  --avatar-ring: var(--surface);
+  display: flex; flex-direction: column; min-width: 0;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden;
+  animation: fade-up 320ms var(--ease) both;
+}
+.chat-card-art { flex: none; height: 112px; }
+.chat-card-state { position: absolute; top: 8px; right: 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
+.chat-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; }
+.chat-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.chat-via {
+  font-size: 11px; font-weight: 600; line-height: 1; padding: 4px 8px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+}
+.chat-via-both, .chat-via-question { color: var(--accent-text); border-color: var(--accent-border); }
+.chat-card-title { margin: 2px 0 0; font-size: 16px; line-height: 1.3; }
+.chat-card-title button {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left;
+  overflow-wrap: anywhere; cursor: pointer;
+}
+.chat-card-title button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.chat-card-fact { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; font-size: 13px; color: var(--muted); }
+.chat-card-fact svg { flex: none; }
+.chat-card-fact span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-card-friends { margin-top: 2px; }
+.chat-card-why { margin: 2px 0 0; padding-left: 10px; border-left: 2px solid var(--accent-border); font-size: 14px; line-height: 1.45; }
+.chat-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: 8px; }
+.chat-card-actions .btn { height: 34px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+/* I'll go: styles.css .btn-go (the one style for it everywhere); only its size is here. */
+/* An event already under way: its "Started … · until …" in the accent color. */
+.chat-live { color: var(--accent-text); font-weight: 600; }
+.chat-heart.on { border-color: color-mix(in srgb, var(--heart) 50%, transparent); background: color-mix(in srgb, var(--heart) 12%, var(--surface)); color: var(--heart-text); }
+.chat-heart.on svg { animation: pop 320ms var(--ease); }
+.chat-card-actions .chat-details { margin-left: auto; padding: 0 8px; font-weight: 500; }
+/* Beside two answers on a card a third of the row wide, Details is its icon (and its name
+   for screen readers); the hero has room for the word. */
+.chat-card-card .chat-details-label { display: none; }
+.chat-card-card .chat-card-actions .chat-details { width: 34px; padding: 0; }
+.chat-picks-grid .chat-card-art { height: 96px; }
+/* Three across leaves a card too narrow for three labelled buttons: the heart keeps its
+   icon (its name stays for screen readers and in the tooltip). */
+@media (min-width: 601px) {
+  .chat-picks-row[data-count="3"] .chat-heart-label { display: none; }
+  .chat-picks-row[data-count="3"] .chat-heart { width: 34px; padding: 0; }
+}
+.chat-card-hidden { font-size: 13px; color: var(--muted); }
+.chat-card-dismissed .chat-card-art, .chat-card-dismissed .chat-card-title { opacity: 0.55; }
+.chat-card-error { margin: 0; font-size: 13px; color: var(--danger-text); }
+
+/* The only pick: art beside the text. */
+.chat-card-hero { flex-direction: row; }
+.chat-card-hero .chat-card-art { width: 40%; height: auto; min-height: 240px; }
+.chat-card-hero .chat-card-body { padding: 18px 20px 18px; gap: 8px; }
+.chat-card-hero .chat-card-title { font-size: 21px; line-height: 1.25; }
+.chat-card-hero .chat-card-fact { font-size: 14px; }
+.chat-card-hero .chat-card-why { font-size: 15px; }
+
+/* --- More rows --- */
+
+.chat-more { border-top: 1px solid var(--border); }
+.chat-more-head { margin: 0; font-size: 14px; }
+.chat-more-head button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  min-height: 40px; padding: 8px 2px; border: 0; background: none; color: var(--text); font-weight: 600; text-align: left;
+}
+.chat-more-head button:hover { color: var(--accent-text); }
+.chat-more-head .chevron { flex: none; color: var(--muted); transition: transform 240ms var(--ease); }
+.chat-more-open .chat-more-head .chevron { transform: rotate(180deg); }
+.chat-more-count { color: var(--muted); font-weight: 500; }
+.chat-more-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 2px 0 6px; animation: fade-in 200ms ease-out both; }
+/* An answer about events the answer before showed ("is it free?"): their full cards are
+   just above, so they come back as compact rows, one column. */
+.chat-picks-compact { grid-template-columns: minmax(0, 1fr); max-width: 600px; margin: 2px 0 4px; }
+.chat-more-all { margin: 2px 0 6px; padding: 0 10px; color: var(--muted); font-weight: 600; }
+.chat-more-all:hover { color: var(--text); }
+
+.chat-mini {
+  --avatar-ring: var(--surface);
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+}
+.chat-mini-art { width: 48px; height: 48px; border-radius: 8px; }
+.chat-mini-body { min-width: 0; }
+.chat-mini-title {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  margin: 0; padding: 0; border: 0; background: none; color: var(--text);
+  font: inherit; font-size: 14px; font-weight: 600; line-height: 1.3; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.chat-mini-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.chat-mini-meta { min-width: 0; margin: 2px 0 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The place on its own line, up to two lines before it is cut ("Harvard Museum of
+   Natural History" whole on a 360px phone). */
+.chat-mini-place { display: flex; align-items: flex-start; gap: 4px; min-width: 0; margin: 1px 0 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.chat-mini-place svg { flex: none; margin-top: 2px; opacity: 0.8; }
+.chat-mini-place span {
+  min-width: 0; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+/* Why it is here, whole, wrapping as it needs (a short sentence): cut to one line it
+   stopped mid-phrase ("You've been looking at events about …"). */
+.chat-mini-why {
+  margin: 3px 0 0; font-size: 12px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere;
+}
+.chat-mini-side { display: flex; align-items: center; gap: 4px; }
+.chat-mini-side .state-pill { height: 20px; padding: 0 7px; font-size: 11px; }
+.chat-mini-heart.on { color: var(--heart-text); border-color: color-mix(in srgb, var(--heart) 45%, transparent); background: color-mix(in srgb, var(--heart) 12%, var(--surface)); }
+.chat-mini-heart.on svg { animation: pop 320ms var(--ease); }
+.chat-mini-open { border-color: transparent; background: transparent; }
+.chat-mini-dismissed .chat-mini-art, .chat-mini-dismissed .chat-mini-title { opacity: 0.55; }
+.chat-mini-error { grid-column: 1 / -1; }
+
+/* --- The empty chat --- */
+
+.chat-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 8px 16px; text-align: center; }
+.chat-empty-bird {
+  display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 4px; border-radius: 50%;
+  background: var(--accent-bg); color: var(--accent-text);
+}
+.chat-empty-title { margin: 0; font-size: 22px; line-height: 1.25; }
+.chat-empty-lead { max-width: 440px; margin: 0; color: var(--muted); }
+.chat-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 600px; margin-top: 10px; }
+.chat-suggestion { height: 38px; padding: 0 14px; font-size: 14px; }
+.chat-privacy { display: flex; align-items: center; gap: 6px; margin: 14px 0 0; font-size: 12px; color: var(--muted); }
+.chat-privacy svg { flex: none; }
+
+/* --- Loading: the answer's shape, shimmering --- */
+
+.chat-loading-text { margin: 0; padding-top: 6px; font-size: 14px; color: var(--muted); }
+.chat-skel-line, .chat-skel-card {
+  background: linear-gradient(90deg, var(--surface) 0%, var(--surface-hover) 50%, var(--surface) 100%);
+  background-size: 200% 100%; animation: chat-shimmer 1.4s linear infinite;
+}
+.chat-skel-line { height: 12px; border-radius: 6px; }
+.chat-skel-short { width: 60%; }
+.chat-skel-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.chat-skel-card { height: 220px; border-radius: var(--radius); border: 1px solid var(--border); }
+@keyframes chat-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* --- Touch screens: every control 44px tall to the thumb --- */
+@media (pointer: coarse) {
+  .chat-card-actions .btn { height: var(--touch); }
+  .chat-mini-side .icon-btn { width: var(--touch); height: var(--touch); }
+  .chat-more-head button { min-height: var(--touch); }
+  .chat-follow-up { min-height: var(--touch); }
+  .chat-more-all { height: var(--touch); }
+  .chat-head-btn { height: var(--touch); }
+  /* styles.css stretches a small chip's tap area to 44px (9px above and below) without
+     the chip looking any bigger; when the filters wrap, rows 10px apart keep one chip's
+     tap area off the next row's chip. */
+  .chat-plan { row-gap: 10px; }
+  .chat-card-card .chat-card-actions .chat-details { width: var(--touch); }
+  .chat-send { height: var(--touch); min-width: var(--touch); }
+}
+
+/* --- Phones --- */
+@media (max-width: 600px) {
+  .chat-head { padding: 12px 16px 6px; }
+  .chat-page .chat-title { font-size: 22px; }
+  .chat-thread { gap: 20px; padding: 8px 16px 20px; }
+  .chat-dock { padding: 8px 12px 10px; }
+  .chat-send { padding: 0; width: 40px; }
+  .chat-send-label { display: none; }
+  .chat-bubble { max-width: 88%; }
+
+  /* The bird sits above the answer, which gets the whole width. */
+  .chat-turn-assistant { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .chat-bird { width: 26px; height: 26px; }
+  .chat-bird svg { width: 15px; height: 15px; }
+
+  .chat-card-hero { flex-direction: column; }
+  .chat-card-hero .chat-card-art { width: 100%; min-height: 0; height: 150px; }
+  .chat-card-hero .chat-card-body { padding: 14px 14px 14px; }
+  .chat-card-hero .chat-card-title { font-size: 19px; }
+
+  /* Two or three: stacked, each with its art as a strip on the left. */
+  .chat-picks-row[data-count] { grid-template-columns: minmax(0, 1fr); }
+  .chat-picks-row .chat-card { flex-direction: row; }
+  .chat-picks-row .chat-card-art { width: 84px; height: auto; }
+  /* Four to six: a carousel, each card most of the screen, the next one peeking in. */
+  .chat-picks-grid {
+    display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+    margin-inline: -16px; padding: 2px 16px 6px; scroll-padding-inline: 16px; scrollbar-width: none;
+  }
+  .chat-picks-grid::-webkit-scrollbar { display: none; }
+  .chat-picks-grid .chat-card { flex: 0 0 84%; scroll-snap-align: start; }
+  .chat-details-label { display: none; }
+  .chat-card-actions .chat-details { padding: 0; width: 36px; }
+
+  .chat-more-list { grid-template-columns: minmax(0, 1fr); }
+  .chat-skel-cards { grid-template-columns: minmax(0, 1fr); }
+  .chat-skel-card { height: 160px; }
+  .chat-skel-card:nth-child(n + 2) { display: none; }
+  .chat-empty { padding-top: 24px; }
+}
+@media (max-width: 600px) and (pointer: coarse) {
+  .chat-card-actions .chat-details { width: var(--touch); }
+  .chat-send { width: var(--touch); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-card, .chat-more-list { animation: none; }
+  .chat-skel-line, .chat-skel-card { animation: none; background: var(--surface-hover); }
+}

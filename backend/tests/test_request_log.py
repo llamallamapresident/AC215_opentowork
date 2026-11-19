@@ -3,9 +3,10 @@ the route template, never the raw path, query string or token."""
 import json
 import logging
 
+import httpx
 import pytest
 
-from app import requestlog
+from app import llm, main, requestlog
 
 
 @pytest.fixture
@@ -52,7 +53,26 @@ def test_successful_health_checks_are_not_logged(client, lines):
     assert lines() == []
 
 
+def test_a_chat_question_never_reaches_any_log(client, auth, lines, caplog, monkeypatch):
+    """What a student types to the assistant is theirs: the access line has the route,
+    and the assistant's own line has ids, enums and counts (app/assistant.py)."""
+    stub = httpx.MockTransport(lambda request: httpx.Response(200, json={"status": "ok", "mode": "stub"}))
+    monkeypatch.setattr(main, "llm_client", lambda: httpx.Client(transport=stub))
+    llm.reset_model_cache()
+    caplog.set_level(logging.DEBUG)
+    body = {"question": "my-private-chat-question",
+            "history": [{"role": "user", "text": "my-private-earlier-turn"},
+                        {"role": "assistant", "text": "my-private-answer", "event_ids": [987654321]}]}
+    assert client.post("/ask", json=body, headers=auth).status_code == 200
+    llm.reset_model_cache()
+    assert [line["route"] for line in lines()] == ["/ask"]
+    logged = "\n".join(record.getMessage() for record in caplog.records)
+    assert "ask user=" in logged and "status=no_model" in logged
+    for private in ("my-private", "987654321"):
+        assert private not in logged
+
+
 def test_entry_marks_server_errors():
-    line = requestlog.entry("POST", "/ask", 503, 0.25)
+    line = requestlog.entry("GET", "/feed", 503, 0.25)
     assert line["severity"] == "ERROR" and line["latency_ms"] == 250.0
     assert line["httpRequest"]["latency"] == "0.250s"

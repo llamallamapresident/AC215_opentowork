@@ -1,0 +1,278 @@
+/* The daily picks pop-up (components/DailyPicks.jsx, PromoCard.jsx) and its pill.
+   Imported by DailyPicks.jsx after styles.css; every rule starts with .promo-. The dialog
+   is Modal's `fullscreen-mobile`: a 480px card on wide screens, the whole screen on
+   phones. The art and what sits on it keep a dark palette in both themes (it is a
+   picture); everything else follows the tokens. */
+
+.promo-modal { padding: 0; overflow-x: hidden; }
+/* touch-action: a sideways swipe moves between picks (DailyPicks.jsx onPointerUp); with
+   the default, the browser took the pan and cancelled the pointer first. Vertical
+   scrolling inside the dialog and pinch-zoom still work. */
+.promo { position: relative; display: flex; flex-direction: column; flex: 1 0 auto; min-height: 100%; touch-action: pan-y pinch-zoom; }
+.promo-card { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+/* Wide screens: one fixed height for every pick, the loading card and the done card, so
+   the close button, the pager and the answers stay exactly where they were from pick to
+   pick (a centred dialog that followed its content moved them by 30px and more). What a
+   long pick does not fit scrolls inside, with the answers kept at the bottom. */
+@media (min-width: 601px) {
+  .promo-modal { height: min(700px, 100%); }
+}
+
+/* Close, over the art's top right corner. */
+.promo-close {
+  position: absolute; top: 12px; right: 12px; z-index: 2;
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(10, 11, 14, 0.55); color: #fff;
+  backdrop-filter: blur(6px); transition: background-color var(--quick) ease;
+}
+.promo-close:hover { background: rgba(10, 11, 14, 0.75); }
+.promo-close:focus-visible { outline-color: #fff; }
+
+/* The art: a pick's (components/EventArt.jsx, drawn by styles.css .art: its date as a
+   poster, or its photo whole over a blurred copy), and the done and loading cards' bands. */
+.promo-art { position: relative; flex: none; height: 232px; overflow: hidden; }
+.promo-chip {
+  position: absolute; left: 14px; top: 14px; z-index: 1;
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px;
+  border-radius: 999px; background: rgba(10, 11, 14, 0.66); color: #fff;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.01em; backdrop-filter: blur(6px);
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.25);
+}
+.promo-chip-ai svg { color: #ffd780; }
+
+
+/* "1 of 3" and the dots. Each dot is a 24px target around an 8px mark. */
+.promo-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px 0 20px; }
+.promo-pager-text { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+/* ‹ ••• Next ›: labelled moves around the dots, so browsing the picks without answering
+   them is visible. */
+.promo-pager-nav { display: flex; align-items: center; gap: 4px; }
+.promo-step {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  height: 32px; min-width: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: border-color var(--quick) ease, background-color var(--quick) ease, opacity var(--quick) ease;
+}
+.promo-step-next { padding: 0 6px 0 12px; }
+.promo-step:hover:not(:disabled) { border-color: var(--muted); background: var(--surface-hover); }
+.promo-step:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.promo-step:disabled { opacity: 0.35; cursor: default; }
+/* A 44px target on touch screens without a bigger look. */
+@media (pointer: coarse) {
+  .promo-step::after { content: ""; position: absolute; inset: -6px -2px; }
+}
+.promo-dots { display: flex; }
+.promo-dot { position: relative; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer; }
+.promo-dot::before {
+  content: ""; position: absolute; top: 50%; left: 50%; width: 8px; height: 8px; border-radius: 4px;
+  background: var(--muted); opacity: 0.45; transform: translate(-50%, -50%);
+  transition: width 240ms var(--ease), background-color var(--quick) ease, opacity var(--quick) ease;
+}
+.promo-dot.on::before { opacity: 1; }
+.promo-dot.on::before { width: 20px; background: var(--crimson); }
+.promo-dot:hover::before { opacity: 0.8; }
+.promo-dot.on:hover::before { background: var(--crimson-hover); }
+
+.promo-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 20px 8px; animation: promo-in 280ms var(--ease) both; }
+.promo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-size: 13px; color: var(--muted); }
+.promo-soon { color: var(--accent-text); font-weight: 600; }
+/* Up to three lines, so the answers keep their place; Details shows the rest. */
+.promo-title {
+  margin: 0; font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; cursor: pointer;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+.promo-card-open .promo-title, .promo-done .promo-title { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; }
+.promo-fact { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; font-size: 14px; color: var(--muted); }
+.promo-fact svg { flex: none; }
+.promo-why {
+  margin: 4px 0 0; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--accent-bg); color: var(--text); font-size: 14px; line-height: 1.45;
+}
+.promo-details-toggle {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 4px 0;
+  border: 0; background: none; color: var(--text); font-size: 14px; font-weight: 600;
+}
+.promo-details-toggle:hover { color: var(--accent-text); }
+.promo-details-toggle .chevron { transition: transform 240ms var(--ease); }
+.promo-details-toggle[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+.promo-details {
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg);
+  animation: promo-in 240ms var(--ease) both;
+}
+.promo-details[hidden] { display: none; }
+/* The description scrolls inside the card, so the answers stay in reach. */
+.promo-desc { max-height: 160px; margin: 0; overflow-y: auto; font-size: 14px; line-height: 1.5; overscroll-behavior: contain; }
+.promo-desc-none { color: var(--muted); }
+.promo-facts { display: grid; gap: 6px; margin: 0; font-size: 13px; }
+.promo-facts > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px; }
+.promo-facts dt { color: var(--muted); }
+.promo-facts dd { margin: 0; overflow-wrap: anywhere; }
+.promo-facts a { text-decoration: underline; text-underline-offset: 2px; }
+.promo-address { display: block; color: var(--muted); }
+.promo-links { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The three answers and the way to Chat, kept at the bottom of the card while it scrolls. */
+.promo-dock { position: sticky; bottom: 0; z-index: 1; margin-top: auto; background: var(--surface); }
+.promo-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px 10px; background: var(--surface); }
+.promo-actions .btn { flex: 1 1 0; min-width: 0; height: var(--touch); padding: 0 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.promo-actions .promo-go { flex-grow: 1.3; }
+.promo-actions .btn svg { flex: none; }
+/* 360px phones: three labelled answers in 328px. Not for me (the quiet one) gives up its
+   icon and some width, so Interested keeps its heart and every word fits. */
+@media (max-width: 400px) {
+  .promo-actions { gap: 6px; }
+  .promo-actions .btn { padding: 0 6px; }
+  .promo-actions .promo-go { flex-grow: 1.15; }
+  .promo-actions .promo-heart { flex-grow: 1.1; }
+  .promo-actions .promo-hide { flex-grow: 0.9; }
+  .promo-hide svg { display: none; }
+}
+.promo-heart.on { border-color: color-mix(in srgb, var(--heart) 50%, transparent); background: color-mix(in srgb, var(--heart) 12%, var(--surface)); color: var(--heart-text); }
+.promo-heart.on svg { animation: pop 320ms var(--ease); }
+.promo-hide { color: var(--muted); }
+.promo-undo {
+  position: relative; overflow: hidden; flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  height: var(--touch); padding: 0 6px 0 14px; border-radius: var(--radius-sm); background: var(--surface-hover); font-size: 14px;
+}
+.promo-undo .btn { flex: none; height: 34px; }
+/* The five seconds before it moves on, as a draining line. */
+.promo-undo-timed::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--crimson);
+  transform-origin: left; animation: promo-drain var(--undo-ms, 5000ms) linear forwards;
+}
+.promo-error { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--danger-text); }
+
+.promo-foot { margin: 0; padding: 0 20px 12px; text-align: center; font-size: 14px; background: var(--surface); }
+.promo-foot a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; color: var(--muted); }
+.promo-foot a:hover { color: var(--text); }
+
+/* Done (or nothing today, or a failed load): a calm card with the next steps. The art
+   is a band as tall as a pick's, and the words and buttons sit together in the middle of
+   the room left under it (.promo-done-main), not pinned to the bottom with a gap. */
+.promo-done-art {
+  position: relative; display: grid; place-items: center; height: 232px;
+  background:
+    radial-gradient(60% 80% at 25% 30%, rgba(224, 96, 126, 0.55), transparent 70%),
+    radial-gradient(55% 75% at 80% 70%, rgba(255, 193, 69, 0.4), transparent 70%),
+    linear-gradient(150deg, #5c1020, #a51c30);
+}
+/* A fine grain over the done card's gradient, so it reads as a print. */
+.promo-done-art::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.22; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+.promo-done-mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); color: #fff; }
+.promo-done-main { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 16px 0 8px; }
+.promo-done-body { align-items: center; padding-top: 0; text-align: center; animation: none; }
+.promo-done-summary { margin: -2px 0 2px; font-size: 13px; font-weight: 600; color: var(--accent-text); }
+.promo-done-text { max-width: 340px; margin: 0; color: var(--muted); }
+/* The receipt: each answered pick, its art, its title, the answer. */
+.promo-recap { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 380px; margin: 6px 0 4px; text-align: left; }
+.promo-recap ul { display: grid; gap: 6px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.promo-recap-row {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 6px 8px 6px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
+}
+.promo-recap-art { width: 36px; height: 36px; border-radius: 7px; }
+.promo-recap-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.promo-recap .state-pill { height: 22px; padding: 0 8px; font-size: 12px; }
+.promo-recap-plans {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin-top: 4px; padding: 0 2px;
+  border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.promo-recap-plans:hover { color: var(--accent-text); }
+.promo-done-actions { position: static; margin-top: 4px; justify-content: center; padding-bottom: 12px; background: none; }
+.promo-done-actions .btn { flex: 0 1 auto; padding: 0 18px; }
+
+/* Loading: the card's shape, shimmering. */
+.promo-skel-art, .promo-skel-line {
+  background: linear-gradient(90deg, var(--surface-hover) 0%, var(--border) 50%, var(--surface-hover) 100%);
+  background-size: 200% 100%; animation: promo-shimmer 1.4s linear infinite;
+}
+.promo-skel-line { height: 14px; border-radius: 7px; }
+.promo-skel-title { height: 26px; width: 85%; }
+.promo-skel-short { width: 45%; }
+.promo-loading .promo-body { gap: 12px; padding-bottom: 24px; }
+
+@keyframes promo-in { from { opacity: 0; transform: translateX(14px); } }
+@keyframes promo-drain { to { transform: scaleX(0); } }
+@keyframes promo-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* Phones: the whole screen. The art takes the top part, the answers the bottom. */
+@media (max-width: 600px) {
+  .promo-modal { overflow-y: auto; }
+  .promo-art { height: 40vh; min-height: 180px; max-height: 360px; }
+  /* The done card: a third of the screen of art, the words and buttons centred in the
+     rest (the art used to take 60% and squeeze them into the bottom). */
+  .promo-done-art { height: 32vh; min-height: 168px; max-height: 300px; }
+  .promo-done-main { padding-bottom: 24px; }
+  .promo-recap-plans { min-height: var(--touch); }
+  .promo-title { font-size: 22px; }
+  .promo-close { top: calc(12px + env(safe-area-inset-top)); width: var(--touch); height: var(--touch); }
+  .promo-dot { width: 28px; height: var(--touch); }
+  .promo-step { height: 36px; min-width: 36px; }
+  .promo-actions { padding-inline: 16px; }
+  .promo-body, .promo-foot { padding-inline: 16px; }
+  .promo-pager { padding-left: 16px; padding-right: 12px; }
+  .promo-details-toggle { min-height: var(--touch); }
+  .promo-foot a { min-height: var(--touch); }
+}
+
+/* --- The pill: "✦ Today's picks", when the pop-up did not open by itself --- */
+
+.promo-pill-wrap {
+  position: fixed; left: 50%; top: calc(var(--topbar-h) + 12px); z-index: var(--z-totop);
+  transform: translateX(-50%); animation: promo-pill-in 360ms var(--ease) both;
+}
+.promo-pill {
+  display: flex; align-items: center; border-radius: 999px;
+  border: 1px solid var(--accent-border); background: var(--surface); box-shadow: var(--shadow-float);
+}
+.promo-pill-open {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 14px;
+  border: 0; border-radius: 999px 0 0 999px; background: none; color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.promo-pill-open svg { color: var(--maybe); }
+/* Gold disappears on white: the light theme's sparkle is crimson. */
+:root[data-theme="light"] .promo-pill-open svg { color: var(--crimson); }
+.promo-pill-count {
+  display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px;
+  border-radius: 999px; background: var(--crimson); color: #fff; font-size: 12px;
+}
+.promo-pill-x {
+  display: grid; place-items: center; width: 36px; height: 40px; padding: 0;
+  border: 0; border-radius: 0 999px 999px 0; background: none; color: var(--muted);
+}
+.promo-pill-x:hover { color: var(--text); }
+.promo-pill-open:hover { color: var(--accent-text); }
+@keyframes promo-pill-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+.promo-pill-short { display: none; }
+/* Docked in the top bar, left of Settings (Layout.jsx .topbar-slot): in the bar's flow,
+   never over a page. Floating under the bar it covered the top of Discover's card. */
+.promo-pill-wrap.promo-pill-docked { position: static; transform: none; animation-name: promo-pill-dock; }
+.promo-pill-docked .promo-pill { box-shadow: none; }
+@keyframes promo-pill-dock { from { opacity: 0; transform: scale(0.9); } }
+/* Tablet widths: the four tabs need the bar, so the pill keeps its mark and count only
+   (its name stays in the label and the tooltip). */
+@media (min-width: 601px) and (max-width: 899px) {
+  .promo-pill-docked .promo-pill-long { display: none; }
+  .promo-pill-docked .promo-pill-open { padding-left: 12px; }
+}
+/* Phones: in the top bar too, with a shorter word. Above the tab bar it would cover the
+   deck's buttons and Catalog's Map/List pill. */
+@media (max-width: 600px) {
+  .promo-pill-wrap { top: calc((var(--topbar-h) - var(--touch)) / 2); left: auto; right: 60px; transform: none; z-index: calc(var(--z-topbar) + 1); }
+  .promo-pill-long { display: none; }
+  .promo-pill-short { display: inline; }
+  .promo-pill { box-shadow: none; }
+  .promo-pill-open { gap: 6px; padding-left: 12px; }
+  .promo-pill-open, .promo-pill-x { height: var(--touch); }
+  .promo-pill-x { width: 36px; }
+  @keyframes promo-pill-in { from { opacity: 0; transform: scale(0.9); } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promo-skel-art, .promo-skel-line { animation: none; }
+}

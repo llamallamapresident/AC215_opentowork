@@ -29,6 +29,14 @@ def make_event(days_from_now: float, title: str = "Test event", source_id: str =
     }
 
 
+@pytest.fixture(autouse=True)
+def no_common_tags(monkeypatch):
+    """Which tags ride on most upcoming events (ranking.common_tags, never a reason)
+    depends on whatever else the test database holds at the moment; pinned to none here,
+    so the reasons these tests read are the cards' own."""
+    monkeypatch.setattr(ranking, "common_tags", lambda conn: frozenset())
+
+
 @pytest.fixture
 def events():
     """events(days_from_now, *keywords, category=None, title=...) inserts one event with
@@ -100,7 +108,7 @@ def test_a_lurker_earns_a_personal_feed(client, auth, events, monkeypatch):
     with db.connect() as conn:
         totals = ranking.load_totals(conn, uid)
     assert totals.W == 0 and totals.Wi > 0                 # nothing explicit, plenty implicit
-    assert pecking.explore_strength(totals) < 1.0          # so the personal path, not the spread
+    assert pecking.has_evidence(totals)                    # so the personal path, not the spread
     monkeypatch.setattr(ranking, "population", lambda conn: {})
     feed = cards(client, auth, events)
     assert feed[0]["id"] in wellness                       # what they lingered on leads
@@ -246,6 +254,88 @@ def test_a_few_hearts_on_one_source_still_leave_room_for_others(client, auth, ev
     assert "test_rejected_school" not in deck()[:6]
 
 
+def befriend(a: int, b: int) -> None:
+    lo, hi = sorted((a, b))
+    with db.connect() as conn:
+        conn.execute("INSERT INTO friendships (user_lo, user_hi, requested_by, status) VALUES (%s, %s, %s, 'accepted')",
+                     (lo, hi, lo))
+
+
+def test_friends_going_lift_an_event_and_the_card_names_them(client, auth, events, monkeypatch):
+    """Accepted friends with a Going RSVP add to the score (decision 0008) and say so by
+    @username, as the card's own friends line writes them; a friend's Maybe stays private
+    and adds nothing."""
+    monkeypatch.setattr(ranking, "population", lambda conn: {})
+    friends = [register(client) for _ in range(3)]
+    uid = user_id(client, auth)
+    for f in friends:
+        befriend(uid, user_id(client, f))
+    one = events(5, "jazz", title="One friend going")
+    three = events(5, "jazz", title="Three friends going")
+    maybe = events(4, "jazz", title="A friend's maybe")          # sooner: the clock alone would put it first
+    client.post(f"/events/{one}/rsvp", headers=friends[0])
+    for f in friends:
+        client.post(f"/events/{three}/rsvp", headers=f)
+    client.post(f"/events/{maybe}/rsvp", json={"status": "interested"}, headers=friends[1])
+    feed = {c["id"]: c for c in cards(client, auth, events)}
+    order = [c["id"] for c in cards(client, auth, events)]
+    assert order.index(three) < order.index(one) < order.index(maybe)
+    names = sorted(client.get("/me", headers=f).json()["username"] for f in friends)
+    first = client.get("/me", headers=friends[0]).json()["username"]
+    going_one = next(r for r in feed[one]["reasons"] if r["kind"] == "friends")
+    assert (going_one["label"], going_one["count"]) == (f"@{first} is going", 1) and going_one["weight"] > 0
+    going_three = next(r for r in feed[three]["reasons"] if r["kind"] == "friends")
+    assert (going_three["label"], going_three["count"]) == (f"@{names[0]} and 2 friends are going", 3)
+    assert going_three["weight"] > going_one["weight"]
+    assert feed[three]["reason"] == "friends"
+    assert [f["username"] for f in feed[three]["friends_going"]] == names
+    assert not any(r["kind"] == "friends" for r in feed[maybe]["reasons"]) and feed[maybe]["friends_going"] == []
+
+
+def test_the_crowds_slot_says_popular_on_campus(client, auth, events, monkeypatch):
+    """Every tenth card near the top of a personal feed is the crowd's best remaining
+    pick among the events people here saved (ranking.POPULAR_MIN_SAVES). One the user's
+    own tastes had put last is pulled up, and it says why in the crowd's words, not as
+    "something different"."""
+    client.post(f"/events/{events(1, source_id='test_meh_school')}/interaction",
+                json={"action": "dislike"}, headers=auth)
+    plain = [events(2 + d / 10) for d in range(12)]               # nothing anyone has a taste for
+    gallery = events(9, "gallery", source_id="test_meh_school")   # the crowd's favourite, from a school the user turned down once
+    for _ in range(ranking.POPULAR_MIN_SAVES):
+        email = f"crowd-{uuid.uuid4().hex[:12]}@example.com"
+        token = client.post("/auth/register", json={"email": email, "username": f"c{uuid.uuid4().hex[:11]}",
+                                                    "password": "a-good-password"}).json()["token"]
+        client.post(f"/events/{gallery}/rsvp", headers={"Authorization": f"Bearer {token}"})
+    monkeypatch.setattr(ranking, "population", lambda conn: {PREFIX + "gallery": 0.3})
+    uid = user_id(client, auth)
+    mine = set(events.ids)
+    with db.connect() as conn:
+        rows = [r for r in db.feed_rows(conn, uid) if r["id"] in mine]
+        by_score = [r["id"] for r in ranking.score_rows(conn, uid, rows)]
+        ranked = ranking.ranked(conn, uid, rows)
+    assert by_score[-1] == gallery and len(by_score) == len(plain) + 1
+    assert [r["id"] for r in ranked].index(gallery) == 9           # the second slot, the crowd's
+    placed = ranked[9]["reasons"][0]
+    assert (placed["kind"], placed["label"], placed["weight"]) == ("popular", "Popular on campus", None)
+    assert "Moved up 3 places" in placed["detail"] and ranked[9]["reason"] == "popular"
+    assert placed["count"] == ranking.POPULAR_MIN_SAVES and placed["detail"].startswith("Saved by 3 people here.")
+    assert not any(r["kind"] == "explore" for r in ranked[9]["reasons"])
+
+
+def test_reasons_name_a_source_the_way_its_cards_do(client, auth, events, monkeypatch):
+    """A source's words come from its label in targets.json (the name the frontend shows),
+    and hand-added events are Yardbird's own."""
+    monkeypatch.setattr(ranking, "population", lambda conn: {})
+    for d in (1, 2):
+        client.post(f"/events/{events(d, source_id='harvard_bkc')}/interaction", json={"action": "like"}, headers=auth)
+        client.post(f"/events/{events(d + 0.5, source_id='manual')}/interaction", json={"action": "like"},
+                    headers=auth)
+    bkc, manual = events(6, source_id="harvard_bkc"), events(6.5, source_id="manual")
+    feed = {c["id"]: c for c in cards(client, auth, events)}
+    assert feed[bkc]["reasons"][0]["label"] == "You like Berkman Klein Center events"
+    assert feed[manual]["reasons"][0]["label"] == "You like Yardbird events"
+
+
 def test_a_reason_speaks_for_the_user_only_as_far_as_their_history_goes():
     """A brand-new user's first glances move the feed a little, and the card may say so,
     but one look is not "you like" and one pass is not "you often pass on"."""
@@ -267,3 +357,26 @@ def test_a_reason_speaks_for_the_user_only_as_far_as_their_history_goes():
     # The crowd's share speaks for the crowd, however little the user has done.
     assert words("policy", 0.4, 0.4, own=0.2)["summary"].startswith("Popular here: ")
     assert words("in-person", -0.3, 0.0, own=0.0)["summary"].startswith("Rarely saved here: ")
+
+
+def test_a_reason_says_what_kind_of_history_it_rests_on():
+    """The totals pool decisions, passes and looks into one taste; the words keep them
+    apart (ranking.Habits). "You like" only on hearts and saves, "You often pass on" only
+    on Not for me's and real passes; looks alone are worded as looks. A tag on most
+    upcoming events (`common`) is never a reason at all."""
+    now = datetime.now(timezone.utc)
+    labels = {"policy": ("topic", "Policy"), "in-person": ("topic", "In person")}
+
+    def words(value, history, said_yes=0.0, said_no=0.0, tag="policy", common=frozenset()):
+        term = {"part": "taste", "tag": tag, "value": value, "own": value, "crowd": 0.0,
+                "evidence": history, "said_yes": said_yes, "said_no": said_no}
+        found = ranking.explain([term], labels=labels, start_time=None, now=now, common=common)
+        return found[0]["summary"] if found else None
+
+    assert words(0.4, 3.0) == "You've been looking at policy events"           # long reads, no heart
+    assert words(0.4, 3.0, said_yes=1.0) == "You like policy events"
+    assert words(0.4, 0.5) == "You've shown some interest in policy events"
+    assert words(-0.3, 4.0) == "You've scrolled past policy events"             # seen and left, never passed
+    assert words(-0.3, 4.0, said_no=0.7) == "You've passed over policy events"  # one pass
+    assert words(-0.3, 4.0, said_no=2.1) == "You often pass on policy events"   # three passes
+    assert words(-0.3, 4.0, said_no=2.1, tag="in-person", common=frozenset({"in-person"})) is None
