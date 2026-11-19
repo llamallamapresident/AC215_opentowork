@@ -22,10 +22,12 @@ Words used here:
   tag the user has never met gets the prior its neighbours imply, or 0.
 - A *score* combines the tastes of an event's tags (2.5): noise cut, similar tags
   discounted, positives and negatives combined separately with a p-norm. The total
-  a feed sorts by adds two more parts (`components`): the clock's small bonus for
-  an event coming up soon, and the support of the user's *neighbours* (people whose
-  tastes look like theirs) who saved the event. Each part is kept apart so the feed
-  can say why a card is there.
+  a feed sorts by adds three more parts (`components`): the clock's small bonus for
+  an event coming up soon, the support of the user's *neighbours* (people whose
+  tastes look like theirs) who saved the event, and the user's friends who are
+  going. Each part is kept apart so the feed can say why a card is there.
+- What a user *states* (the profile's picks) is not evidence the totals store:
+  `stated` enters it into a copy of the totals each time they are read.
 - *Similarity* is a sparse mapping `{tag: {other: M}}` with M in [0, 1]. The nightly
   pass fills it from co-occurrence (`cooccurrence`: which tags ride the same events)
   and the feed uses it for the discount only. None means the identity: no discount,
@@ -43,9 +45,9 @@ from .engagement import implicit as _implicit
 __all__ = [
     "LADDER", "Knobs", "DEFAULT", "Totals", "TagTotals", "Tastes",
     "resolve", "decay_factor", "decay", "update", "retract", "rebuild", "centre", "score", "rank",
-    "update_value", "retract_value", "rebuild_values", "explore_strength", "diversify", "explore_slots",
-    "spread", "vary", "drivers", "rank_with_scores", "time_bonus", "neighbour_bonus", "components", "total", "attribution", "cooccurrence",
-    "neighbours",
+    "update_value", "retract_value", "rebuild_values", "stated", "has_evidence",
+    "explore_slots", "spread", "vary", "drivers", "rank_with_scores", "time_bonus", "neighbour_bonus",
+    "friends_bonus", "components", "total", "attribution", "cooccurrence", "neighbours",
 ]
 
 # The ladder (2.1). Values, never changed by decay.
@@ -80,6 +82,25 @@ class Knobs:
     time_weight: float = 0.2      # the clock's say: this much added to an event starting right now
     time_scale_days: float = 7.0  # the clock's bonus fades by e every this many days out
     neighbour_weight: float = 0.4 # the most "people with tastes like yours saved this" can add
+    # The most friends going can add (`friends_bonus`). A little under the neighbours' ceiling:
+    # a friend's Going is one person's plan, not a shared taste, and the user can see it on the
+    # card anyway. Hand-set like neighbour_weight; nothing to fit it against yet.
+    friend_weight: float = 0.35
+    # Where a stated pick sits on the centred scale (`stated`), in spreads, fixed so it keeps
+    # its weight however the user's own habits move their centre. A "more" pick at +2.8:
+    # between a heart (+1.8) and a Going (+3.8) for an active user, whose explicit spread
+    # sits at its floor (sigma_floor); "I want more of this" is about that strong. A
+    # "less" at -2.2, in the same proportion as before. As tastes, a newcomer's pick reads
+    # +0.70 and a less -0.55 (k = 3). Before 2026-11-18 (round 1b) a pick was an implicit
+    # +1 read against the user's own centre: +0.55 for a newcomer, growing past +2 for a
+    # student who passed over many cards. On the persona harness (12 states, mean AP over
+    # the 10 with positives left): that growing pick 0.383; fixed at the newcomer's old
+    # strength (2.2/-1.7) 0.379; at 2.8/-2.2 0.388, with fewer cards the persona dislikes
+    # or asked for fewer of in the top 20 (12 and 9, against 14 and 12). Stronger still
+    # scores higher there (3.6: 0.401), but those personas act on what they picked by
+    # construction, so the harness favours picks without limit; 2.8 is the anchor's.
+    stated_more: float = 2.8
+    stated_less: float = -2.2
     # Score points a card loses per unit of resemblance to the cards just placed (vary). Chosen on
     # the synthetic population (2026-11-05, four campuses): 0 / 0.25 / 0.4 / 0.6 gave a top-ten hit
     # rate of 23.5 / 22.8 / 22.4 / 21.8% and 4.15 / 4.34 / 4.43 / 4.64 organizers in the top ten.
@@ -137,6 +158,11 @@ class TagTotals:
     Di: float = 0.0  # the same, implicit pseudo-outcomes
     Ri: float = 0.0
     last_at: datetime | None = None  # when this tag last saw evidence of any kind
+    # What the profile says about this tag (`stated`), entered at read time and never
+    # stored: Ds outcomes' worth, at Zs / Ds already on the centred scale (a fixed
+    # number of spreads, not a raw value read against the user's centre).
+    Ds: float = 0.0
+    Zs: float = 0.0
 
 
 @dataclass
@@ -170,6 +196,7 @@ def decay(totals: Totals, to: datetime, knobs: Knobs = DEFAULT) -> Totals:
     if to < totals.as_of:
         raise ValueError("totals cannot be decayed backwards in time")
     d = decay_factor(_days(totals.as_of, to), knobs)
+    # A stated pick (TagTotals.Ds, Zs) is left as it is: it never fades (`stated`).
     totals.W *= d
     totals.R *= d
     totals.Q *= d
@@ -288,6 +315,54 @@ def _apply(totals: Totals, w: float, r: float, wo: float, ro: float, tags: Itera
     return totals
 
 
+def stated(totals: Totals, now: datetime, more: Iterable[str] = (), less: Iterable[str] = (),
+           knobs: Knobs = DEFAULT) -> Totals:
+    """A copy of the totals with what the user SAID they want entered as of `now`: each
+    tag in `more` (picked) and in `less` (asked for fewer of) gets one outcome's worth
+    of evidence at a fixed place on the centred scale, `stated_more` and `stated_less`
+    spreads (TagTotals.Ds, Zs). The totals passed in are not touched.
+
+    Entered at read time and never stored, so a stated preference never fades the
+    way evidence does; it is outvoted instead, as the user's own outcomes on the same
+    tags pile up and its single outcome becomes a small part of what each taste rests
+    on. Fixed on the centred scale, and kept out of the user's centre (W, Wi), so it
+    weighs the same however the user behaves. Until 2026-11-18 (round 1b) a pick was an
+    implicit +1 and a "less" an explicit Not for me, read against the user's own centre
+    like everything else; but a student who passes over many cards narrows their
+    implicit spread, and every such +1 then read as more spreads: one persona's pick grew
+    from 0.55 to 2.11 in 25 decisions, while the passes it should have yielded to were
+    weighed on the same stretched scale. Entering the picks also moved the user's centre a
+    little, which is gone too: the picks say nothing about the user's typical reaction."""
+    out = Totals(as_of=totals.as_of, W=totals.W, R=totals.R, Q=totals.Q, Wi=totals.Wi, Ri=totals.Ri, Qi=totals.Qi,
+                 tags={t: TagTotals(D=tt.D, R=tt.R, Di=tt.Di, Ri=tt.Ri, last_at=tt.last_at, Ds=tt.Ds, Zs=tt.Zs)
+                       for t, tt in totals.tags.items()})
+    if out.as_of is None:
+        out.as_of = now
+    for tags, z in ((set(more), knobs.stated_more), (set(less), knobs.stated_less)):
+        for t in sorted(tags):
+            tt = out.tags.setdefault(t, TagTotals())
+            tt.Ds += 1.0
+            tt.Zs += z
+    return out
+
+
+def has_evidence(totals: Totals, eps: float = 1e-9) -> bool:
+    """Whether the totals hold anything of the user's own, explicit or implicit: what
+    moves a feed off the crowd's category shares (`spread`) onto the user's own order
+    with its variety (`vary`) and newcomer slots (`explore_slots`).
+
+    A new user's taste is mostly prior, so the top of their feed would be one note:
+    whatever the crowd likes, or soonest-first. Variety there is how the system earns
+    evidence across topics (the preference-elicitation half of the exploration idea in
+    DESIGN.md), which the spread's category shares give. Looks count as evidence too,
+    so a lurker who never presses a button still earns a personal feed. Once on it,
+    variety never stops: a feed that only serves what it knows the user likes can
+    never notice a taste that changed (the synthetic interest-shift scenario measured
+    exactly that stall). The epsilon absorbs what rounding leaves after an outcome
+    is withdrawn. A stated pick (`stated`) counts too: the user said something."""
+    return totals.W + totals.Wi > eps or any(tt.Ds > 0.0 for tt in totals.tags.values())
+
+
 def rebuild(outcomes: Iterable[tuple[str, datetime, Iterable[str]]], now: datetime,
             knobs: Knobs = DEFAULT) -> Totals:
     """Totals at `now` from the history: one (outcome, when, tags) per (user, event),
@@ -396,12 +471,13 @@ class Tastes:
         self._weight: dict[str, float] = {}
         self._last_at: dict[str, datetime] = {}
         for tag, tt in totals.tags.items():
-            d = tt.D + tt.Di
+            d = tt.D + tt.Di + tt.Ds
             if d <= _EPS:
                 continue
             if tt.last_at is not None:
                 self._last_at[tag] = tt.last_at
-            centred = (tt.R - self.mu * tt.D) / self.sigma + (tt.Ri - self.mu_i * tt.Di) / self.sigma_i
+            # A stated pick (Ds, Zs) is already on the centred scale.
+            centred = (tt.R - self.mu * tt.D) / self.sigma + (tt.Ri - self.mu_i * tt.Di) / self.sigma_i + tt.Zs
             self._evidence[tag] = (centred / d, d / (d + knobs.k))
             self._weight[tag] = d
         self._cache: dict[str, float] = {}
@@ -415,6 +491,14 @@ class Tastes:
         decision counts 1, a card merely seen 0.4, one passed over 0.7, all faded by
         age. The confidence is weight / (weight + k)."""
         return self._weight.get(tag, 0.0)
+
+    def own(self, tag: str) -> float:
+        """The user's own part of a taste, with no prior at all: confidence times the
+        data mean, the vector `neighbours` compares. 0 for a tag never met. What a
+        description of the user should rest on, since the taste itself also carries
+        the crowd's prior."""
+        bar, c = self.evidence(tag)
+        return c * bar
 
     def familiarity(self, tag: str, now: datetime) -> float:
         """How well the ranker currently KNOWS this tag, for exploration: the
@@ -515,26 +599,31 @@ def score(tags: Iterable[str], tastes: Taste, similarity: Similarity | None = No
 
 def rank(events: Iterable[Mapping], tastes: Taste, similarity: Similarity | None = None,
          knobs: Knobs = DEFAULT, *, now: datetime | None = None,
-         support: Mapping[int, float] | None = None) -> list[Mapping]:
+         support: Mapping[int, float] | None = None,
+         friends: Mapping[int, int] | None = None) -> list[Mapping]:
     """The events in feed order (2.6): total score descending, then start time, then
     id. Each event is a mapping with `id`, `start_time` and `tags`. The total is the
-    tag score plus, with `now`, the clock's bonus (`time_bonus`) and, with `support`
-    ({event id: neighbour support}), the "people like you" bonus (`neighbour_bonus`);
+    tag score plus, with `now`, the clock's bonus (`time_bonus`), with `support`
+    ({event id: neighbour support}) the "people like you" bonus (`neighbour_bonus`) and
+    with `friends` ({event id: friends going}) the friends' (`friends_bonus`);
     `components` is the same sum, part by part, for telling the user why. With no
     history every tag score is 0 and the clock alone orders the feed, soonest first.
     Excluding disliked events is the caller's job; it is a filter on the history,
     not a score."""
-    return [e for _, e in rank_with_scores(events, tastes, similarity, knobs, now=now, support=support)]
+    return [e for _, e in rank_with_scores(events, tastes, similarity, knobs, now=now, support=support,
+                                           friends=friends)]
 
 
 def rank_with_scores(events: Iterable[Mapping], tastes: Taste, similarity: Similarity | None = None,
                      knobs: Knobs = DEFAULT, *, now: datetime | None = None,
-                     support: Mapping[int, float] | None = None) -> list[tuple[float, Mapping]]:
+                     support: Mapping[int, float] | None = None,
+                     friends: Mapping[int, int] | None = None) -> list[tuple[float, Mapping]]:
     """`rank`, with each event's total score beside it: what `vary` weighs."""
     scored = []
     for e in events:
         parts = components(e["tags"], tastes, start_time=e.get("start_time"), now=now,
-                           support=(support or {}).get(e["id"], 0.0), similarity=similarity, knobs=knobs)
+                           support=(support or {}).get(e["id"], 0.0), friends=(friends or {}).get(e["id"], 0),
+                           similarity=similarity, knobs=knobs)
         scored.append((total(parts), e))
     scored.sort(key=lambda se: (-se[0], se[1]["start_time"], se[1]["id"]))
     return scored
@@ -561,24 +650,36 @@ def neighbour_bonus(support: float, knobs: Knobs = DEFAULT) -> float:
     the similarities of the user's neighbours (`neighbours`) who gave the event a
     positive outcome, and the bonus saturates at `neighbour_weight`, so three
     like-minded people are worth more than one and thirty are not worth ten times
-    three. This is the one part of a score that reads other people's decisions
-    about the same event, which is how the ranking notices a good event whose
-    tags say nothing special."""
+    three. With `friends_bonus`, one of the two parts of a score that read other
+    people's decisions about the same event, which is how the ranking notices a good
+    event whose tags say nothing special."""
     if support <= 0.0 or knobs.neighbour_weight <= 0.0:
         return 0.0
     return knobs.neighbour_weight * (1.0 - math.exp(-support))
 
 
+def friends_bonus(going: int, knobs: Knobs = DEFAULT) -> float:
+    """What friends going adds: `going` is how many of the user's accepted friends have
+    a Going RSVP for the event (what friends already see of each other; a Maybe or a
+    heart stays private and never counts), saturating at `friend_weight`: about 0.22
+    for one friend, 0.30 for two, 0.33 for three. A user with no friends, and every
+    simulated user, gets 0, so the part changes nothing for them."""
+    if going <= 0 or knobs.friend_weight <= 0.0:
+        return 0.0
+    return knobs.friend_weight * (1.0 - math.exp(-going))
+
+
 def components(tags: Iterable[str], tastes: Taste, *, start_time: datetime | None = None,
-               now: datetime | None = None, support: float = 0.0,
+               now: datetime | None = None, support: float = 0.0, friends: int = 0,
                similarity: Similarity | None = None, knobs: Knobs = DEFAULT) -> dict[str, float]:
-    """One event's score, part by part: `taste` (2.5, the tags), `time` (the clock)
-    and `neighbours` (people like you). `total` adds them; the parts are what the
-    feed shows the user when they ask why a card is there."""
+    """One event's score, part by part: `taste` (2.5, the tags), `time` (the clock),
+    `neighbours` (people like you) and `friends` (friends going). `total` adds them; the
+    parts are what the feed shows the user when they ask why a card is there."""
     return {
         "taste": score(tags, tastes, similarity, knobs),
         "time": time_bonus(start_time, now, knobs),
         "neighbours": neighbour_bonus(support, knobs),
+        "friends": friends_bonus(friends, knobs),
     }
 
 
@@ -587,7 +688,7 @@ def total(parts: Mapping[str, float]) -> float:
 
 
 def attribution(tags: Iterable[str], tastes: Taste, *, start_time: datetime | None = None,
-                now: datetime | None = None, support: float = 0.0,
+                now: datetime | None = None, support: float = 0.0, friends: int = 0,
                 similarity: Similarity | None = None, knobs: Knobs = DEFAULT) -> list[dict]:
     """An event's total score (`components`), split into the terms that make it, exactly:
     the values sum to `total(components(...))`, the number the feed sorts by. This is
@@ -602,8 +703,9 @@ def attribution(tags: Iterable[str], tastes: Taste, *, start_time: datetime | No
     x_i^p / S^(p-1) is tag i's part; the dislikes the same, times -lam. A taste is the
     user's own evidence (c * data mean) plus the crowd's prior ((1 - c) * prior), and its
     part splits between `own` and `crowd` in that proportion. Then {"part": "time"} (the
-    clock) and {"part": "neighbours"} (people like you). Terms worth nothing are left out:
-    a tag under the noise cut, a synonym the discount zeroed, an event far off.
+    clock), {"part": "neighbours"} (people like you) and {"part": "friends"} (friends
+    going). Terms worth nothing are left out: a tag under the noise cut, a synonym the
+    discount zeroed, an event far off, an event no friend is going to.
     """
     kept = [(t, tastes(t)) for t in set(tags)]
     kept = [(t, a) for t, a in kept if abs(a) >= knobs.tau]
@@ -631,7 +733,8 @@ def attribution(tags: Iterable[str], tastes: Taste, *, start_time: datetime | No
             weight = getattr(tastes, "weight", None)
             terms.append({"part": "taste", "tag": t, "value": value, "own": own, "crowd": value - own,
                           "evidence": weight(t) if weight else 0.0})
-    for part, value in (("time", time_bonus(start_time, now, knobs)), ("neighbours", neighbour_bonus(support, knobs))):
+    for part, value in (("time", time_bonus(start_time, now, knobs)), ("neighbours", neighbour_bonus(support, knobs)),
+                        ("friends", friends_bonus(friends, knobs))):
         if value > _EPS:
             terms.append({"part": part, "value": value})
     return terms
@@ -707,24 +810,6 @@ def neighbours(tastes_by_user: Mapping[int, Tastes], k: int = 10,
     return out
 
 
-def explore_strength(totals: Totals, evidence: float = 10.0, floor: float = 0.2) -> float:
-    """How much a user's feed should still explore, 1 (no history) down to `floor`.
-
-    A new user's taste is mostly prior, so the top of their feed would be one
-    note: whatever the crowd likes, or soonest-first. Variety there is not a
-    nicety — it is how the system earns evidence across topics (the preference-
-    elicitation half of the exploration idea in DESIGN.md). The need fades as
-    evidence accumulates, linearly in the decayed evidence count (explicit
-    outcomes plus the confidence-weighted implicit ones: a lurker who never
-    presses a button still earns a personal feed from a few dozen looks, instead
-    of the crowd's category shares forever), but never below `floor`: a feed that only ever serves what it already knows the user
-    likes can never notice a taste that changed (the synthetic interest-shift
-    scenario measured exactly that stall), so a trickle of variety stays on for
-    everyone. At the floor, diversify looks two or three places down the list.
-    """
-    return max(floor, 1.0 - (totals.W + totals.Wi) / evidence)
-
-
 def drivers(terms: Iterable[Mapping]) -> dict[str, float]:
     """What a card's score rests on, from its `attribution`: each taste term's tag with
     the size of its part (sign dropped). Two cards whose scores rest on the same tags,
@@ -792,50 +877,13 @@ def vary(events: list[Mapping], score: Callable[[Mapping], float],
         placed.append(remaining.pop(pick))
     return [events[i] for i in placed + remaining]
 
-def diversify(events: list[Mapping], facet: Callable[[Mapping], str | None],
-              strength: float, window: int = 3, lookahead: int = 12) -> list[Mapping]:
-    """Spread facets (categories) through the top of a ranked list, greedily.
-
-    No longer used by the feed: `vary`, which compares what the cards' scores rest on
-    rather than one facet, replaced it on 2026-11-05 (decision 0007).
-
-    Walk the ranked order; at each position prefer the highest-ranked remaining
-    event whose facet has not appeared among the last `window` picks, looking at
-    most `strength * lookahead` places down before giving up and taking the top
-    one anyway. A light touch for users with evidence; a user with none at all
-    gets `spread` instead, which allocates by the crowd's tastes. An event with
-    facet None is never penalised (and never counts as a repeat), so a list with
-    no facets comes back untouched. At strength 0 this is the identity; it never
-    drops an event, only delays some.
-    """
-    depth = int(round(strength * lookahead))
-    if depth <= 0 or len(events) <= 1:
-        return list(events)
-    remaining = list(events)
-    picks: list[Mapping] = []
-    recent: list[str] = []
-    while remaining:
-        chosen = 0
-        for i, candidate in enumerate(remaining[: depth + 1]):
-            f = facet(candidate)
-            if f is None or f not in recent:
-                chosen = i
-                break
-        picked = remaining.pop(chosen)
-        picks.append(picked)
-        f = facet(picked)
-        if f is not None:
-            recent.append(f)
-            if len(recent) > window:
-                recent.pop(0)
-    return picks
-
 
 def explore_slots(events: list[Mapping], facet: Callable[[Mapping], str | None],
                   every: int = 5, depth: int = 30,
                   crowd: Callable[[Mapping], float] | None = None,
                   known: Callable[[str], float] | None = None,
-                  unknown_below: float = 0.3) -> list[Mapping]:
+                  unknown_below: float = 0.3,
+                  mark: Callable[[Mapping, str], None] | None = None) -> list[Mapping]:
     """Reserve every `every`-th slot in the top `depth` for a newcomer. The slots
     alternate between two kinds. Something new: the best remaining event from
     the category the ranker knows LEAST about. `known` gives a facet's evidence
@@ -847,10 +895,15 @@ def explore_slots(events: list[Mapping], facet: Callable[[Mapping], str | None],
     its way out of the slot with a few impressions, so each unknown one gets
     its turn and the slot retires once nothing is unknown. What the campus
     likes: with `crowd` (a score of an event under the crowd's tastes), the
-    remaining event the crowd scores highest. DESIGN.md's exploration slot, in
-    two flavours. A slot with no qualifying newcomer is left to the ranking.
+    remaining event the crowd scores highest; `crowd` may return None for an
+    event the slot must not pick (the backend's: nobody saved it, or it is a
+    poor match for this user), and a crowd slot with no eligible event is left
+    to the ranking. DESIGN.md's exploration slot, in two flavours. A slot with
+    no qualifying newcomer is left to the ranking.
+    `mark(event, kind)` hears about every card a slot placed, kind "new" or
+    "crowd", so the feed can say which reason put it there.
 
-    diversify spreads what is already near the top; this reaches past the score
+    `vary` rearranges what is already near the top; this reaches past the score
     entirely, which is what lets a taste the ranker has no evidence for, or a
     taste that changed, get on screen at all. The crowd flavour is how a personal
     feed catches a campus-wide shift it has no evidence for yet, when the crowd's
@@ -868,10 +921,17 @@ def explore_slots(events: list[Mapping], facet: Callable[[Mapping], str | None],
     while remaining:
         slot = len(picks)
         chosen = 0
+        kind = None
         if slot < depth and (slot + 1) % every == 0:
             slots_used += 1
             if crowd is not None and slots_used % 2 == 0:
-                chosen = max(range(len(remaining)), key=lambda i: crowd(remaining[i]))
+                best_value = None
+                for i, candidate in enumerate(remaining):
+                    value = crowd(candidate)
+                    if value is not None and (best_value is None or value > best_value):
+                        best_value, chosen = value, i
+                if best_value is not None:
+                    kind = "crowd"
             else:
                 best_key = None
                 for i, candidate in enumerate(remaining):
@@ -886,8 +946,12 @@ def explore_slots(events: list[Mapping], facet: Callable[[Mapping], str | None],
                         best_key, chosen = key, i
                     if known is None:
                         break  # no evidence to compare: the first unseen facet, by rank
+                if best_key is not None:
+                    kind = "new"
         picked = remaining.pop(chosen)
         picks.append(picked)
+        if kind is not None and mark is not None:
+            mark(picked, kind)
         f = facet(picked)
         if f is not None:
             seen.add(f)

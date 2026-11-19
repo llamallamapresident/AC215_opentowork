@@ -54,11 +54,11 @@ def cache_embeddings() -> None:
     vector, and the gateway allows 60 calls a minute per caller."""
     original, cache = llm.embed, {}
 
-    def embed(client, texts):
+    def embed(client, texts, **kwargs):
         key = tuple(texts)
         if key not in cache:
             started = time.perf_counter()
-            cache[key] = original(client, texts)
+            cache[key] = original(client, texts, **kwargs)
             EMBED_MS[key[0]] = (time.perf_counter() - started) * 1000
         return cache[key]
     llm.embed = embed

@@ -150,7 +150,7 @@ marks it `security: []` deliberately.
 
 Rather than exposing it and then protecting it, **it is simply not routed**.
 `60-ingress.yaml` lists the prefixes the browser actually uses
-(`/auth`, `/feed`, `/events`, `/me`, `/admin`, `/health`, `/tags`, `/ask`, `/signals`) and nothing else reaches the
+(`/auth`, `/feed`, `/events`, `/me`, `/admin`, `/health`, `/tags`, `/ask`, `/signals`, `/friends`, `/users`) and nothing else reaches the
 backend. There is no rule to bypass and no credential to leak, because there
 is no path.
 

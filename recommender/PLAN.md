@@ -3,6 +3,13 @@
 Decided 2026-10-29: two recommenders, not one. `DESIGN.md` is the math of the second;
 this file is the order of work for both. Nothing here is built yet.
 
+*2026-11-18: both were built, and Scout is retired. The assistant
+(`backend/app/assistant.py`, `docs/decisions/0009-assistant.md`) replaced Scout and the
+old `/ask`: Chat, and a daily pop-up of up to three picks, each choosing among Pecking
+Order's top events and the question's retrieval. The profile is picks only (below), and
+Pecking Order reads it at request time (`docs/decisions/0008-revamp.md`). The Scout
+sections are kept as the plan as it stood.*
+
 | | **Scout** | **Pecking Order** |
 |---|---|---|
 | What it does | Reads the profile the user wrote, picks a handful of upcoming events and says why each fits | Orders the whole feed from the user's going / interested / not-for-me history |
@@ -54,6 +61,12 @@ either order and demoed separately.
 ## Scout
 
 ### The profile
+
+*2026-11-18: the profile is picks only (`contracts/profile.schema.json` v2): categories,
+subcategories, general tags and sources, each with a `less_` twin. The model reads the
+written profile built from the picks and the user's tastes (`backend/app/persona.py`),
+never text a user typed. The free-text fields below were removed; migration 0021 strips
+them from stored profiles.*
 
 A fixed form, stored as JSON so the frontend can render fields and the backend can
 render text. `contracts/profile.schema.json`, every field optional:

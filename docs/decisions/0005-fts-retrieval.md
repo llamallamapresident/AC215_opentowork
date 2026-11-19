@@ -1,6 +1,6 @@
 # 0005 — Postgres full-text search for `POST /ask`, measured against embeddings
 
-- **Status:** Accepted
+- **Status:** Accepted; the review amendments at the end (2026-11-18) note how the assistant uses it
 - **Date:** 2026-11-01
 - **Owner:** Daniel
 - **Affects:** `backend/` (`app/rag.py`, migration 0010, `eval/run_retrieval_eval.py`, `eval/retrieval_questions.json`, `eval/RETRIEVAL_REPORT.md`), `docker-compose.yml` (`RAG_RETRIEVAL`), `frontend/` (the Ask page's comment only)
@@ -108,3 +108,17 @@ Measured: cited recall 97%, precision 94%, every none question declined.
   source; the per-title collapse here only hides them from `/ask`.
 - BM25 ranking (ParadeDB's `pg_search`) if FTS is ever made the default; it is not
   in the `pgvector/pgvector` image.
+
+## Review amendments (2026-11-18)
+
+`POST /ask` is now the assistant (decision 0009). Its planner parses dates and times of
+day from the question into the plan, so the first item under Later is done that way:
+code filters by the window, and the question channel keeps only retrieval's hits among
+the filtered events (`rag.retrieve_among`, run once over the user's feed, same modes,
+`vector` still the default). Full-text search is
+still the fallback when the text cannot be embedded. Since the assistant's second review
+round a vector hit counts only as a real match (`assistant.real_matches`: z ≥ 3 over
+every upcoming event, or z ≥ 1.5 with half the search's words in the event; 0003's review
+amendments), while a full-text hit stands as found, since it shares the question's words
+by construction. Measured in `backend/eval/README.md`; this record's comparison, over the
+whole index, is unchanged.

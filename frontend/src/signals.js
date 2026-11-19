@@ -9,6 +9,10 @@
 //   30 s (no pointer, key, wheel, scroll or touch anywhere), and while the card is off
 //   screen. One continuous look is capped at 120 s. A page left open overnight
 //   therefore reports minutes, not hours.
+// - The clock also pauses while a dialog covers the page (Modal.jsx isModalOpen: the
+//   daily picks, the event panel's sheet, a filter sheet): an IntersectionObserver
+//   cannot see that a card is hidden under one, so the tracker asks. A card that comes
+//   into view under a dialog makes its impression only once the dialog is gone.
 // - An impression fires once per (event, surface) per page load, at >= 50% visible.
 // - `position` is the card's rank as rendered, so learning from these signals can
 //   control for position bias (top cards get attention for free).
@@ -19,6 +23,7 @@
 import { useEffect, useRef } from 'react'
 import api, { USE_MOCK } from './api.js'
 import { getToken } from './auth.js'
+import { isModalOpen } from './components/Modal.jsx'
 
 export const FLUSH_MS = 5_000
 export const IDLE_MS = 30_000
@@ -113,6 +118,7 @@ const impressed = new Set() // "surface:eventId", once per page load
 let observer = null
 let idleTimer = null
 let idle = false
+let covered = false // a dialog is open over the page
 let listening = false
 
 function running() {
@@ -124,8 +130,21 @@ function pauseAll() {
 }
 
 function resumeAll() {
-  if (document.hidden || idle) return
-  for (const card of running()) card.clock.start()
+  if (document.hidden || idle || covered) return
+  for (const card of running()) {
+    impress(card)
+    card.clock.start()
+  }
+}
+
+/** Follow dialogs opening and closing: every clock stops under one and starts again
+ *  when it goes. Cheap enough to call on any hint that one may have. */
+function syncCovered() {
+  const now = isModalOpen()
+  if (now === covered) return
+  covered = now
+  if (covered) pauseAll()
+  else resumeAll()
 }
 
 function onActivity() {
@@ -159,6 +178,14 @@ function listen() {
   for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart']) {
     window.addEventListener(type, onActivity, { passive: true, capture: true })
   }
+  // A dialog opening or closing shows in the DOM: Modal portals into <body> and makes
+  // the rest of the page inert while it is open. Two narrow observers, so the app's own
+  // rendering never wakes them.
+  if (typeof MutationObserver === 'function' && document.body) {
+    new MutationObserver(syncCovered).observe(document.body, { childList: true })
+    new MutationObserver(syncCovered).observe(document.body, { attributes: true, attributeFilter: ['inert'], subtree: true })
+  }
+  covered = isModalOpen()
   onActivity()
 }
 
@@ -182,14 +209,21 @@ function sendDwell(card, { exit = false } = {}) {
   if (exit) card.onExit?.(ms, total)
 }
 
+/** The card's impression, once per (surface, event) per page load. */
+function impress(card) {
+  const key = `${card.surface}:${card.eventId}`
+  if (impressed.has(key)) return
+  impressed.add(key)
+  recordSignal({ event_id: card.eventId, kind: 'impression', surface: card.surface, position: card.position })
+}
+
 function seen(card, visible) {
+  syncCovered()
   card.visible = visible
   if (visible) {
-    const key = `${card.surface}:${card.eventId}`
-    if (!impressed.has(key)) {
-      impressed.add(key)
-      recordSignal({ event_id: card.eventId, kind: 'impression', surface: card.surface, position: card.position })
-    }
+    // Under a dialog the card is in view but not seen: resumeAll catches up once it closes.
+    if (covered) return
+    impress(card)
     if (!document.hidden && !idle) card.clock.start()
   } else {
     sendDwell(card, { exit: true })
@@ -223,7 +257,9 @@ export function watchCard(el, { eventId, surface, position, onExit }) {
 }
 
 /** React wrapper around watchCard for a tile or deck card. `onExit` may change
- *  between renders without re-registering (it is read through a ref). */
+ *  between renders without re-registering (it is read through a ref). Like every
+ *  watched card, it stops counting while a dialog is open over the page; `disabled`
+ *  stops watching altogether (a surface that sends no implicit signals). */
 export function useCardSignals(ref, { eventId, surface, position, onExit, disabled = false }) {
   const exitRef = useRef(onExit)
   exitRef.current = onExit
@@ -242,6 +278,7 @@ export function _reset() {
   watched.clear()
   impressed.clear()
   looked.clear()
+  covered = false
 }
 
 // USE_MOCK re-exported checks nothing here: the mock's postSignals records to

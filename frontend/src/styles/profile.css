@@ -1,0 +1,391 @@
+/* The onboarding quiz (/welcome, pages/Onboarding.jsx), the profile page (/profile,
+   pages/Profile.jsx) and their pieces (components/ProfileForm.jsx, TasteSummary.jsx).
+   Every class starts with .prof-. Shared primitives (.chip, .btn, .field, .page-head)
+   come from styles.css and are only built on here, never redefined. */
+
+/* Colors of this area, dark first. Likes and passes are the two arms of a diverging
+   chart: warm for what pulls the feed up, cool for what holds it back, both 5:1 or more
+   against every surface they sit on; the crowd's bars are one amber series. Less of
+   chips borrow the cool arm, so "less" reads the same in the quiz and in the chart. */
+.prof-quiz, .prof-taste, .prof-prefs, .prof-prefs-section {
+  --prof-like: #f0708b;
+  --prof-pass: #7d9fd6;
+  --prof-crowd: #e0a85a;
+  --prof-less-text: #c3d4f2;
+  --prof-less-bg: color-mix(in srgb, #7d9fd6 16%, transparent);
+  --prof-less-border: color-mix(in srgb, #7d9fd6 60%, transparent);
+}
+:root[data-theme="light"] :is(.prof-quiz, .prof-taste, .prof-prefs, .prof-prefs-section) {
+  --prof-like: #c42b4f;
+  --prof-pass: #3b67ad;
+  --prof-crowd: #a8650e;
+  --prof-less-text: #234a85;
+  --prof-less-bg: color-mix(in srgb, #3b67ad 12%, transparent);
+  --prof-less-border: color-mix(in srgb, #3b67ad 55%, transparent);
+}
+
+/* Each category card and subcategory group in its category's colors (styles.css tokens). */
+.prof-cat-career { --prof-ink: var(--cat-career); --prof-tint: var(--cat-career-bg); }
+.prof-cat-academic { --prof-ink: var(--cat-academic); --prof-tint: var(--cat-academic-bg); }
+.prof-cat-social { --prof-ink: var(--cat-social); --prof-tint: var(--cat-social-bg); }
+.prof-cat-arts { --prof-ink: var(--cat-arts); --prof-tint: var(--cat-arts-bg); }
+.prof-cat-wellness { --prof-ink: var(--cat-wellness); --prof-tint: var(--cat-wellness-bg); }
+.prof-cat-community { --prof-ink: var(--cat-community); --prof-tint: var(--cat-community-bg); }
+
+/* --- Shared text ------------------------------------------------------------------- */
+
+.prof-note { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+.prof-note-quiet { margin: 12px 0 0; font-size: 13px; }
+.prof-section-title { margin: 0 0 4px; font-size: 18px; line-height: 1.3; }
+.prof-subhead {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin: 0 0 12px; font-size: 15px; font-weight: 600; line-height: 1.3;
+}
+.prof-optional { font-size: 12px; font-weight: 500; color: var(--muted); }
+.prof-block + .prof-block { margin-top: 28px; }
+
+/* "More of" / "Less of": the side a list is on, as a small label. */
+.prof-side {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap;
+}
+.prof-side-more { color: var(--accent-text); background: var(--accent-bg); }
+.prof-side-less { color: var(--prof-less-text); background: var(--prof-less-bg); }
+
+/* --- Chips: on/off picks ----------------------------------------------------------- */
+
+.prof-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.chip.prof-chip { font-size: 14px; }
+.prof-chip-text { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+/* A Less of pick that is on: the cool arm, and a minus where More of has a check. */
+.chip.prof-chip-less[aria-pressed="true"] {
+  color: var(--prof-less-text); border-color: var(--prof-less-border); background: var(--prof-less-bg);
+}
+.chip.prof-chip-less[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--prof-pass) 26%, transparent); }
+/* On in the other list: it cannot be picked here, and says why on a second line. Full
+   strength rather than faded, so the caption stays readable. */
+.chip.prof-chip-blocked, .chip.prof-chip-blocked:disabled {
+  height: auto; min-height: 32px; padding-block: 5px; white-space: normal;
+  opacity: 1; cursor: not-allowed; border-style: dashed; color: var(--muted); background: transparent;
+}
+.chip.prof-chip-blocked:hover { border-color: var(--border); background: transparent; }
+.prof-chip-caption { font-size: 11px; font-weight: 500; line-height: 1.2; color: var(--muted); }
+/* What the choice under the pointer or focus covers. Two lines reserved, so the chips
+   above never move as it changes. */
+.prof-hint { margin: 10px 0 0; min-height: 2.7em; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.prof-hint strong { color: var(--text); font-weight: 600; }
+.prof-hint[hidden] { display: none; }
+
+/* "18 of 20": a list near its cap; at the cap it asks for one out. */
+.prof-cap { margin: 10px 0 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.prof-cap-full { color: var(--warn); font-weight: 600; }
+
+/* "I'm a…": a radio group of chips, a ring that fills when chosen. */
+.prof-audience { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip.prof-radio[aria-checked="true"] { color: var(--accent-text); border-color: var(--accent-border); background: var(--accent-bg); }
+.chip.prof-radio[aria-checked="true"]:hover { background: var(--accent-bg-strong); }
+.prof-radio-dot {
+  flex: none; width: 14px; height: 14px; border-radius: 50%;
+  border: 1.5px solid var(--muted); transition: border-color var(--quick) ease, box-shadow var(--quick) ease;
+}
+.prof-radio[aria-checked="true"] .prof-radio-dot { border-color: var(--accent-text); box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 7px var(--accent-text); }
+
+/* --- Cards: the quiz's big choices ---------------------------------------------------- */
+
+.prof-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.prof-cards-tags { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.prof-card {
+  --prof-ink: var(--accent-text); --prof-tint: var(--accent-bg);
+  position: relative; display: flex; align-items: flex-start; gap: 12px; min-width: 0; min-height: 84px;
+  padding: 14px 36px 14px 14px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer;
+  transition: background-color var(--quick) ease, border-color var(--quick) ease, box-shadow var(--quick) ease, transform var(--quick) var(--ease);
+}
+/* A category card takes its category's colors (it is .prof-card and .prof-cat-<slug> at
+   once, so these outrank .prof-card's crimson defaults). */
+.prof-card-cat.prof-cat-career { --prof-ink: var(--cat-career); --prof-tint: var(--cat-career-bg); }
+.prof-card-cat.prof-cat-academic { --prof-ink: var(--cat-academic); --prof-tint: var(--cat-academic-bg); }
+.prof-card-cat.prof-cat-social { --prof-ink: var(--cat-social); --prof-tint: var(--cat-social-bg); }
+.prof-card-cat.prof-cat-arts { --prof-ink: var(--cat-arts); --prof-tint: var(--cat-arts-bg); }
+.prof-card-cat.prof-cat-wellness { --prof-ink: var(--cat-wellness); --prof-tint: var(--cat-wellness-bg); }
+.prof-card-cat.prof-cat-community { --prof-ink: var(--cat-community); --prof-tint: var(--cat-community-bg); }
+/* Hover only where there is a pointer that hovers: on a touch screen it would stick to
+   the last card tapped. */
+@media (hover: hover) {
+  .prof-card:hover { border-color: var(--muted); background: var(--surface-hover); }
+}
+.prof-card:active { transform: scale(0.985); }
+.prof-card.on { border-color: var(--prof-ink); background: var(--prof-tint); box-shadow: inset 0 0 0 1px var(--prof-ink); }
+.prof-card:disabled { cursor: not-allowed; opacity: 0.55; transform: none; }
+.prof-card:disabled:hover { border-color: var(--border); background: var(--surface); }
+.prof-card-blocked, .prof-card-blocked:disabled, .prof-card-blocked:disabled:hover { opacity: 1; border-style: dashed; background: transparent; }
+.prof-card-blocked .prof-card-icon { opacity: 0.55; }
+.prof-card-icon {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px;
+  color: var(--prof-ink); background: var(--prof-tint);
+}
+.prof-card-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.prof-card-title { font-size: 15px; font-weight: 600; line-height: 1.25; }
+.prof-card-desc { font-size: 13px; line-height: 1.35; color: var(--muted); }
+/* A picked category card: where its subcategories went. */
+.prof-card-desc.prof-card-next { color: var(--text); font-weight: 500; }
+.prof-card-check {
+  position: absolute; top: 10px; right: 10px; display: grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border); color: var(--bg);
+}
+.prof-card.on .prof-card-check { border-color: transparent; background: var(--prof-ink); }
+.prof-card-blocked .prof-card-check { visibility: hidden; }
+
+/* The subcategories a picked category opens, each group in its category's color. */
+.prof-subgroups { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.prof-subgroup {
+  padding: 14px 16px 6px; border-radius: var(--radius); border: 1px solid var(--border);
+  border-left: 3px solid var(--prof-ink, var(--border)); background: var(--surface);
+  animation: prof-reveal 260ms var(--ease) both;
+}
+.prof-pref .prof-subgroup { background: var(--bg); }
+.prof-subgroup-title { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+.prof-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--prof-ink, var(--muted)); }
+@keyframes prof-reveal { from { opacity: 0; transform: translateY(-6px); } }
+
+/* --- The quiz (/welcome): full screen, actions pinned to the bottom ------------------- */
+
+.prof-quiz { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); }
+.prof-quiz-inner { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 20px; }
+.prof-quiz-top { padding-top: env(safe-area-inset-top); }
+.prof-quiz-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: var(--topbar-h); }
+/* The brand's logo has air on its left; pull it back so it lines up with the text below. */
+.prof-quiz-topbar .brand { margin-left: -4px; }
+.prof-skip { min-height: 44px; }
+/* overflow-x: clip: each step slides in from 24px to the right, which made the page 8px
+   wider than a phone's screen on the first load (it could be nudged sideways). */
+.prof-quiz-main { flex: 1; padding: 12px 0 40px; overflow-x: clip; }
+/* Progress: a dot per step, the current one stretched into a pill. */
+.prof-progress { display: flex; align-items: center; gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; }
+.prof-progress li {
+  width: 8px; height: 8px; border-radius: 999px; background: var(--border);
+  transition: width var(--move) var(--ease), background-color var(--move) var(--ease);
+}
+.prof-progress li.done { background: color-mix(in srgb, var(--crimson) 65%, var(--border)); }
+.prof-progress li.current { width: 28px; background: var(--crimson); }
+.prof-eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.prof-quiz-title { margin: 0 0 6px; font-size: 30px; line-height: 1.2; letter-spacing: -0.01em; }
+.prof-quiz-hint { margin: 0 0 28px; font-size: 16px; color: var(--muted); }
+.prof-quiz-forward { animation: prof-step-forward 340ms var(--ease) both; }
+.prof-quiz-back { animation: prof-step-back 340ms var(--ease) both; }
+@keyframes prof-step-forward { from { opacity: 0; transform: translateX(24px); } }
+@keyframes prof-step-back { from { opacity: 0; transform: translateX(-24px); } }
+.prof-quiz-actions {
+  position: sticky; bottom: 0; z-index: var(--z-topbar);
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border); background: var(--topbar-bg); backdrop-filter: blur(8px);
+}
+.prof-quiz-actions-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.prof-quiz-error { flex-basis: 100%; margin: 0; }
+.prof-quiz-empty { flex-basis: 100%; margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.prof-back, .prof-next { min-height: 44px; padding-inline: 18px; }
+.prof-back svg { transform: rotate(180deg); }
+.prof-next { min-width: 140px; font-weight: 600; }
+.prof-quiz-skeleton { display: flex; flex-direction: column; gap: 16px; }
+
+/* --- The profile page (/profile) -------------------------------------------------------- */
+
+.prof-head { align-items: flex-end; }
+.prof-jump { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.prof-retake { white-space: nowrap; }
+
+/* A card section: the taste area's three and the account. */
+.prof-card-section {
+  min-width: 0; padding: 20px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--surface);
+}
+
+/* The taste area: the written profile across the top, the feed's pulls and the crowd's
+   favourites side by side under it. */
+.prof-taste { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; margin-bottom: 40px; }
+.prof-taste-persona, .prof-taste-error { grid-column: 1 / -1; }
+.prof-taste-error .prof-note { margin-bottom: 12px; }
+
+/* The written profile: each labelled line as a term and its text. */
+.prof-persona { display: grid; gap: 10px; margin: 14px 0 0; }
+.prof-persona-line { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr); gap: 2px 16px; align-items: baseline; }
+.prof-persona dt { font-size: 13px; font-weight: 600; color: var(--muted); }
+.prof-persona dd { margin: 0; line-height: 1.45; }
+.prof-persona-plain dd { grid-column: 1 / -1; }
+.prof-persona-next { margin: 14px 0 0; }
+/* The exact (third-person) text the model reads, folded under the lines worded to the user. */
+.prof-persona-raw { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
+.prof-persona-raw summary {
+  display: inline-flex; align-items: center; min-height: 32px; cursor: pointer;
+  font-weight: 600; text-decoration: underline; text-underline-offset: 2px;
+}
+.prof-persona-raw summary:hover { color: var(--text); }
+.prof-persona-raw p {
+  margin: 6px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg);
+  border: 1px solid var(--border); white-space: pre-line; line-height: 1.5; overflow-wrap: anywhere;
+}
+@media (pointer: coarse) { .prof-persona-raw summary { min-height: 44px; } }
+.prof-persona-next a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Bars: a row per taste, the label, the bar, its strength dots and where it comes from.
+   Diverging rows meet at a hairline axis in the middle of the track; the crowd's grow
+   from the left edge. 10px marks, square at the axis, rounded at the data end. */
+.prof-bars-legend, .prof-bar-row {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(96px, 1.5fr) 30px minmax(7.5rem, auto);
+  align-items: center; gap: 4px 12px;
+}
+.prof-bars-legend { margin: 4px 0 2px; font-size: 12px; color: var(--muted); }
+.prof-axis-words { grid-column: 2; display: flex; justify-content: space-between; gap: 8px; }
+.prof-axis-pass::before { content: "← "; }
+.prof-axis-like::after { content: " →"; }
+.prof-bar-list { margin: 0; padding: 0; list-style: none; }
+.prof-bar-row { padding: 9px 0; border-top: 1px solid var(--border); }
+.prof-bar-row:first-child { border-top: 0; }
+.prof-bar-label { display: flex; flex-direction: column; min-width: 0; }
+.prof-bar-name { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.prof-bar-kind { font-size: 12px; color: var(--muted); }
+.prof-bar-track { position: relative; height: 10px; }
+.prof-bar-track::before {
+  content: ""; position: absolute; left: 50%; top: -9px; bottom: -9px; width: 1px; background: var(--border);
+}
+.prof-bar-fill { position: absolute; top: 0; bottom: 0; min-width: 3px; }
+.prof-bar-like .prof-bar-fill {
+  left: calc(50% + 2px); width: calc((50% - 2px) * var(--share)); border-radius: 0 4px 4px 0; background: var(--prof-like);
+}
+.prof-bar-pass .prof-bar-fill {
+  right: calc(50% + 2px); width: calc((50% - 2px) * var(--share)); border-radius: 4px 0 0 4px; background: var(--prof-pass);
+}
+.prof-dots { display: inline-flex; gap: 3px; }
+.prof-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--border); }
+.prof-dots i.on { background: var(--text); }
+.prof-origin {
+  justify-self: start; display: inline-flex; align-items: center; height: 22px; padding: 0 8px;
+  border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--muted); background: var(--surface-hover);
+}
+.prof-origin-stated { color: var(--accent-text); background: var(--accent-bg); }
+.prof-origin-crowd { background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
+
+/* The crowd: label, bar from the left edge, dots. */
+.prof-crowd .prof-bar-row { grid-template-columns: minmax(0, 1fr) minmax(72px, 1.1fr) 30px; }
+.prof-bar-crowd .prof-bar-track::before { left: 0; }
+.prof-bar-crowd .prof-bar-fill { left: 2px; width: calc((100% - 2px) * var(--share)); border-radius: 0 4px 4px 0; background: var(--prof-crowd); }
+
+/* A section with nothing in it yet: what to do about that. */
+.prof-empty {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 10px; padding: 16px;
+  border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted);
+}
+.prof-empty p { margin: 0; }
+.prof-empty-line { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+
+/* Your preferences: titled cards, the More of and Less of lists side by side. */
+.prof-prefs-section { scroll-margin-top: calc(var(--topbar-h) + 16px); }
+.prof-prefs-section:focus { outline: none; }
+.prof-prefs-head { margin: 0 0 16px; }
+.prof-prefs-head .prof-note { max-width: 46rem; margin: 0; }
+.prof-prefs { display: grid; gap: 16px; }
+.prof-pref { min-width: 0; padding: 20px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); }
+.prof-pref-title { margin: 0 0 4px; font-size: 16px; }
+.prof-pref > .prof-pref-title + :not(.prof-note) { margin-top: 12px; }
+.prof-pref > .prof-note { margin-bottom: 16px; }
+.prof-twin { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
+.prof-twin > .prof-block + .prof-block { margin-top: 0; }
+/* The More of | Less of switch is for narrow screens only (below); wide ones show both. */
+.seg.prof-twin-switch { display: none; }
+.chip.prof-other { gap: 8px; padding-left: 4px; }
+.chip.prof-other svg { color: var(--muted); }
+.chip.prof-other:hover svg { color: var(--text); }
+
+/* The save bar: it rises into view once something changed and stays pinned to the
+   bottom of the screen (above the phone tab bar) while the preferences are in view. Its
+   space is always kept, so nothing jumps when it appears. It sits one step above Back
+   to top, which floats at the same height on phones: unsaved changes matter more. */
+.prof-savebar {
+  position: sticky; bottom: calc(var(--tabbar-h) + 12px); z-index: calc(var(--z-totop) + 1);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; min-height: 60px;
+  padding: 10px 12px 10px 16px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface); box-shadow: var(--shadow-float);
+  opacity: 0; visibility: hidden; transform: translateY(10px);
+  transition: opacity var(--quick) ease, transform var(--move) var(--ease), visibility 0s linear var(--quick);
+}
+.prof-savebar.shown { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.prof-savebar-text { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; }
+.prof-savebar-error { color: var(--danger-text); }
+.prof-savebar-done { display: inline-flex; align-items: center; gap: 8px; color: var(--success); }
+.prof-savebar .btn { min-height: 40px; }
+
+/* The account: the username field with its button on one row. Under the preferences
+   form, the save bar's kept space is the gap, so it adds none of its own. */
+.prof-account { margin-top: 24px; }
+.prof-prefs-section:has(.prof-savebar) + .prof-account { margin-top: 0; }
+.prof-account-form { margin-top: 12px; }
+.prof-account .field { margin-bottom: 4px; }
+.prof-account-row { display: flex; align-items: center; gap: 8px; }
+.prof-account-row input { flex: 1; min-width: 0; max-width: 22rem; background: var(--bg); }
+.prof-account-row .btn { min-height: 42px; }
+.prof-at { color: var(--muted); font-weight: 600; }
+.prof-account .prof-note { margin: 6px 0 0; font-size: 13px; }
+.prof-account .form-error, .prof-saved-note { margin: 4px 0 0; min-height: 1.4em; font-size: 14px; }
+.prof-saved-note { color: var(--success); }
+.prof-email { color: var(--text); overflow-wrap: anywhere; }
+
+/* --- Loading shapes -------------------------------------------------------------------- */
+
+.prof-skel {
+  display: block; border-radius: 6px;
+  background: linear-gradient(90deg, var(--surface-hover) 25%, color-mix(in srgb, var(--surface-hover) 55%, var(--border)) 50%, var(--surface-hover) 75%);
+  background-size: 200% 100%; animation: prof-shimmer 1.4s linear infinite;
+}
+.prof-skel-title { width: 40%; height: 18px; margin-bottom: 16px; }
+.prof-skel-line { height: 14px; margin-bottom: 10px; }
+.prof-skel-bar { height: 28px; margin-bottom: 10px; }
+.prof-skel-chip { width: 96px; height: 32px; border-radius: 999px; }
+.prof-skel-card { height: 84px; border-radius: var(--radius); }
+@keyframes prof-shimmer { to { background-position: -200% 0; } }
+
+/* --- Narrower screens ------------------------------------------------------------------ */
+
+/* Under ~900px the feed's bars and the crowd's no longer fit side by side: a tablet
+   squeezed the bars to a thumb's width and wrapped every label. */
+@media (max-width: 900px) {
+  .prof-taste { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Narrow: the More of and Less of lists one at a time, behind the switch. */
+@media (max-width: 760px) {
+  .prof-twin { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .seg.prof-twin-switch { display: grid; width: 100%; margin: 4px 0 16px; }
+  .prof-twin > .prof-block > .prof-subhead:first-child { display: none; }
+  .prof-twin[data-side="more"] > .prof-twin-less,
+  .prof-twin[data-side="less"] > .prof-twin-more { display: none; }
+}
+
+@media (max-width: 600px) {
+  .prof-quiz-inner { padding: 0 16px; }
+  .prof-quiz-title { font-size: 25px; }
+  .prof-quiz-hint { margin-bottom: 22px; font-size: 15px; }
+  .prof-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .prof-card { flex-direction: column; gap: 10px; min-height: 0; padding: 12px 32px 12px 12px; }
+  .prof-card-icon { width: 36px; height: 36px; }
+  /* Back takes what its word needs, the main button the rest, so "Show me what's on"
+     stays on one line at 360px (halves split it, "on" alone on the second line). */
+  .prof-back { flex: 0 0 auto; min-width: 104px; }
+  .prof-next { flex: 1; min-width: 0; white-space: nowrap; }
+  .prof-quiz-actions-row > span:empty { display: none; }
+
+  .prof-card-section, .prof-pref { padding: 16px; }
+  .prof-savebar { gap: 4px; padding: 8px 8px 8px 14px; }
+  .prof-savebar .btn { padding-inline: 12px; }
+  .prof-persona-line { grid-template-columns: minmax(0, 1fr); }
+  /* Bars: the label and its origin on one line, the bar and its dots under them. */
+  .prof-bars-legend { grid-template-columns: minmax(0, 1fr) 30px; }
+  .prof-axis-words { grid-column: 1; }
+  .prof-bar-row { grid-template-columns: minmax(0, 1fr) 30px; grid-template-areas: "label origin" "track dots"; row-gap: 8px; }
+  .prof-bar-row .prof-bar-label { grid-area: label; }
+  .prof-bar-row .prof-origin { grid-area: origin; justify-self: end; }
+  .prof-bar-row .prof-bar-track { grid-area: track; }
+  .prof-bar-row .prof-dots { grid-area: dots; }
+  .prof-bars-legend > span:first-child { display: none; }
+  .prof-crowd .prof-bar-row { grid-template-columns: minmax(0, 1fr) 30px; grid-template-areas: "label label" "track dots"; }
+  .prof-head .prof-retake { margin-left: 0; }
+}

@@ -1,29 +1,52 @@
 openapi: 3.1.0
 info:
   title: Yardbird Backend API
-  version: 0.1.0
-  summary: Event feed, interactions, RSVPs, ingest, and question answering.
+  version: 0.3.0
+  summary: Event feed, decisions, plans, friends, the assistant, ingest, and admin.
   description: |
     The full backend API for Yardbird. This spec is the contract between the
-    backend, the frontend, and the extractor. It deliberately includes endpoints
-    the backend does not implement yet so that everyone builds against the same
-    shape.
+    backend, the frontend (`frontend/src/api.js`, and `frontend/src/mock.js`,
+    which answers every route from fixtures and doubles as a reference), and
+    the extractor. Every route below is implemented; a change here lands in
+    the same pull request as the code on both sides of it.
 
-    **Implemented:** `GET /health`, `/auth/*`, `GET /me`, `GET /feed`,
-    `POST /events/{id}/interaction`, `/events/{id}/rsvp`, `GET /me/rsvps`,
-    `GET /tags`, `POST /api/v1/events/ingest`, `POST /ask`, and every
-    `/admin/*` route.
+    **Two recommenders, one written profile.** Pecking Order (no model, fast)
+    orders `GET /feed`: each card's score is a sum of named parts (the user's
+    tastes for its tags and source, shrunk toward the crowd's; the clock;
+    neighbours; friends going), carried on the card as `score`, a relative
+    `match` tier, and `reasons`, the score term by term. The assistant (the
+    model, behind llm-service) answers `POST /ask` for Chat and makes the
+    daily picks (`/me/picks`): code validates the model's plan, gathers
+    candidates from two channels (taste: Pecking Order; question: retrieval
+    over the same filtered events), and the model only chooses among them and
+    explains. Both read the profile's stated picks (`/me/profile`, which do
+    not fade) and what the ranking has learned (`GET /me/taste`). See
+    `recommender/DESIGN.md` and decisions 0007 and 0008.
 
     **Tags.** Every event carries topic tags from the fixed vocabulary in
     `contracts/taxonomy.json`: one primary category (`EventCard.category`),
-    at most one more, subcategories under them, and flat general tags. The
-    backend assigns them by rules at ingest (the classifier adds to that
-    later); admins adjust them with overrides. `GET /tags` serves the
-    vocabulary and `GET /feed` filters on it. See `docs/decisions/0002-tagging.md`.
+    at most one more, subcategories under them, and flat general tags,
+    including the timing tags (`morning`, `afternoon`, `evening`, `weekend`)
+    the rules assign from the clock. The backend assigns them by rules at
+    ingest and the classifier adds to that; admins adjust them with
+    overrides. `GET /tags` serves the vocabulary and `GET /feed` filters on
+    it. See `docs/decisions/0002-tagging.md`.
 
-    **Not implemented yet:** the two recommenders planned in
-    `recommender/PLAN.md`. Scout: `GET`/`PUT /me/profile` and
-    `POST /me/picks`. Pecking Order: `sort` on `GET /feed`.
+    **One card per event.** Sources list some events twice (the Gazette
+    repeats other schools' events). Two upcoming listings that start at the
+    same moment with titles that say the same thing are one event, and every
+    list of cards (`/feed`, `/me/rsvps`, `/me/plans`, `/friends/plans`, the
+    assistant's picks) shows one copy: the one the user decided on, else the
+    more specific source over the Gazette, else the lowest id. A Not for me
+    on either copy hides both. See `backend/app/db.py` `twins`.
+
+    **Compression.** Responses over 1 KB are gzip-compressed for clients that
+    send `Accept-Encoding: gzip` (the ranked feed: about 700 KB to 150 KB).
+
+    **Errors.** `detail` is a sentence, or a list of `{loc, msg}` (request
+    validation) or `{path, message}` (schema checks) naming each field. 401
+    means only "who are you?": the frontend signs the user out on any 401
+    answered to a request that carried a token.
 
     **Roles.** Every account has a `role`, `user` or `admin`. The `/admin/*`
     routes need `admin` and answer 403 otherwise (never 401, which the
@@ -42,17 +65,23 @@ tags:
   - name: auth
     description: Registration and login. Returns a JWT used as a bearer token.
   - name: feed
-    description: The personalized event feed and the signals that shape it.
+    description: The personalized event feed (Pecking Order) and the signals that shape it.
   - name: rsvp
-    description: Marking events the user plans to attend.
+    description: Marking events the user plans to attend, and the user's plans.
+  - name: profile
+    description: |
+      The user's stated preferences (the onboarding questionnaire's picks)
+      and what the ranking has learned from their decisions, in numbers and
+      in words.
   - name: ingest
     description: Internal endpoint the extractor calls to load events.
   - name: friends
-    description: Mutual friendships, and finding people by username.
-  - name: ask
-    description: Retrieval-augmented question answering over events (post-MVP).
-  - name: scout
-    description: Scout, the picks recommender. A profile the user writes, and a few picks from it with a reason each. See `recommender/PLAN.md`.
+    description: Mutual friendships, finding people by username, and what friends are going to.
+  - name: assistant
+    description: |
+      The assistant (the model, through llm-service): Chat's answers and
+      the daily picks pop-up. It still answers without a model, from the
+      same candidates and without the model's words.
   - name: admin
     description: Moderation and bookkeeping. Every route needs the `admin` role.
   - name: ops
@@ -142,11 +171,13 @@ paths:
       operationId: getMe
       summary: Who the token belongs to
       description: |
-        The caller's id, email, username, role, and whether they have been
-        through the onboarding questionnaire. The frontend reads `role` to
-        decide whether to show the admin area; the backend enforces it
-        regardless. It reads `onboarded` to send a new account to the
-        questionnaire once.
+        The caller's id, email, username, role, whether they have been
+        through the onboarding questionnaire, and how many friend requests
+        are waiting on them. The frontend reads `role` to decide whether to
+        show the admin area; the backend enforces it regardless. It reads
+        `onboarded` to send a new account to the questionnaire once, and
+        `incoming_requests` for the badge on the Social tab. Only this route
+        sends `incoming_requests`; other routes returning a `User` leave it out.
       responses:
         "200":
           description: The caller.
@@ -205,25 +236,33 @@ paths:
         included. Events whose latest interaction from this user is a dislike
         are left out (a later like or skip brings them back), as are events
         an admin has hidden or marked as duplicates; saved events stay, with
-        their status.
+        their status. An event listed twice shows once (see "One card per
+        event" above); the twins are found over every event the filters
+        allow, so paging never shows both copies.
 
         `sort` chooses the order. `recommended` returns the whole ranked
         list in one response, with `next_cursor` null, because a score has
-        no stable cursor (it moves as the user acts). `soonest` pages. Pass
-        `next_cursor` back as `?cursor=` for the following page, and it is
-        null on the last one. The cursor is opaque, so do not build or
-        parse one, since its sort key may change. A cursor that cannot be
-        read is a 422.
+        no stable cursor (it moves as the user acts). Its cards carry
+        `score` (the number the list is sorted by, before the exploration
+        pass moves a few cards), `match` (the card's tier among this user's
+        upcoming events) and `reasons` (the score, term by term). `soonest`
+        pages, and its cards carry none of the three. Pass `next_cursor`
+        back as `?cursor=` for the following page, and it is null on the
+        last one. The cursor is opaque, so do not build or parse one, since
+        its sort key may change. A cursor that cannot be read is a 422.
       parameters:
         - name: sort
           in: query
           description: |
             `recommended`, the default, is Pecking Order: the events this
-            user's going, interested and not-for-me history says they will
-            like come first, soonest first among equals, so a new user with
-            no history sees soonest first. `soonest` is plain chronological
-            order, the baseline the ranking is measured against. See
-            `recommender/DESIGN.md` and decision 0007.
+            user's decisions, looks and stated picks say they will like come
+            first, then what friends are going to and what starts soon, so a
+            new user with no history sees what the crowd likes, soonest
+            first. An event more than 30 days away loses up to 0.3 points
+            until it comes closer (its `soon` reason then has a negative
+            weight); its `match` tier is unaffected. `soonest` is plain
+            chronological order, the baseline the ranking is measured
+            against. See `recommender/DESIGN.md` and decisions 0007 and 0008.
           schema:
             type: string
             enum: [recommended, soonest]
@@ -295,12 +334,12 @@ paths:
       summary: Record a like, dislike, or skip
       description: |
         Stores one signal from the user about this event. Signals feed the
-        recommender. The frontend sends `like` for "I'm interested" (and with
-        every Must go and Might go), `skip` to take that interest back, and
-        `dislike` for "Not for me". Undoing Not for me sends `like` (if the
-        event was hearted before) or `skip`. An `EventCard`'s `liked` is true while the
-        latest signal is `like`. Posting again for the same event appends another row;
-        the recommender decides how to weigh repeats.
+        recommender. The frontend sends `like` for the heart, "Interested"
+        (and with every Going and Maybe), `skip` to take that interest back,
+        and `dislike` for "Not for me". Undoing Not for me sends `like` (if
+        the event was hearted before) or `skip`. An `EventCard`'s `liked` is
+        true while the latest signal is `like`. Posting again for the same
+        event appends another row; the recommender decides how to weigh repeats.
       parameters:
         - $ref: "#/components/parameters/EventId"
       requestBody:
@@ -325,10 +364,12 @@ paths:
       operationId: createRsvp
       summary: Save an event to the user's list
       description: |
-        Saves the event to the user's list as `going` (the frontend's "Must go")
-        or `interested` ("Might go"). There is one entry per user and event, so
-        posting again changes the status instead of adding a second entry.
-        Without a body the status is `going`.
+        Saves the event to the user's plans as `going` (the frontend's
+        "I'll go", shown as Going) or `interested` (Maybe). There is one entry
+        per user and event, so posting again changes the status instead of
+        adding a second entry. Without a body the status is `going`. Friends
+        see `going` (`friends_going`, `GET /friends/plans`); `interested`
+        stays private.
       parameters:
         - $ref: "#/components/parameters/EventId"
       requestBody:
@@ -360,6 +401,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /signals:
     post:
@@ -403,7 +446,9 @@ paths:
       summary: List the user's upcoming RSVPs
       description: |
         Events on the user's list, both `going` and `interested`, that are not
-        over yet, soonest first. Each has its `rsvp_status` filled in.
+        over yet, soonest first. Each has its `rsvp_status` filled in. An
+        event an admin hides leaves the list; one marked a duplicate stays,
+        because the user chose that row.
       responses:
         "200":
           description: Upcoming RSVPs.
@@ -416,16 +461,36 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /me/plans:
+    get:
+      tags: [rsvp]
+      operationId: getMyPlans
+      summary: The user's plans
+      description: |
+        Upcoming events the user is going to, said Maybe to (`interested`), or
+        hearted (latest interaction `like`): the Plans tab's "Mine". Visibility
+        as `GET /me/rsvps`: hidden events are left out, duplicates stay.
+        Ordered by `start_time`, then `id`. `score` and `match` are null.
+      responses:
+        "200":
+          description: The user's upcoming plans.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventCardList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /me/profile:
     get:
-      tags: [scout]
+      tags: [profile]
       operationId: getMyProfile
-      summary: The profile, as the questionnaire filled it
+      summary: The stated preferences, as the questionnaire filled them
       description: |
-        What this user has told us about themselves, in the shape of
-        `contracts/profile.schema.json`: the onboarding questionnaire's picks
-        (category, subcategory, tag and source slugs) and the free-text
-        fields Scout reads. `{}` when nothing has been saved.
+        What this user has told us about their tastes, in the shape of
+        `contracts/profile.schema.json` (version 2): what they want more of
+        (category, subcategory, general tag and source picks) and, in each
+        `less_` twin, what they want less of. `{}` when nothing has been saved.
       responses:
         "200":
           description: The saved profile, possibly empty.
@@ -436,22 +501,33 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
     put:
-      tags: [scout]
+      tags: [profile]
       operationId: putMyProfile
-      summary: Save the profile
+      summary: Save the stated preferences
       description: |
         Replaces the whole profile with the body, so send every field to
         keep. Validated against `contracts/profile.schema.json` exactly like
         ingest validates events, so the form and the backend can never
-        disagree about the shape; otherwise 422 and nothing is stored. The
-        topic slugs (`categories`, `subcategories`, `tags`) must exist in the
-        taxonomy, also 422 otherwise; unknown `sources` are kept and ignored,
-        since targets come and go. `{}` clears it.
+        disagree about the shape; otherwise 422 and nothing is stored. Each
+        topic slug must exist in the taxonomy with its field's kind
+        (`categories` and `less_categories` hold categories, `subcategories`
+        and `less_subcategories` subcategories, `tags` and `less_tags`
+        general tags), also 422 otherwise; unknown `sources` and
+        `less_sources` are kept and ignored, since targets come and go. A
+        value in a field and its `less_` twin at once is a 422 too, named at
+        the `less_` side: `{"path": ["less_categories", 0], "message":
+        "'career' is in both categories and less_categories"}`. `{}` clears it.
+
+        For one release the five retired free-text keys (`about`,
+        `interests`, `looking_for`, `avoid`, `availability`) are dropped
+        silently before validation, so a browser still running the old form
+        can save; the response is the profile as stored, without them.
 
         The first successful call, even with `{}`, marks the account
-        onboarded (`User.onboarded`). The feed ranking may read the picks to
-        seed a new user's tastes before their first swipe; how much they
-        weigh is the ranking's decision, not this route's.
+        onboarded (`User.onboarded`). The ranking reads the picks at request
+        time as stated preferences that do not fade but are outvoted as the
+        user's own decisions accumulate; a `less_` pick holds events back
+        and never hides them (decision 0008).
       requestBody:
         required: true
         content:
@@ -470,45 +546,110 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
-  /me/picks:
-    post:
-      tags: [scout]
-      operationId: scoutPicks
-      summary: Ask Scout for a few picks
+  /me/taste:
+    get:
+      tags: [profile]
+      operationId: getMyTaste
+      summary: How Yardbird sees the user
       description: |
-        One model call. Scout reads the profile and the upcoming events of
-        the next few weeks, minus anything this user has declined or is
-        already going to, and returns up to `count` of them, best first, each
-        with a one-sentence reason written to the user. Only events Scout was
-        shown can come back, so every pick is a real upcoming event. Fewer
-        than `count` is a valid answer when fewer fit; `requested` and
-        `candidates` say what was asked for and how many events were read.
+        The user's profile as the recommenders read it: the written profile
+        (`summary`, the only profile text the assistant's model sees), the
+        tastes that most move their feed (`likes`, `passes`), what is popular
+        on campus (`crowd`), the stated picks, and how much they have done.
+        Deterministic and cheap: no model call. Never names the events the
+        user saved.
+      responses:
+        "200":
+          description: The user's taste profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TasteProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
-        Synchronous and a few seconds long. 422 when the profile is empty,
-        because there is nothing to pick from. 503 while llm-service is in
-        stub mode or unreachable, 502 when the model fails; both are final
-        for this request, since the gateway already retried.
+  /me/picks:
+    get:
+      tags: [assistant]
+      operationId: getDailyPicks
+      summary: Today's picks, if they have been made
+      description: |
+        The assistant's picks for the user's current America/New_York day,
+        as stored, re-filtered against the user's state now: a pick the user
+        has since said Going or Maybe to, hearted, turned down, or that has
+        started is left out. `status` is `ready` when today's stored picks
+        were made by the model, `none` otherwise (then `POST` makes them).
+        `seen` says whether the pop-up has been shown today. Never calls the
+        model.
+      responses:
+        "200":
+          description: "Today's picks, or `status: none`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyPicks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [assistant]
+      operationId: makeDailyPicks
+      summary: Make today's picks
+      description: |
+        Returns today's model-made picks, re-filtered as `GET` does and cut to
+        `count`, and makes them first when there are none yet: up to `count`
+        events of the next 7 days, best first, each with one sentence on why.
+        Candidates leave out anything the user is going to, said Maybe to,
+        hearted or turned down, multi-day events, events starting within the
+        hour, anything picked on the two days before, and events matching a
+        `less_` pick; for a user with evidence (`personalized`), also anything
+        their own ranking scores below zero or places in the low match tier,
+        and when the 7 days hold no top or good match, the top and good
+        matches of the next 14 days come in too. Fewer than `count` (or none)
+        is a normal answer: the model is told a weak pick is worse than none.
+        `refresh: true` asks for a new set (nothing picked earlier today comes
+        back), at most 3 times a day, then 429.
+        Regenerating keeps `seen`. An empty profile is fine: the picks then
+        rest on what the crowd likes and `personalized` is false.
+
+        Without a model (llm-service in stub mode, unreachable, too slow,
+        or failing) the answer is still a 200: the top of the user's Pecking
+        Order feed, `mode: fallback`, not stored, so the next visit tries the
+        model again. Never 502 or 503. A POST always answers `status: ready`
+        with a set to show (possibly empty, when nothing is left to suggest).
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ScoutRequest"
+              $ref: "#/components/schemas/DailyPicksRequest"
       responses:
         "200":
-          description: Scout's picks.
+          description: Today's picks.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ScoutPicks"
+                $ref: "#/components/schemas/DailyPicks"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
           $ref: "#/components/responses/ValidationError"
-        "502":
-          $ref: "#/components/responses/ModelFailed"
-        "503":
-          $ref: "#/components/responses/Unavailable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/picks/seen:
+    post:
+      tags: [assistant]
+      operationId: markDailyPicksSeen
+      summary: Record that today's pop-up was shown
+      description: |
+        Marks today's picks as seen, so the pop-up opens on its own at most
+        once a day on any device. Idempotent: the first call of the day sets
+        the time, later calls change nothing. Works before any picks exist.
+      responses:
+        "204":
+          description: Recorded (or already recorded today).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   /users/search:
     get:
@@ -546,6 +687,8 @@ paths:
                           description: Who asked, while `friendship` is `pending`.
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /friends:
     get:
@@ -586,6 +729,31 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /friends/plans:
+    get:
+      tags: [friends]
+      operationId: getFriendsPlans
+      summary: What friends are going to
+      description: |
+        Upcoming, visible events at least one accepted friend is going to
+        (`friends_going` names them), ordered by `start_time`, then `id`.
+        Only `going` counts: a friend's Maybe and hearts stay private, and a
+        pending request is not a friend. Each card carries the caller's own
+        state (`rsvp_status`, `liked`). An event the caller turned down (their
+        latest interaction with it is `dislike`, Not for me) is left out, exactly
+        as `GET /feed` leaves it out; a later `like` or `skip` brings it back.
+        `plans` is a reserved username, so this route never collides with
+        `/friends/{username}`.
+      responses:
+        "200":
+          description: Friends' upcoming plans.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventCardList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /friends/{username}:
     post:
       tags: [friends]
@@ -617,7 +785,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: Already friends, or already waiting on them.
+          description: Already friends ("You're already friends"), or already waiting on them ("You already asked them").
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -725,6 +893,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
     post:
       tags: [admin]
       operationId: adminCreateEvent
@@ -773,6 +943,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
     patch:
       tags: [admin]
       operationId: adminModerateEvent
@@ -856,6 +1028,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /admin/events/{id}/tags:
     put:
@@ -911,6 +1085,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /admin/events/{id}/retag:
     post:
@@ -937,6 +1113,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
         "502":
           description: The model did not return a usable classification. Already retried by the gateway; nothing changed.
           content:
@@ -1180,28 +1358,98 @@ paths:
 
   /ask:
     post:
-      tags: [ask]
+      tags: [assistant]
       operationId: ask
-      summary: Ask a question about upcoming events (post-MVP)
+      summary: Ask the assistant about upcoming events
       description: |
-        Retrieves events relevant to the question by embedding similarity and
-        has the LLM answer from them. Not part of the MVP; the shape is fixed
-        now so the frontend can build against it.
+        One Chat turn. Stateless: the client sends the last few turns
+        (`history`) and the plan the previous answer returned
+        (`previous_plan`), and the server re-checks both.
+
+        1. **Plan.** A model call turns the question (with the history, the
+           previous plan and the user's friends' usernames) into an `AskPlan`:
+           what is wanted, when, at what time of day, which categories,
+           subcategories, general tags and sources, the user's own plans or
+           their friends' (all of them, or the ones named), most people going
+           first, how many events. Code validates it (unknown slugs dropped,
+           lists cut, words that only judge or rank such as "fun" or "popular"
+           taken out of `search_text`, dates resolved in America/New_York into
+           the window actually searched, a source kept only when the student's
+           words or the previous plan name it, a friend's name kept only when
+           it is one of the user's friends; a message that says "my friends"
+           or names a friend with going or plans is about friends whatever the
+           model made of it). `replan: false` skips this call and applies
+           `previous_plan` as sent, re-validated: that is how Chat removes one
+           filter chip without the model putting it back.
+        2. **Gather.** Code, never model-written SQL, filters the user's
+           upcoming, visible, not-disliked events by the plan (one copy of an
+           event listed twice, as in the feed: another listing of an event
+           the user decided on is left out; a timed event that started more
+           than 30 minutes ago is left out too, except from the user's own
+           plans and their friends'). An event that runs all day or for days
+           meets a time of day only when its listed hours (its first day's
+           start to its last day's end) reach into it. When fewer than three
+           survive, or the plan has a `search_text` that some upcoming event
+           matches and none of the survivors does, it relaxes, in order, the
+           time of day, the subcategories (to their categories), the window
+           (to the next 14 days) and the tags. The user's own plans and their
+           friends' are never relaxed.
+           Then two channels of at most 10 each: **taste** (Pecking Order
+           over the filtered events, undecided first, events the ranking
+           scores below zero placed last; by start time with
+           `use_taste` false; most people going first with `popular`) and
+           **question** (retrieval over the same events for the plan's
+           `search_text`, counting an event only when it stands out from every
+           upcoming event, so the channel can be empty; cut to 10 by how well
+           they match, then undecided first). An event whose title the user
+           wrote leads the question channel whatever the filters say.
+           When the plan has a window or asks for plain time order
+           (`use_taste` false), each channel holds at most two events that
+           run for days, after the dated ones (unless the user asks for
+           exhibitions or museums). A plan with only a `search_text` that no
+           event matches (by retrieval or by most of its words) is
+           `nothing_fits` without a model answer, the taste channel in `more`
+           as the closest.
+        3. **Compose.** A second model call may only choose among those
+           candidates and writes a short intro and one sentence per pick.
+           Code guards the result: unknown or repeated choices are dropped,
+           URLs and Markdown are stripped, lengths are cut, and a why that
+           names another school (the Gazette, which lists other schools'
+           events, is never the host), calls the event free when nothing
+           says so, gives it another part of the day or day than its start
+           (or its listed hours), says a friend is going whom its
+           `friends_going` does not name, states a decision the user did not
+           make ("on your calendar" without I'll go), calls it popular with
+           fewer than two people going, or talks about the list ("the first
+           one") is replaced by code's. An intro whose count, day, time of
+           day, friends, decision or "matching" the picks do not bear out is
+           replaced by code's. An event whose title the user wrote is always
+           among the picks. Whatever it did not choose comes back in `more`,
+           per channel, with a why written by code, so both channels always
+           reach the user.
+
+        `intent: about_shown_events` answers about the events the last
+        assistant turn showed (`history[].event_ids`, or the ones
+        `refers_to` names; a position past them gets "My last answer showed
+        only one event." first); `off_topic` gets a one-sentence decline and
+        suggestions, with no model answer (a message with no word to read,
+        "I didn't catch that..."); `smalltalk` a greeting and the top
+        of the taste channel.
+
+        Never 502 or 503: without a model (llm-service in stub mode,
+        unreachable, too slow, or failing) the answer is `status: no_model`
+        with an empty `answer` and model-free picks from the same two
+        channels, the question channel then being a word match over the
+        filtered events. 429 after 20 questions in 10 minutes from one user.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [question]
-              properties:
-                question:
-                  type: string
-                  minLength: 1
-                  examples: ["Any machine learning talks next week?"]
+              $ref: "#/components/schemas/AskRequest"
       responses:
         "200":
-          description: An answer and the events it was based on.
+          description: The assistant's answer and the events it chose, with the rest of both channels.
           content:
             application/json:
               schema:
@@ -1210,6 +1458,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "422":
           $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
 components:
   securitySchemes:
@@ -1217,7 +1467,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Token from `/auth/register` or `/auth/login`. Not enforced by the skeleton.
+      description: |
+        Token from `/auth/register` or `/auth/login`. Required on every route
+        except `/health`, `/auth/*` and ingest; a missing, expired or invalid
+        token is a 401.
 
   parameters:
     Username:
@@ -1273,8 +1526,11 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
-    ModelFailed:
-      description: The model call failed after llm-service's own retries. Final; do not retry.
+    TooManyRequests:
+      description: |
+        The caller has asked too often for now (Chat: 20 questions in 10
+        minutes; daily picks: 3 refreshes a day). `detail` is a friendly
+        sentence; try again later.
       content:
         application/json:
           schema:
@@ -1380,7 +1636,11 @@ components:
             Which part of the app the signal came from. `deck` is the
             one-card-at-a-time swipe surface (the Discover page), `catalog`
             the browsing grid (the Catalog page); the wire names describe the
-            surface's shape so a page rename never breaks stored data.
+            surface's shape so a page rename never breaks stored data. On the
+            list surfaces (`catalog`, `multiday`, `list`) an `impression` or
+            `dwell` is logged but is not evidence of taste: many cards share
+            the screen there, in an order the user did not choose. A `detail`,
+            `link` or `pass` counts from any surface.
         position:
           type: integer
           minimum: 0
@@ -1418,6 +1678,12 @@ components:
             True once the account has saved a profile with `PUT /me/profile`,
             even an empty one: a skipped questionnaire counts. The frontend
             shows the questionnaire while this is false and never again after.
+        incoming_requests:
+          type: integer
+          minimum: 0
+          description: |
+            Optional. Pending friend requests the other person sent, waiting
+            on this user: the Social tab's badge. Only `GET /me` sends it.
 
     RoleChange:
       type: object
@@ -1922,24 +2188,63 @@ components:
         friends_going:
           type: array
           description: |
-            Which of the caller's friends are going. Only on the routes that
-            have a caller whose friends mean anything -- `GET /feed` and
-            `GET /me/rsvps` -- so it is absent elsewhere rather than empty.
-            Accepted friends only: a pending request is not a friend.
+            Which of the caller's friends are going, by username. Sent on
+            every route that returns EventCards (`GET /feed`, `GET /me/rsvps`,
+            `GET /me/plans`, `GET /friends/plans`, `POST /ask`, `/me/picks`).
+            Accepted friends with a `going` RSVP only: a pending request is not
+            a friend, and a friend's Maybe and hearts stay private.
           items: { $ref: "#/components/schemas/Friend" }
         rsvp_status:
           type: string
           enum: [none, interested, going]
           description: |
-            Whether the event is on the current user's list: `going` (Must go),
-            `interested` (Might go), or `none`.
+            Whether the event is in the current user's plans: `going` (Going),
+            `interested` (Maybe), or `none`.
         liked:
           type: boolean
           description: |
             Optional. True when the current user's latest interaction with the
-            event is `like`: they said "I'm interested" (or Must go / Might go)
-            and have not taken it back with a `skip`. Not the same as
-            `rsvp_status: interested`, which is Might go.
+            event is `like`: they hearted it ("Interested", or with a Going or
+            Maybe) and have not taken it back with a `skip`. Not the same as
+            `rsvp_status: interested`, which is Maybe.
+        score:
+          type: [number, "null"]
+          description: |
+            Optional. Only on `GET /feed?sort=recommended`: the exact number
+            the ranked feed sorts by, before the exploration pass moves a few
+            cards; the sum of every term of the card's score (its taste terms,
+            the clock, neighbours and friends), rounded to 1e-9. Comparable
+            between this user's cards, not between users. Null on
+            `sort=soonest` and on every other route.
+        match:
+          type: [string, "null"]
+          enum: [top, good, fair, low, null]
+          description: |
+            Optional. Only on `GET /feed?sort=recommended`: the card's tier
+            among this user's upcoming events ("Top pick", "Good match"), from
+            the match score, the score without the clock. The user's upcoming
+            undecided events (not Going, Maybe or hearted) are placed by
+            (match score, then the whole score), so cards that fit equally
+            well are ordered sooner first and each tier holds its share and no
+            more, ties or not. The cut-offs are the key at the top 10% (at
+            least 3 events) for `top`, at the top 35% for `good`, and at the
+            bottom 25% for `low` (counts rounded up; the last event stands in
+            when there are fewer). Every card, decided ones too, is `top` at or
+            above the first cut-off with a match score above 0.20, else `good`
+            at or above the second and above 0.05, else `low` at or below the
+            third and below -0.20 (so `low` is at most the worst quarter),
+            else `fair`. A card that carries one of the user's `less_` picks
+            (unless their own hearts and saves are on such events), or that is
+            aimed at families and kids when the user said they are a student
+            (`profile.tags`), is never `top` or `good`: the places go to the
+            next cards, as many as the shares say. A listing whose title says
+            it was postponed or cancelled is `low` and goes after every other
+            undecided card. The
+            tiers of a filtered request are cut over the whole feed. Null on
+            every card while the user is not personalized
+            (`FeedPage.personalized` false: no stated pick and no explicit
+            decision), on `sort=soonest` and on every other route; a client can
+            read personalization as "some card has a non-null match".
         categories:
           type: array
           description: Every category tag the event carries, primary first. Empty until the event has been tagged.
@@ -1962,25 +2267,37 @@ components:
             type: string
         reason:
           type: [string, "null"]
-          enum: [for-you, people-like-you, popular, soon, explore, null]
+          enum: [for-you, popular, held-back, soon, people-like-you, explore, profile, friends, ai, null]
           description: |
             Optional. What placed the card, for a one-word mark: the kind of
-            the first of `reasons` when it pulls the card up (`explore` when
-            the variety pass moved it, else its strongest term). Null when
-            nothing does, and on `sort=soonest`, where order is just the clock.
-            Render unknown values as no mark rather than an error.
+            the first of `reasons` when it pulls the card up (`explore` or the
+            crowd-pick slot's `popular` when the exploration pass moved it,
+            else its strongest term). Null when nothing does, and on
+            `sort=soonest`, where order is just the clock. Render unknown
+            values as no mark rather than an error.
         reasons:
           type: array
           description: |
             Optional. Why the recommended feed put the event here: the event's
             score split into the terms that make it (recommender/pecking.py
-            `attribution`, whose terms sum exactly to the score the feed sorts
-            by), each in words with its `weight`. First, when the variety pass
-            moved the card, an `explore` entry; then the terms that pull it up,
-            strongest first; then those that hold it back, most negative first.
-            Terms under a tenth of the card's strongest are left out, at most
-            four that pull and two that hold back. Empty on `sort=soonest`. See
-            `docs/decisions/0007-reasons-and-streams.md`.
+            `attribution`, whose terms sum exactly to `score`), each in words
+            with its `weight`. First, when the exploration pass moved the card
+            two places or more, an entry with a null weight: `explore`
+            ("Something different for you", a newcomer slot, left off when
+            the card's strongest pull is the user's own pick; "A mix to learn
+            your taste" on a feed with no evidence yet; only a category with
+            at least three cards, never a poor match) or `popular` ("Popular
+            on campus", the crowd's slot: only an event at least three people
+            saved, never a poor match or one the user asked for fewer of).
+            Then the terms that pull it up, strongest first; then those that
+            hold it back, most negative first, a `less_` pick's term (and the
+            audience term) always among them and first. Other terms under a
+            tenth of the card's strongest are left out, at most four that
+            pull and two that hold back, and a tag on most upcoming events
+            (60% or more of them, such as in person) is never named, though
+            it still counts in the score. Empty on
+            `sort=soonest`. See `docs/decisions/0007-reasons-and-streams.md`
+            and 0008.
           items:
             $ref: '#/components/schemas/CardReason'
 
@@ -1991,34 +2308,75 @@ components:
       properties:
         kind:
           type: string
-          enum: [for-you, popular, held-back, soon, people-like-you, explore]
+          enum: [for-you, popular, held-back, soon, people-like-you, explore, profile, friends, ai]
           description: |
-            Which part of the ranking: `for-you` the user's own taste for one of
-            the event's attributes (its source, a topic, a keyword), `popular`
-            the crowd's taste for one where the user's own history says little,
-            `held-back` an attribute whose taste lowers the score, `soon` the
-            clock, `people-like-you` the neighbours who saved the event,
-            `explore` the variety pass that moved it up.
+            Which part of the ranking: `for-you` the user's own taste for one
+            of the event's attributes (its source, a topic, a keyword),
+            learned from their decisions and looks; `profile` a taste that
+            rests mostly on the user's stated picks (`/me/profile`), positive
+            for a pick and negative for a `less_` pick (also an event aimed at
+            families and kids for a user who said they are a student,
+            negative); `popular` the crowd's
+            taste for one where the user's own history says little (and the
+            exploration pass's crowd pick); `held-back` an attribute whose
+            learned or crowd taste lowers the score; `soon` the clock
+            (positive for an event soon, negative for one more than a month
+            away); `people-like-you` the neighbours who saved the event;
+            `friends` the accepted friends going; `explore` the exploration
+            pass that moved it up; `ai` the assistant's sentence (a frontend
+            may also build one from a pick's `why`). A client renders an
+            unknown kind by its `label`.
         label:
           type: string
-          description: The term in words ("You like Harvard Kennedy School events", "Starts in 2 days", "You often pass on evening events"; while little history backs it, "You've shown some interest in events about policy", "You've passed over evening events").
+          description: |
+            The term in words, as sure as the history behind it and of its
+            kind. `for-you`: "You like Harvard Kennedy School events" only on
+            hearts and saves (about one or more on events with that tag);
+            "You've been looking at events about robotics" when it rests on
+            the cards the user read or opened rather than on hearts; "You've
+            shown some interest in events about policy" on a little of either.
+            `held-back`: "You often pass on evening events" only on about two
+            Not for me's or three cards passed over; "You've passed over
+            evening events" on fewer; "You've scrolled past online events" for
+            cards only seen and left alone; "Rarely saved here: ..." for the
+            crowd's. `profile`: "You asked for arts & culture events", "You
+            asked for events for grad students", "You asked for fewer career
+            fair events" (said whenever a `less_` pick lowers the card, unless
+            the user's own Not for me's and passes on such events are what
+            mostly do), "Aimed at families and kids". `popular`: "Popular
+            here: ...". `soon`: "Starts in 3
+            hours", "Starts within the hour", "Starts tomorrow", "Starts in 4
+            days" (by the America/New_York calendar), "Happening now"; for an
+            event far off, with a negative weight, "Starts in 6 weeks",
+            "Starts in about 3 months". `people-like-you`: "Saved by 2 people
+            with tastes like yours". `friends`, by @username as the card's own
+            friends line writes them: "@maya is going", "@maya and @sam are
+            going", "@maya and 2 friends are going". The exploration pass:
+            "Something different for you", "A mix to learn your taste",
+            "Popular on campus".
         summary:
           type: string
           description: Optional. The same, for the card's footnote. Never the titles of the user's own saves.
         detail:
           type: [string, "null"]
-          description: One sentence on what this part of the ranking is, for the sheet ("Sooner events rank a little higher; the lift fades over about a week."); for `explore`, how many places the card moved.
+          description: |
+            One sentence on what this part of the ranking is, for the sheet
+            ("Sooner events rank a little higher; the lift fades over about a
+            week."; "Events more than a month away rank a little lower until
+            they come closer."; "From your profile" for `profile`); for the
+            exploration pass's entries, how many places the card moved first
+            ("Moved up 4 places. ...").
         weight:
           type: [number, "null"]
-          description: The score points this term adds (positive) or takes away (negative); null for `explore`, which reorders rather than scores. For bars, not for display as a number.
+          description: The score points this term adds (positive) or takes away (negative); null for the exploration pass's entries, which reorder rather than score. For bars, not for display as a number.
         tags:
           type: array
           items:
             type: string
-          description: The tag slug behind a taste term (a taxonomy slug, a keyword, or `source:<source_id>`). Not meant for display. Empty for the clock and the neighbours.
+          description: The tag slug behind a taste term (a taxonomy slug, a keyword, or `source:<source_id>`). Not meant for display. Empty for the clock, the neighbours and friends.
         count:
           type: [integer, "null"]
-          description: How many neighbours saved the event, for `people-like-you`.
+          description: How many neighbours saved the event (`people-like-you`), how many friends are going (`friends`), or how many people saved it ("Popular on campus"). Null otherwise.
 
     RsvpRequest:
       type: object
@@ -2030,7 +2388,7 @@ components:
 
     FeedPage:
       type: object
-      required: [events, next_cursor]
+      required: [events, next_cursor, personalized]
       properties:
         events:
           type: array
@@ -2039,6 +2397,28 @@ components:
         next_cursor:
           type: [string, "null"]
           description: Pass back as `?cursor=` to get the next page. `null` when there is no more.
+        personalized:
+          type: boolean
+          description: |
+            Whether the user has told the ranking anything: their profile has
+            a pick, or they have made an explicit decision (a heart, a Going or
+            Maybe, a Not for me). Looks alone (impressions, dwell, passes on
+            `POST /signals`) still order a lurker's feed, with its variety and
+            exploration, but leave this false: they are the weakest evidence
+            the ranking has, and a tier is a claim in words ("Top pick").
+            While false every card's `match` is null; with no evidence at all
+            the feed is the crowd's taste and the clock. For API clients; the
+            frontend reads the cards' `match` instead.
+
+    EventCardList:
+      type: object
+      description: A list of EventCards, in the order the route states.
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/EventCard"
 
     IngestResult:
       type: object
@@ -2051,65 +2431,439 @@ components:
           type: integer
           description: Events whose (source_id, external_id) already existed and were overwritten.
 
+    TasteTerm:
+      type: object
+      description: One tag of the user's taste, as the profile page shows it.
+      required: [tag, kind, label, taste, strength, origin]
+      properties:
+        tag:
+          type: string
+          description: The bag slug, as on `CardReason.tags`. `source:harvard_seas`, `arts`, `film-screening`, `evening`, `python`.
+          examples: ["source:harvard_seas"]
+        kind:
+          type: string
+          enum: [source, category, subcategory, tag, keyword]
+          description: What the slug is. `tag` is a taxonomy general tag; `keyword` one of the classifier's open-vocabulary keywords.
+        label:
+          type: string
+          description: The slug in words, as cards name it ("Harvard SEAS", "Arts & Culture", "Film", "Evening", "python").
+        taste:
+          type: number
+          description: The signed taste the ranking scores with (positive likes, negative passes), at the size a score counts it (a general tag, and a format such as Lecture, at half its taste). For bars, not for display as a number.
+        strength:
+          type: integer
+          enum: [1, 2, 3]
+          description: |
+            One to three dots: the share of the largest `|taste|` among
+            `likes` and `passes` (for `crowd`, among the crowd's terms), 3
+            from 0.67, 2 from 0.34, else 1 (the deck's "why" dots).
+        origin:
+          type: string
+          enum: [stated, revealed, crowd]
+          description: |
+            Where most of the taste comes from: the user's stated picks, their
+            own decisions and looks, or the crowd's taste standing in where
+            their history says little.
+
+    TasteProfile:
+      type: object
+      required: [summary, personalized, likes, passes, crowd, stated, activity, as_of]
+      properties:
+        summary:
+          type: string
+          maxLength: 900
+          description: |
+            The written profile: short labelled lines in plain text (line
+            breaks allowed), deterministic, built from the stated picks and the
+            learned tastes, in the reasons' words ("Who: a grad student.",
+            "Prefers: evening events, online events.", "Wants less of: career
+            events."; a learned like against a `less_` pick ends "(though they
+            asked for fewer)"). The only profile text the assistant's model
+            sees, so what the model is told is what the user can read. A new
+            user reads "New to Yardbird: hasn't picked any interests or reacted
+            to any events yet."
+        personalized:
+          type: boolean
+          description: As `FeedPage.personalized`.
+        likes:
+          type: array
+          maxItems: 8
+          description: The user's strongest positive tastes, strongest first.
+          items:
+            $ref: "#/components/schemas/TasteTerm"
+        passes:
+          type: array
+          maxItems: 5
+          description: The user's strongest negative tastes, most negative first.
+          items:
+            $ref: "#/components/schemas/TasteTerm"
+        crowd:
+          type: array
+          maxItems: 5
+          description: What is popular on campus, strongest first; `origin` is always `crowd`.
+          items:
+            $ref: "#/components/schemas/TasteTerm"
+        stated:
+          $ref: "./profile.schema.json"
+        activity:
+          type: object
+          required: [decisions, saved]
+          properties:
+            decisions:
+              type: integer
+              minimum: 0
+              description: Explicit outcomes (Going, Maybe, heart, Not for me) dated in the last 42 days.
+            saved:
+              type: integer
+              minimum: 0
+              description: Upcoming events the user is going to or said Maybe to.
+        as_of:
+          type: string
+          format: date-time
+          description: When this was computed.
+
+    AskTurn:
+      type: object
+      description: |
+        One earlier message of the conversation, as the client remembers it.
+        A user turn is `{role: user, text}`; an assistant turn adds the ids of
+        the events it showed, in the order shown, so "the second one" can be
+        resolved. The server re-fetches those events and trusts nothing else
+        in a turn; other keys are ignored.
+      required: [role, text]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        text:
+          type: string
+          maxLength: 600
+          description: The question, or the assistant's `answer`. A missing text reads as "".
+        event_ids:
+          type: array
+          maxItems: 6
+          description: Assistant turns. The ids of the events the answer showed (its picks), in order.
+          items:
+            type: integer
+
+    AskRequest:
+      type: object
+      required: [question]
+      additionalProperties: false
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: The user's message. Trimmed first; empty after trimming is a 422.
+          examples: ["Any machine learning talks next week?"]
+        history:
+          type: array
+          maxItems: 6
+          default: []
+          description: The last turns before this one, oldest first.
+          items:
+            $ref: "#/components/schemas/AskTurn"
+        previous_plan:
+          type: [object, "null"]
+          default: null
+          description: |
+            The `plan` of the previous answer, sent back as it came. Validated
+            leniently: unknown keys and the server-set fields (`start_after`,
+            `start_before`, `relaxed`) are ignored and bad values coerced, so
+            its content never causes a 422.
+        replan:
+          type: boolean
+          default: true
+          description: |
+            False skips the planner and applies `previous_plan`, re-validated,
+            to `question`. Chat sends it when the user removes a filter chip:
+            the edited plan is the request.
+
+    AskPlan:
+      type: object
+      description: |
+        The constraints the assistant searched with, as requested after
+        validation (not after relaxation: `relaxed` says what was dropped,
+        and `start_after`/`start_before` the window actually searched).
+        Chat shows them as removable chips and sends the plan back as
+        `previous_plan`.
+      required: [intent, search_text, when, date_from, date_to, time_of_day, categories, subcategories, tags, sources, only_saved, use_taste, want, refers_to, start_after, start_before, relaxed]
+      properties:
+        intent:
+          type: string
+          enum: [find_events, about_shown_events, off_topic, smalltalk]
+        search_text:
+          type: string
+          maxLength: 200
+          description: What to look for, rewritten as a standalone search; "" when the question is only constraints.
+        when:
+          type: string
+          enum: [any, today, tomorrow, this_weekend, next_7_days, next_week, this_month, specific_dates]
+        date_from:
+          type: [string, "null"]
+          format: date
+          description: "`YYYY-MM-DD`, with `specific_dates`; null otherwise."
+        date_to:
+          type: [string, "null"]
+          format: date
+          description: "`YYYY-MM-DD`, inclusive, with `specific_dates`; null otherwise."
+        time_of_day:
+          type: string
+          enum: [any, morning, afternoon, evening]
+          description: Local start hour before 12, 12 to 16, from 17. An event that runs all day or for days meets it only when its listed hours (first day's start to last day's end) reach into it; one with none listed (all-day, a midnight start) meets none.
+        categories:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+          description: Category slugs; an event matches with any of them.
+        subcategories:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+        tags:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+          description: General tag slugs, never the timing tags (`when` and `time_of_day` say that).
+        sources:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+          description: source_id values from `contracts/fixtures/targets.json`.
+        only_saved:
+          type: boolean
+          description: Only events the user is going to, said Maybe to, or hearted. Never relaxed.
+        friends:
+          type: boolean
+          description: |
+            Only events at least one of the user's accepted friends is going
+            to (a Going RSVP, the one thing friends see of each other; the
+            card's `friends_going`). Never relaxed. Absent means false.
+        friend_names:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+          description: |
+            With `friends`, only events these friends (usernames, each one of
+            the user's friends) are going to; empty for any friend. Absent
+            means empty.
+        popular:
+          type: boolean
+          description: Order the taste channel by how many people are going (then by taste or time). Absent means false.
+        use_taste:
+          type: boolean
+          description: False orders the taste channel by start time instead of the user's tastes; Chat then labels it "Coming up", not "For you".
+        want:
+          type: integer
+          minimum: 1
+          maximum: 6
+          description: How many events the user asked for; 4 when they did not say.
+        refers_to:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          description: With `about_shown_events`, 1-based positions in the last assistant turn's `event_ids`; empty means all of them.
+        start_after:
+          type: string
+          format: date-time
+          description: Server-set. The start of the window actually searched (America/New_York), never before the start of today.
+        start_before:
+          type: string
+          format: date-time
+          description: Server-set. The end of that window, exclusive, at most 60 days out. An event matches when it overlaps the window.
+        relaxed:
+          type: array
+          description: |
+            Server-set. The constraints the search dropped to find at least
+            three events (and, with a `search_text`, at least one that matches
+            it), in the order dropped, and of those only the ones at least one
+            pick falls outside: a chip the picks all still satisfy is not
+            struck. With no picks, every one dropped.
+          items:
+            type: string
+            enum: [time_of_day, subcategories, window, tags]
+
+    AskPick:
+      type: object
+      required: [event, why, via]
+      properties:
+        event:
+          $ref: "#/components/schemas/EventCard"
+        why:
+          type: string
+          maxLength: 180
+          description: |
+            One plain sentence on why this event, to the user: the model's for
+            a pick it chose, else written by code (the card's strongest
+            Pecking Order reason, "Coming up soon" for a card the user's
+            ranking scores below zero, "Matches your question", "Matches your
+            words", "The event you asked about").
+        via:
+          type: string
+          enum: [taste, question, both, shown]
+          description: |
+            Which channel found it: `taste` ("For you"), `question` ("Matches
+            your question"), `both` ("For you & your question"), or `shown`
+            ("From your last answer", for `about_shown_events`).
+
     AskResult:
       type: object
-      required: [answer, events]
+      required: [status, answer, picks, more, events, plan, follow_ups, candidates]
       properties:
+        status:
+          type: string
+          enum: [answered, nothing_fits, off_topic, no_model]
+          description: |
+            `answered`; `nothing_fits` (the `answer` names what was searched
+            and what was relaxed, and `more` holds the closest events; also
+            for a question about friends from a user with none, or naming
+            someone who is not their friend);
+            `off_topic` (a one-sentence decline, or a request to rephrase a
+            message with no word to read; no picks); `no_model` (no
+            model behind llm-service: `answer` is empty and the picks are
+            model-free).
         answer:
           type: string
+          maxLength: 400
+          description: Plain text, no Markdown or URLs; at most two sentences from the model. "" with `no_model`.
+        picks:
+          type: array
+          maxItems: 6
+          description: The events chosen, best first.
+          items:
+            $ref: "#/components/schemas/AskPick"
+        more:
+          type: object
+          required: [taste, question]
+          description: |
+            Each channel's remaining candidates, in that channel's order, with
+            a why written by code. A channel's picks and its `more` together
+            are at most 10. A candidate both channels found is in both lists
+            unless it was picked. `taste` leaves out events the user's own
+            ranking scores below zero ("More for you" never leads with a poor
+            match), so it can hold fewer than the channel found.
+          properties:
+            taste:
+              type: array
+              maxItems: 10
+              items:
+                $ref: "#/components/schemas/AskPick"
+            question:
+              type: array
+              maxItems: 10
+              items:
+                $ref: "#/components/schemas/AskPick"
         events:
           type: array
-          description: The events the answer was grounded in.
+          description: "`picks[].event`, in the same order; kept for older clients."
           items:
             $ref: "#/components/schemas/EventCard"
+        plan:
+          $ref: "#/components/schemas/AskPlan"
+        follow_ups:
+          type: array
+          maxItems: 3
+          description: Short questions the user might ask next, for chips.
+          items:
+            type: string
+            maxLength: 60
+        candidates:
+          type: object
+          required: [taste, question]
+          description: How many candidates each channel found (at most 10 each).
+          properties:
+            taste:
+              type: integer
+              minimum: 0
+            question:
+              type: integer
+              minimum: 0
+        note:
+          type: [string, "null"]
+          maxLength: 400
+          description: |
+            The line under the plan chips, written by code, when the picks
+            show a relaxation (`plan.relaxed`): how many fit what was asked and
+            what the search did instead ("Only 2 in the evening, so I also
+            looked at other times of day."; "Nothing today, so I looked over
+            the next two weeks."). Null otherwise. Absent from older answers.
 
-    ScoutRequest:
+    DailyPicksRequest:
       type: object
+      additionalProperties: false
       properties:
         count:
           type: integer
           minimum: 1
-          maximum: 10
-          default: 5
-          description: How many picks to ask for. The answer may hold fewer.
+          maximum: 3
+          default: 3
+          description: How many picks to make when there are none yet. The answer may hold fewer.
+        refresh:
+          type: boolean
+          default: false
+          description: Make a new set even though today's exists; at most 3 times a day, then 429.
 
-    ScoutPick:
+    DailyPicks:
       type: object
-      required: [event, reason]
+      required: [status, mode, seen, personalized, for_day, generated_at, refreshes_left, picks]
       properties:
-        event:
-          $ref: "#/components/schemas/EventCard"
-        reason:
+        status:
           type: string
-          maxLength: 200
-          description: One sentence to the user on why this event fits their profile.
-
-    ScoutPicks:
-      type: object
-      required: [picks, requested, candidates, generated_at]
-      properties:
+          enum: [ready, none]
+          description: |
+            `ready` when `picks` holds a set to show: today's model-made set,
+            re-filtered (`GET` and `POST`), or the fallback (`POST` only, which
+            always answers `ready`). `none` from `GET` while today has no
+            model-made set yet: then `POST` makes one.
+        mode:
+          type: [string, "null"]
+          enum: [ai, fallback, null]
+          description: |
+            `ai`: chosen by the model. `fallback`: no model was available, so
+            these are the top of the user's Pecking Order feed, not stored.
+            Null when there are no picks.
+        seen:
+          type: boolean
+          description: Whether the pop-up was shown today (`POST /me/picks/seen`).
+        personalized:
+          type: boolean
+          description: As `FeedPage.personalized`. False means the picks rest on the crowd ("Popular this week").
+        for_day:
+          type: string
+          format: date
+          description: The America/New_York day these picks are for, `YYYY-MM-DD`.
+        generated_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the model made the stored picks; null for none and for the fallback.
+        refreshes_left:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: "How many more `refresh: true` calls today allows."
         picks:
           type: array
-          description: Best first. Never longer than `requested`, shorter when fewer events fit.
+          maxItems: 3
+          description: Best first. `via` is never `shown`. Empty when nothing is left to suggest.
           items:
-            $ref: "#/components/schemas/ScoutPick"
-        requested:
-          type: integer
-          description: The `count` that was asked for.
-        candidates:
-          type: integer
-          description: How many upcoming events Scout read before choosing.
-        generated_at:
-          type: string
-          format: date-time
-          description: When the picks were made, with offset.
+            $ref: "#/components/schemas/AskPick"
 
     Error:
       type: object
       required: [detail]
       properties:
         detail:
-          description: Human-readable message, or FastAPI's list of validation errors.
+          description: |
+            A sentence, or a list of objects naming each problem: FastAPI's
+            `{loc, msg, type}` from request validation, or the backend's own
+            checks' `{path, message}` (ingest adds the record's `index`).
           oneOf:
             - type: string
             - type: array

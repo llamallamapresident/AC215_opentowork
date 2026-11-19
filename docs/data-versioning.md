@@ -16,13 +16,13 @@ DVC with a GCS bucket as the remote, on the course credits.
 
 | Input | Version is | Read by |
 |---|---|---|
-| `contracts/fixtures/targets.json`, the sources to scrape | the git commit; its SHA-256 is written into every run's `summary.json` | extractor |
+| `contracts/fixtures/targets.json`, the sources to scrape | the git commit; its SHA-256 is written into every run's `summary.json` | extractor; backend and frontend for each source's `label` |
 | `contracts/event.schema.json` | the git commit; SHA-256 in `summary.json` and in the backend's startup log | extractor (validates before posting), backend (validates on ingest) |
-| `contracts/taxonomy.json`, the tag vocabulary | its own `version` field (currently 1), mirrored into the `tags` table at backend startup and logged there; part of the classifier's content hash, so bumping it re-classifies every event | backend, enricher |
+| `contracts/taxonomy.json`, the tag vocabulary | its own `version` field (currently 2), mirrored into the `tags` table at backend startup and logged there. The classifier's content hash holds the vocabulary the model is shown (`enrich.vocabulary_key`: `1` while it is byte-identical to version 1's, else a digest), not the version, so a rule-only tag (v2's `morning` and `afternoon`) or a label edit re-classifies nothing, and an edited rule for a tag the model assigns re-classifies everything | backend, enricher |
 | `contracts/fixtures/events.json`, 25 fake events | the git commit | extractor `--fixtures`, the classifier eval, the frontend mock |
 | `llm-service/eval/pages/*.html`, saved event pages | the git commit, byte-exact: `.gitattributes` turns line-ending normalisation off for them so the model sees the same bytes on every machine | llm-service eval |
 | `backend/eval/labels.json`, `llm-service/eval/labels/*.json` | the git commit | the two evals |
-| The database schema | the Alembic revision (`backend/alembic/versions/`, head `0009`), stored in the `alembic_version` table and logged at backend startup | backend, enricher, embedder |
+| The database schema | the Alembic revision (`backend/alembic/versions/`, head `0023`), stored in the `alembic_version` table and logged at backend startup | backend, enricher, embedder |
 | Model names | pinned in `llm-service/config.py`: chat `gemini-3.5-flash-lite`, embeddings `gemini-embedding-2` at 768 dimensions, never a floating alias. The name that answered is stored on every row it touched (`events.enriched_model`, `event_chunks.embedding_model`) | llm-service, and everything behind it |
 | The code | the git commit. `docker compose build` and `k8s/deploy-gke.sh` pass it as the `GIT_COMMIT` build argument (`GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up --build`); the images bake it in, the run summaries carry it, and the backend logs it at startup. Outside Docker the extractor asks git itself | every container |
 
@@ -30,12 +30,14 @@ DVC with a GCS bucket as the remote, on the course credits.
 
 | Artifact | Where | How it is identified |
 |---|---|---|
-| Raw page snapshots | extractor cache, `snapshots/` (the `extractor-cache` volume in compose, a PersistentVolumeClaim in k8s) | per URL, the last 5 fetches, each stamped with its fetch time |
+| Raw page snapshots | extractor cache, `snapshots/` (`.cache/extractor` on the host in compose, a PersistentVolumeClaim in k8s) | per URL, the last 5 fetches, each stamped with its fetch time |
 | Cached model extractions | extractor cache, `extractions/` | keyed by a fingerprint of the cleaned page text the model was shown, so an unchanged page reuses its answer and a changed one is re-read |
 | Run reports | extractor cache, `runs/<run_id>/` | `run_id` is the run's start time, `YYYYMMDDTHHMMSSZ`. `summary.json` holds the per-source table and a `provenance` block: `git_commit`, `targets_file`, `targets_sha256`, `event_schema_sha256`. `events.json` is every record exactly as posted |
 | Event rows | `events` table | `extracted_at` on every row is the run's start time, which is the run id, so `runs/<extracted_at>/events.json` is the exact record that was posted. `(source_id, external_id)` identifies the event across runs; the upsert overwrites only the scraped columns |
-| Classification | `event_tags` (`set_by = 'llm'`), `event_keywords`, and on the event `enriched_at`, `enriched_hash`, `enriched_model` | `enriched_hash` is a hash of what the model was shown (title, description, place, source hints, prompt version, taxonomy version). The enricher's summary JSON (compose logs, k8s job logs) carries `git_commit`, `prompt_version`, `taxonomy_version` and `model` |
+| Classification | `event_tags` (`set_by = 'llm'`), `event_keywords`, and on the event `enriched_at`, `enriched_hash`, `enriched_model` | `enriched_hash` is a hash of what the model was shown (title, description, place, source hints, prompt version and the vocabulary key). The enricher's summary JSON (compose logs, k8s job logs) carries `git_commit`, `prompt_version`, `taxonomy_version`, `vocabulary` and `model` |
 | RAG index | `event_chunks`, and on the event `embedded_at`, `embedded_hash` | one row per chunk with `content`, `content_hash`, `embedding`, `embedding_model`, `embedded_at`. `embedded_hash` is a hash of everything the chunker read (chunk version and sizes, title, description, times, place, tags). The embedder's summary carries `git_commit`, `chunk_version` and `model` |
+| Ranking state | `pair_signals` (per-pair aggregates of the raw `event_signals` log), `user_stats` and `user_tag_stats` (each user's decayed totals), `signal_weights`, `population_tastes`, `tag_similarity`, `user_neighbours` | A cache of the history tables (`rsvps`, `interactions`, `event_signals`), never edited by hand. `python -m app.ranking --rebuild` re-derives it: first `pair_signals` from the log under the current evidence rule (`signals.recount`; since 2026-11-18 an impression or dwell on a list surface is logged but not counted), then every user's totals; `--check` compares the stored totals with a rebuild. The nightly `--offline` pass (the `ranker` one-shot, the 07:55 UTC CronJob) refits `signal_weights`, rebuilds, and writes the crowd, similarity and neighbour tables with a new `as_of`. Profile picks and the written profile (`PERSONA_VERSION`) are read at request time, never stored here |
+| Daily picks | `scout_picks` (the table keeps Scout's name), one row per user per America/New_York day | `generated_at`, `model`, `mode` (`ai`; model-free fallbacks are never stored), and `usage`: token counts and the assistant's `PROMPT_VERSION` (a set an older prompt made is remade). `profile_hash` is the written profile's hash (`app/persona.py`, hashed with `PERSONA_VERSION`), for diagnostics only. Assistant answers (`POST /ask`) are not stored |
 | Admin edits | `events.admin_overrides`, `hidden`, `duplicate_of`, `event_tag_overrides` | `admin_updated_at`; these columns are never written by the pipeline, so they survive every run |
 | Evaluation reports | `llm-service/eval/REPORT.md`, `backend/eval/REPORT.md` | committed with the date, gateway mode and model name in the header |
 
@@ -44,7 +46,7 @@ DVC with a GCS bucket as the remote, on the course credits.
 | Container | Reads | Writes | Version visible in |
 |---|---|---|---|
 | extractor | `targets.json`, `event.schema.json`, its own cache | run report, `POST /api/v1/events/ingest` | `summary.json` → `provenance`; log line `report: <run dir>` |
-| backend | `event.schema.json`, `taxonomy.json`, the database | `events` (scraped columns), `event_tags` (rule tags) | startup log: `data versions: git_commit=… schema_revision=… taxonomy_version=… event_schema_sha256=…` |
+| backend | `event.schema.json`, `taxonomy.json`, `targets.json` (source labels, the assistant's source ids), the database | `events` (scraped columns), `event_tags` (rule tags), `scout_picks` (daily picks) | startup log: `data versions: git_commit=… schema_revision=… taxonomy_version=… event_schema_sha256=…` |
 | enricher | the database, `taxonomy.json` | `event_tags`, `event_keywords`, `events.enriched_*` | its summary JSON at the end of the run |
 | embedder | the database | `event_chunks`, `events.embedded_*` | its summary JSON at the end of the run |
 | llm-service | nothing stored; the pinned model names | nothing | `GET /health` reports the mode; every response names the model |
@@ -74,5 +76,7 @@ docker compose exec postgres psql -U yardbird -c \
   "select embedding_model, count(*) as chunks, count(distinct event_id) as events, max(embedded_at) from event_chunks group by 1"
 ```
 
-A fresh start is `docker compose down -v`: it wipes the database and the extractor
-cache together, so no row can outlive the snapshots that explain it.
+A fresh start is `docker compose down -v`: it wipes the database. The extractor's cache
+(snapshots, extractions, run reports) lives in `.cache/extractor` on the host and
+survives it, so the next run re-posts from the cached answers; delete that folder too
+for a start from nothing.

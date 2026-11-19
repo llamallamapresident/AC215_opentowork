@@ -1,21 +1,42 @@
-// The event detail panel (DESIGN.md "Event detail"). On wide screens it slides in as a
-// column to the right of the list, which stays visible and scrollable beside it; the page
-// lays the two out with .split (styles.css). On phones there is no room for both, so it
-// slides in over the list, full screen. Which event is open lives in the URL as
-// ?event=<id>, so the link is shareable and Back closes it.
+// The event detail panel (DESIGN.md "Event detail"), in two forms:
+// - `split` (Catalog, the default): on wide screens a column to the right of the list,
+//   which stays visible and scrollable beside it; the page lays the two out with .split
+//   (styles.css). Under 900px there is no room for a column, and it is the overlay's
+//   sheet instead, so an event looks and closes the same on every page of a phone.
+// - `overlay` (Discover, Social, Chat): a sheet over the page (Modal), from the right on
+//   wide screens and from the bottom on phones, for pages with no room for a column.
+//   It takes `open` too, so it can animate out after ?event= is gone.
+// Which event is open lives in the URL as ?event=<id>, so Back closes it. The link it
+// copies is always Catalog's (/catalog?event=<id>), which finds any upcoming event: a
+// friend sent /social?event=12 would look for it in their own plans and not find it.
 //
 // The page owns the list of events. It hands the open one in as `event`, gets
 // `onChange(next)` when a decision changes it (null means "remove it"), and `onClose()`
-// when the panel should go away.
-import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+// when the panel should go away. Opening it is a `detail` signal on `signalSurface`
+// ('panel'); null sends none (chat cards and the daily picks send no implicit signals).
+//
+// I'll go is styles.css .btn-go, its one look everywhere. The decision buttons need no
+// heading (each says what it does); their box is a group named "Your plans for this
+// event" for screen readers. In the sheet, where that box sits below the picture, the
+// facts and the map, a compact bar (I'll go, Maybe, the heart)
+// stays pinned to the sheet's bottom while those buttons are out of view, and slides
+// away once they scroll in (PanelContent `quickBar`).
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import Modal, { isModalOpen } from './Modal.jsx'
 import Thumbnail from './Thumbnail.jsx'
+import FriendsGoing from './FriendsGoing.jsx'
 import PlaceMap, { hasCoordinates } from './PlaceMap.jsx'
 import { celebrate } from '../celebrate.js'
-import { AppleIcon, GoogleCalendarIcon, HeartIcon, OutlookIcon, ThumbDownIcon } from './icons.jsx'
+import {
+  AppleIcon, CheckIcon, CloseIcon, CopyIcon, GoogleCalendarIcon, HeartIcon, NotForMeIcon, OutlookIcon, PeopleIcon,
+  PinIcon, StarIcon,
+} from './icons.jsx'
 import { mustGo, mightGo, notForMe, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import { recordSignal } from '../signals.js'
 import {
+  DECISION_LABELS,
+  categoryLabel,
   eventPlace,
   eventSpan,
   formatDuration,
@@ -24,17 +45,32 @@ import {
   hostOf,
   icsDataUrl,
   icsFileName,
+  isRecurring,
   monthDay,
   outlookCalendarUrl,
-  prettySourceId,
   prettyTag,
+  sourceLabel,
+  tagGroup,
+  tagLabel,
+  underWay,
 } from '../format.js'
 
-// Below this width the panel covers the list instead of sitting beside it. Keep in step
-// with the @media rules for .split in styles.css.
+// Below this width the split panel is a sheet over the list instead of a column beside
+// it. Keep in step with the @media rules for .split in styles.css.
 const NARROW = '(max-width: 899px)'
 
-/** Reads ?event=<id> and finds it in `events`. Pages call this and render <EventPanel>. */
+/** Words for a decision that did not save. api.js already words a lost connection and
+ *  a server fault; the rest are said here, never as the backend's own text. */
+export function decisionError(err) {
+  const status = err?.status
+  if (status === 404) return "This event isn't listed anymore."
+  if (status === 429) return 'Too many changes at once. Wait a moment, then try again.'
+  if (status === 0 || status >= 500) return err.message
+  return "Couldn't save that. Try again."
+}
+
+/** Reads ?event=<id> and finds it in `events`. Pages call this and render <EventPanel>.
+ *  `id` is the number asked for, even when `events` does not hold it. */
 export function useOpenEvent(events) {
   const [params, setParams] = useSearchParams()
   const isOpen = params.has('event')
@@ -53,43 +89,136 @@ export function useOpenEvent(events) {
     )
   }, [setParams])
 
-  return { isOpen, event, close }
+  return { isOpen, id: isOpen ? id : null, event, close }
 }
 
-/** "alice_demo going", "alice_demo and bob_demo going", "alice_demo and 4 others going". */
-function friendsGoingText(friends) {
-  const names = friends.map((f) => f.username)
-  if (names.length === 1) return `${names[0]} going`
-  if (names.length === 2) return `${names[0]} and ${names[1]} going`
-  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]} going`
-  return `${names[0]}, ${names[1]} and ${names.length - 2} others going`
+/** The address an event is shared by. Catalog resolves ?event= against every upcoming
+ *  event, whatever its filters, so the link works for anyone signed in. */
+export function eventLink(id, origin = window.location.origin) {
+  return `${origin}/catalog?event=${id}`
 }
 
-export default function EventPanel({ event, onChange, onClose }) {
+/** Text to the clipboard. Falls back to a hidden textarea and the copy command where
+ *  the Clipboard API is missing or refused (plain http, an old browser); `near` is where
+ *  that textarea goes: inside a dialog, so its focus trap does not pull focus away. */
+async function copyText(text, near) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
+    ;(near ?? document.body).appendChild(area)
+    area.select()
+    let ok = false
+    try {
+      ok = document.execCommand('copy')
+    } catch {
+      ok = false
+    }
+    area.remove()
+    return ok
+  }
+}
+
+// The words the date line already says, so they are not repeated as chips.
+const SAID_BY_THE_DATE = new Set(['multi-day', 'all-day'])
+
+/** The chips under the facts: the taxonomy's labels (the subcategories, then the general
+ *  tags, without the timing ones the date already says) when the event has been tagged,
+ *  else the extractor's tags. */
+function panelTags(event) {
+  const tagged = [...(event.subcategories ?? []), ...(event.general_tags ?? []).filter((slug) => tagGroup(slug) !== 'timing')]
+  if (tagged.length > 0) return [...new Set(tagged)].map((slug) => ({ key: slug, label: tagLabel(slug) }))
+  return (event.tags ?? []).filter((tag) => !SAID_BY_THE_DATE.has(tag)).map((tag) => ({ key: tag, label: prettyTag(tag) }))
+}
+
+const L = DECISION_LABELS
+
+/** Whether a media query matches, kept current as the window changes size. */
+function useMedia(query) {
+  return useSyncExternalStore(
+    (notify) => {
+      const list = window.matchMedia?.(query)
+      list?.addEventListener?.('change', notify)
+      return () => list?.removeEventListener?.('change', notify)
+    },
+    () => window.matchMedia?.(query).matches ?? false,
+    () => false,
+  )
+}
+
+export default function EventPanel({ event, onChange, onClose, variant = 'split', open = true, signalSurface = 'panel' }) {
+  // Under 900px the column has no room beside the list: the split panel is the sheet.
+  const narrow = useMedia(NARROW)
+  const overlay = variant === 'overlay' || narrow
+  const titleId = useId()
+  const [params] = useSearchParams()
+  const { pathname } = useLocation()
   const [busy, setBusy] = useState(null) // which decision is in flight
   const [error, setError] = useState(null)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState(null) // 'ok' | 'failed' | null, briefly
+  const barRef = useRef(null)
+  const columnRef = useRef(null)
+  const opener = useRef(null)
 
   // Implicit signals: opening the panel is a `detail`, following the event's own page
   // or its map is a `link` (signals.js). Once per event while the panel stays open.
+  const shown = Boolean(event) && (!overlay || open)
   useEffect(() => {
-    if (event) recordSignal({ event_id: event.id, kind: 'detail', surface: 'panel' })
-  }, [event?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const linkSignal = () => event && recordSignal({ event_id: event.id, kind: 'link', surface: 'panel' })
+    if (shown && signalSurface) recordSignal({ event_id: event.id, kind: 'detail', surface: signalSurface })
+  }, [event?.id, shown]) // eslint-disable-line react-hooks/exhaustive-deps
+  const linkSignal = () => event && signalSurface && recordSignal({ event_id: event.id, kind: 'link', surface: signalSurface })
 
-  // Escape closes. On phones the panel covers the list, so the page behind stops
-  // scrolling; on wide screens the list stays usable beside it.
-  const narrow = window.matchMedia?.(NARROW).matches ?? false
+  // A new event starts clean: no error or "Copied" left over from the last one.
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    const previous = document.body.style.overflow
-    if (narrow) document.body.style.overflow = 'hidden'
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = previous
+    setError(null)
+    setCopied(null)
+  }, [event?.id])
+
+  // The column's own Escape (the sheet's is the Modal's). The list beside it stays
+  // usable, so nothing locks. A dialog over the page or an open menu takes Escape first.
+  useEffect(() => {
+    if (overlay) return undefined
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || isModalOpen() || document.querySelector('.dropdown-open')) return
+      onClose()
     }
-  }, [onClose, narrow])
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose, overlay])
+
+  // The column comes after the whole list in the page, so an event opened from a tile
+  // takes the focus into the column (as the sheet does): the keyboard reads on from its
+  // Close button instead of through every tile left, and a screen reader hears the
+  // event's title. Each event starts at its top. Closing hands focus back to the tile.
+  useEffect(() => {
+    const column = columnRef.current
+    if (overlay || !event || !column) return
+    column.scrollTop = 0
+    const active = document.activeElement
+    if (active && active !== document.body && !column.contains(active)) opener.current = active
+    if (!column.contains(active)) column.focus({ preventScroll: true })
+  }, [event?.id, overlay]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () => () => {
+      const back = opener.current
+      // After the commit that removed the column, where focus has fallen to <body>.
+      queueMicrotask(() => {
+        const now = document.activeElement
+        if (back?.isConnected && (!now || now === document.body)) back.focus({ preventScroll: true })
+      })
+    },
+    [],
+  )
+
+  useEffect(() => {
+    if (!copied) return undefined
+    const timer = setTimeout(() => setCopied(null), copied === 'ok' ? 1500 : 3000)
+    return () => clearTimeout(timer)
+  }, [copied])
 
   // `from`: the button to burst confetti from once it is saved, as `kind` (celebrate.js).
   async function decide(key, fn, from = null) {
@@ -101,7 +230,7 @@ export default function EventPanel({ event, onChange, onClose }) {
       if (from) celebrate(from, key)
       if (next === null) onClose() // removed from the list: nothing left to show
     } catch (err) {
-      setError(err.message)
+      setError(decisionError(err))
     } finally {
       setBusy(null)
     }
@@ -115,84 +244,160 @@ export default function EventPanel({ event, onChange, onClose }) {
       await toggleInterest(event)
     } catch (err) {
       onChange(event)
-      setError(err.message)
+      setError(decisionError(err))
     }
   }
 
   async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    } catch {
-      /* clipboard blocked; the URL bar still has the link */
-    }
+    setCopied((await copyText(eventLink(event.id), barRef.current)) ? 'ok' : 'failed')
   }
 
-  const shell = (children) => (
+  const links = (
     <>
-      {/* Only shown on phones (styles.css); on wide screens the list stays clickable. */}
-      <div className="panel-backdrop" onClick={onClose} />
-      <aside
-        className="panel"
-        role="dialog"
-        aria-modal={narrow}
-        aria-labelledby="panel-title"
-        style={{ viewTransitionName: 'event-panel' }}
-      >
-        <div className="panel-bar">
-          <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Close event details">
-            {narrow ? '‹ Back' : '✕ Close'}
-          </button>
-          <span className="spacer" />
-          {event && (
-            <button type="button" className="btn btn-small" onClick={copyLink}>
-              {copied ? 'Copied' : 'Copy link'}
-            </button>
-          )}
-          {event?.source_url && (
-            <a className="btn btn-small" href={event.source_url} target="_blank" rel="noopener noreferrer" onClick={linkSignal}>
-              Event page ↗
-            </a>
-          )}
-        </div>
-        {children}
-      </aside>
+      {event && (
+        <button type="button" className="btn btn-small" onClick={copyLink}>
+          {copied === 'ok' ? <CheckIcon size={13} /> : <CopyIcon size={14} />}
+          {copied === 'ok' ? 'Copied' : copied === 'failed' ? "Couldn't copy" : 'Copy link'}
+        </button>
+      )}
+      {event?.source_url && (
+        <a className="btn btn-small" href={event.source_url} target="_blank" rel="noopener noreferrer" onClick={linkSignal}>
+          Event page ↗
+        </a>
+      )}
     </>
   )
+  // The split panel closes from its left end, toward the list; the sheet from its top
+  // right corner, where a dialog's close button is looked for.
+  const bar = (
+    <div className="panel-bar" ref={barRef}>
+      {overlay ? (
+        <>
+          {links}
+          <span className="spacer" />
+          <button type="button" className="icon-btn panel-close" onClick={onClose} aria-label="Close event details" title="Close">
+            <CloseIcon size={16} />
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Close event details">
+            <CloseIcon size={14} />
+            Close
+          </button>
+          <span className="spacer" />
+          {links}
+        </>
+      )}
+      <span className="sr-only" role="status">
+        {copied === 'ok' ? 'Link copied' : copied === 'failed' ? 'Could not copy the link' : ''}
+      </span>
+    </div>
+  )
 
-  if (!event) {
-    return shell(
-      <div className="placeholder">
-        <p id="panel-title">That event is not in this list.</p>
-      </div>,
+  const content = event ? (
+    <PanelContent
+      event={event}
+      titleId={titleId}
+      busy={busy}
+      error={error}
+      decide={decide}
+      interest={interest}
+      linkSignal={linkSignal}
+      quickBar={overlay}
+    />
+  ) : (
+    <div className="placeholder panel-missing">
+      <p id={titleId} className="panel-missing-title">
+        This event isn't in the list anymore.
+      </p>
+      <p className="muted small">It may have ended, or been taken down by its organizer.</p>
+      {/* Catalog looks in every upcoming event, not just this page's list. Not offered on
+          Catalog itself (its map view opens this overlay), where it would only reload. */}
+      {overlay && params.get('event') && pathname !== '/catalog' && (
+        <Link className="btn btn-small" to={`/catalog?event=${encodeURIComponent(params.get('event'))}`}>
+          Look for it in Catalog
+        </Link>
+      )}
+    </div>
+  )
+
+  if (overlay) {
+    return (
+      <Modal open={open} onClose={onClose} variant="sheet" labelledBy={titleId} className="panel-sheet">
+        {bar}
+        {content}
+      </Modal>
     )
   }
 
+  // A column beside the list, which stays usable: a dialog that is not modal.
+  return (
+    <aside
+      ref={columnRef}
+      className="panel"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      style={{ viewTransitionName: 'event-panel' }}
+    >
+      {bar}
+      {content}
+    </aside>
+  )
+}
+
+/** Everything about one event, below the bar. Keyed by event, so switching events while
+ *  the panel is open replays the fade-in. */
+function PanelContent({ event, titleId, busy, error, decide, interest, linkSignal, quickBar = false }) {
   const going = event.rsvp_status === 'going'
   const dismissed = Boolean(event.dismissed) // Not for me, until the user leaves the page
   const interested = event.rsvp_status === 'interested'
-  const organizer = event.organizer ?? prettySourceId(event.source_id)
+  const organizer = event.organizer ?? sourceLabel(event.source_id)
   const { month, day } = monthDay(event.start_time)
   const place = eventPlace(event)
-  const tags = (event.tags ?? []).filter((tag) => tag !== 'multi-day') // said by the label above the title
   const span = eventSpan(event)
   const when = formatWhenLong(event)
-  let signUp = 'The organizer does not say whether sign-up is needed. Check the event page.'
-  if (event.rsvp_url) signUp = "RSVP required. I'll Go! opens the sign-up page in a new tab."
-  else if (tags.includes('registration-required')) signUp = 'Registration required. See the event page to sign up.'
-  else if (tags.includes('walk-in')) signUp = 'Walk-ins welcome. No sign-up needed.'
+  const live = underWay(event)
+  const recurring = !span.multiDay && isRecurring(event)
+  const tags = panelTags(event)
+  const flags = new Set([...(event.tags ?? []), ...(event.general_tags ?? [])])
+  const friends = event.friends_going ?? []
+  let signUp = "The organizer doesn't say whether you need to sign up. Check the event page."
+  if (event.rsvp_url) signUp = `RSVP required. ${L.going.action} opens the sign-up page in a new tab.`
+  else if (flags.has('registration-required')) signUp = 'Registration required. See the event page to sign up.'
+  else if (flags.has('walk-in')) signUp = 'Walk-ins welcome. No sign-up needed.'
 
-  // Keyed by event, so switching events while the panel is open replays the fade-in.
-  return shell(
+  // The sheet's quick bar shows while the decision buttons are out of view (less a margin
+  // the bar's height, so buttons hidden behind the bar count as out of view).
+  const choicesRef = useRef(null)
+  const [choicesInView, setChoicesInView] = useState(true)
+  useEffect(() => {
+    const el = choicesRef.current
+    if (!quickBar || !el || typeof IntersectionObserver === 'undefined') return undefined
+    const watch = new IntersectionObserver(([entry]) => setChoicesInView(entry.isIntersecting), { rootMargin: '0px 0px -76px 0px' })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [quickBar])
+  const showQuick = quickBar && !choicesInView
+
+  const goClick = (e) => (going ? decide('going', undoMustGo) : decide('going', mustGo, e.currentTarget))
+  const goLabel = going ? L.going.state : busy === 'going' ? 'Saving…' : event.rsvp_url ? `${L.going.action} · RSVP ↗` : L.going.action
+  const maybeClick = (e) => (interested ? decide('interested', undoMightGo) : decide('interested', mightGo, e.currentTarget))
+  const maybeLabel = interested ? L.interested.state : busy === 'interested' ? 'Saving…' : L.interested.action
+
+  return (
     <div className="panel-content" key={event.id}>
       <Thumbnail event={event} banner />
-      {span.multiDay && (
+      {(event.category || span.multiDay || recurring) && (
         <p className="panel-label">
-          <span className="badge badge-multiday">Multi-day event · {formatDuration(span.days)}</span>
+          {event.category && <span className={`badge badge-${event.category}`}>{categoryLabel(event.category)}</span>}
+          {span.multiDay && <span className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</span>}
+          {recurring && <span className="badge badge-recurring">Recurring</span>}
         </p>
       )}
-      <h2 id="panel-title">{event.title}</h2>
+      <h2 id={titleId}>{event.title}</h2>
       <p className="panel-organizer">{organizer}</p>
 
       <div className="fact">
@@ -203,16 +408,18 @@ export default function EventPanel({ event, onChange, onClose }) {
         <div>
           <div className="fact-main">{when.main}</div>
           <div className="fact-sub">{when.sub}</div>
+          {live && live !== 'Ended' && (
+            <div className="fact-sub">
+              <span className="live">{live}</span>
+            </div>
+          )}
         </div>
       </div>
 
       {place && (
         <div className="fact">
           <div className="fact-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z" />
-              <circle cx="12" cy="10" r="2.5" />
-            </svg>
+            <PinIcon size={18} />
           </div>
           {/* The place is a link: a venue to Google Maps, an online event to its page. */}
           <div>
@@ -236,69 +443,64 @@ export default function EventPanel({ event, onChange, onClose }) {
       {/* A small map, only when the extractor found the place's coordinates (geocode.py). */}
       {place && !place.online && hasCoordinates(event) && <PlaceMap events={[event]} className="place-map-panel" />}
 
-      {/* The event's headcount. Hidden at zero: "0 going" reads as a warning, and a
-          brand new event having nobody yet is not news. */}
-      {event.going_count > 0 && (
+      {/* Who is going. The headcount is hidden at zero: "0 going" reads as a warning, and
+          a brand new event having nobody yet is not news. Friends come with faces: "maya
+          and 2 friends going" is the line people act on, the headcount its context. */}
+      {(event.going_count > 0 || friends.length > 0) && (
         <div className="fact">
           <div className="fact-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-              <circle cx="9" cy="7" r="4" />
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-            </svg>
+            <PeopleIcon size={18} />
           </div>
-          <div>
-            <div className="fact-main">
-              {event.going_count} {event.going_count === 1 ? 'person' : 'people'} going
-            </div>
-            {/* Friends first: "2 friends going" is the line people act on, and the
-                headcount above is the context for it. Names up to three, then a count,
-                so a popular event does not turn into a wall of usernames. */}
-            {event.friends_going?.length > 0 && (
-              <span className="fact-sub">{friendsGoingText(event.friends_going)}</span>
+          <div className="fact-people">
+            {event.going_count > 0 && (
+              <div className="fact-main">
+                {event.going_count} {event.going_count === 1 ? 'person' : 'people'} going
+                {going && <span className="fact-you">, including you</span>}
+              </div>
             )}
-            {event.rsvp_status === 'going' && <span className="fact-sub">including you</span>}
+            <FriendsGoing event={event} />
           </div>
         </div>
       )}
 
       {tags.length > 0 && (
-        <div className="tags">
+        <ul className="tags" aria-label="Tags">
           {tags.map((tag) => (
-            <span key={tag} className="tag">
-              {prettyTag(tag)}
-            </span>
+            <li key={tag.key} className="tag">
+              {tag.label}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
-      <div className="decision-box">
-        <h3>Your call</h3>
-        <div className="decision-buttons">
+      <div className="decision-box" role="group" aria-label="Your plans for this event">
+        <div className="decision-buttons" ref={choicesRef}>
           <button
             type="button"
-            className={`btn ${going ? 'btn-primary' : ''}`}
+            className={`btn btn-go${going ? ' on' : ''}`}
             aria-pressed={going}
-            title={going ? 'Click again to undo' : undefined}
+            title={going ? 'Press again to undo' : undefined}
             disabled={busy !== null || dismissed}
-            onClick={(e) => (going ? decide('going', undoMustGo) : decide('going', mustGo, e.currentTarget))}
+            onClick={goClick}
           >
-            {going ? "I'm Going! ✓" : busy === 'going' ? 'Saving…' : event.rsvp_url ? "I'll Go! RSVP ↗" : "I'll Go!"}
+            {going && <CheckIcon size={14} />}
+            {goLabel}
           </button>
           <button
             type="button"
-            className={`btn ${interested ? 'btn-outline' : ''}`}
+            className={`btn btn-maybe${interested ? ' on' : ''}`}
             aria-pressed={interested}
-            title={interested ? 'Click again to undo' : undefined}
+            title={interested ? 'Press again to undo' : undefined}
             disabled={busy !== null || dismissed}
-            onClick={(e) => (interested ? decide('interested', undoMightGo) : decide('interested', mightGo, e.currentTarget))}
+            onClick={maybeClick}
           >
-            {interested ? "Maybe I'll Go ✓" : busy === 'interested' ? 'Saving…' : "Maybe I'll Go"}
+            {interested && <StarIcon size={13} />}
+            {maybeLabel}
           </button>
         </div>
         <p className="decision-note">{signUp}</p>
         {/* The two signals for the recommender, one under the other, each with a short
-            note. Neither saves anything to My list. */}
+            note. Neither adds the event to the user's plans. */}
         <div className="signal-rows">
           <button
             type="button"
@@ -308,7 +510,7 @@ export default function EventPanel({ event, onChange, onClose }) {
             onClick={interest}
           >
             <HeartIcon filled={event.liked} />
-            {event.liked ? 'Interested' : "I'm interested"}
+            {L.liked.action}
           </button>
           <span className="decision-note">More like this in your feed.</span>
           {/* Not for me does not hide the event at once: it stays until the user leaves
@@ -320,14 +522,18 @@ export default function EventPanel({ event, onChange, onClose }) {
             disabled={busy !== null}
             onClick={() => decide('hide', dismissed ? undoNotForMe : notForMe)}
           >
-            <ThumbDownIcon />
-            {dismissed ? 'Not for me ✓' : 'Not for me'}
+            <NotForMeIcon size={14} />
+            {L.dismissed.action}
           </button>
           <span className="decision-note">
-            {dismissed ? 'Hidden once you leave this page. Press again to undo.' : 'Hide it and see fewer like it.'}
+            {dismissed ? 'Hidden from your feed. Press again to undo.' : 'Hide it and see fewer like it.'}
           </span>
         </div>
-        {error && <p className="form-error">{error}</p>}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
       </div>
 
       {event.why_for_you && (
@@ -340,10 +546,8 @@ export default function EventPanel({ event, onChange, onClose }) {
       {event.source_url && (
         <a className="source-link" href={event.source_url} target="_blank" rel="noopener noreferrer" onClick={linkSignal}>
           <span className="source-label">Original listing</span>
-          <span>
-            <strong>{prettySourceId(event.source_id)}</strong>
-            <span className="source-host"> · {hostOf(event.source_url)} ↗</span>
-          </span>
+          <strong className="source-name">{sourceLabel(event.source_id)} ↗</strong>
+          <span className="source-host">{hostOf(event.source_url)}</span>
         </a>
       )}
 
@@ -360,11 +564,6 @@ export default function EventPanel({ event, onChange, onClose }) {
           <p>{event.audience}</p>
         </section>
       )}
-
-      <section className="section">
-        <h3>Friends going</h3>
-        <p className="hint">No friends on Yardbird yet.</p>
-      </section>
 
       <section className="section">
         <h3>Add to calendar</h3>
@@ -384,6 +583,35 @@ export default function EventPanel({ event, onChange, onClose }) {
           </a>
         </div>
       </section>
-    </div>,
+
+      {/* The sheet's quick bar: last in the content and sticky to the bottom, so it rides
+          the sheet's bottom edge until the end is reached. Out of the way (and of the Tab
+          order) while the decision buttons are on screen. The same handlers as the box above. */}
+      {quickBar && !dismissed && (
+        <div className={`panel-quick${showQuick ? '' : ' panel-quick-away'}`} aria-hidden={!showQuick || undefined} inert={!showQuick || undefined}>
+          {error && <p className="panel-quick-error">{error}</p>}
+          <div className="panel-quick-row">
+            <button type="button" className={`btn btn-go${going ? ' on' : ''}`} aria-pressed={going} disabled={busy !== null} onClick={goClick}>
+              {going && <CheckIcon size={14} />}
+              {goLabel}
+            </button>
+            <button type="button" className={`btn btn-maybe${interested ? ' on' : ''}`} aria-pressed={interested} disabled={busy !== null} onClick={maybeClick}>
+              {interested && <StarIcon size={13} />}
+              {maybeLabel}
+            </button>
+            <button
+              type="button"
+              className={`icon-btn heart${event.liked ? ' on' : ''}`}
+              aria-pressed={Boolean(event.liked)}
+              aria-label={L.liked.action}
+              title={event.liked ? `${L.liked.state}. Press again to take it back.` : `${L.liked.action}: more like this in your feed`}
+              onClick={interest}
+            >
+              <HeartIcon filled={event.liked} />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

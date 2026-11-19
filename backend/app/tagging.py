@@ -4,7 +4,9 @@ Runs for every event at ingest, again when an admin edits an event's fields,
 and from the command line to backfill:
 
     python -m app.tagging            rules for events that have no tags yet
-    python -m app.tagging --all      rules for every event
+    python -m app.tagging --all      rules for every event: after these rules change
+                                     (as when morning and afternoon arrived), each event's
+                                     rule rows are rewritten from scratch
 
 Inputs are the event as users see it (events_effective: an admin's field
 overrides included) and the extractor's hints: its `category` guess and its
@@ -19,6 +21,8 @@ Outputs are rows in event_tags with set_by = 'rule':
                    subcategory belongs elsewhere
     subcategory    only from source labels that settle it (HINT_SUBCATEGORY)
     general        logistics flags one-to-one, plus timing from the clock
+                   (timing_tags: all-day or morning/afternoon/evening, weekend,
+                   multi-day), the tags no model is ever asked for
 
 The classifier (set_by = 'llm') owns category and subcategory once it has
 run: the rules then leave those two kinds alone and only refresh general
@@ -105,6 +109,9 @@ HINT_SUBCATEGORY = {
     "open-house": "orientation-open-house", "orientation": "orientation-open-house", "resource-fair": "orientation-open-house",
 }
 
+# The time of day an event starts, judged in LOCAL_TZ: morning before noon, afternoon
+# from noon, evening from 17:00 (the taxonomy's descriptions of the three tags).
+NOON_HOUR = 12
 EVENING_HOUR = 17
 MULTI_DAY = timedelta(hours=24)
 
@@ -132,11 +139,20 @@ def _as_datetime(value) -> datetime | None:
 
 
 def timing_tags(start: datetime, end: datetime | None, *, all_day: bool) -> list[str]:
+    """The clock's tags. An event listed with a date but no time is `all-day` and has no
+    time of day; any other is `morning`, `afternoon` or `evening` by its local start
+    hour. Then `weekend` for a Saturday or Sunday start and `multi-day` for more than a
+    day between start and end. Time-of-day preferences, stated in the profile or learned
+    from what a user saves, are tastes for these tags: there is nothing else to read."""
     local = start.astimezone(LOCAL_TZ)
     tags = []
     if all_day:
         tags.append("all-day")
-    elif local.hour >= EVENING_HOUR:
+    elif local.hour < NOON_HOUR:
+        tags.append("morning")
+    elif local.hour < EVENING_HOUR:
+        tags.append("afternoon")
+    else:
         tags.append("evening")
     if local.weekday() >= 5:
         tags.append("weekend")
@@ -240,12 +256,17 @@ def backfill(conn, known: dict[str, dict], *, only_untagged: bool = True) -> int
 
 
 def main(argv: list[str] | None = None) -> int:
-    from . import db  # noqa: PLC0415  (needs DATABASE_URL; kept out of the import path of the rules)
+    from . import db, taxonomy  # noqa: PLC0415  (needs DATABASE_URL; kept out of the import path of the rules)
 
     parser = argparse.ArgumentParser(description="Apply the rule-based tags.")
-    parser.add_argument("--all", action="store_true", help="every event, not only those with no tags yet")
+    parser.add_argument("--all", action="store_true",
+                        help="every event, not only those with no tags yet (after a change to these rules)")
     args = parser.parse_args(argv)
     with db.connect() as conn:
+        # The rules only write tags the table knows, and the table learns the file's new
+        # tags when the backend starts. Synced here as well, so a backfill run right after
+        # a taxonomy change (version 2's morning and afternoon) cannot silently skip them.
+        taxonomy.sync(conn)
         count = backfill(conn, db.tag_index(conn), only_untagged=not args.all)
     print(f"rule tags applied to {count} event(s)")
     return 0

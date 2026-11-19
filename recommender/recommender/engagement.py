@@ -109,10 +109,13 @@ def implicit(agg: Mapping[str, float], weights: Mapping[str, float] | None = Non
     with the position term zeroed (we rank events, not slots). An impression
     with no engagement lands near -0.6: most merely-seen cards are quiet no's,
     and the per-user centring absorbs each user's own base rate. Returns
-    confidence 0 when the pair was never even shown (nothing to say).
+    confidence 0 when the pair has nothing at all: never shown, never opened,
+    never followed. An open or a link with no impression counts (the backend
+    keeps no impression for a card seen on a list, where its place on screen is
+    not the user's choice, but opening it is).
     """
     w = weights or PRIORS
-    if not float(agg.get("impressions") or 0) and not float(agg.get("dwell_ms") or 0):
+    if not any(float(agg.get(key) or 0) for key in ("impressions", "dwell_ms", "details", "links", "passes")):
         return 0.0, 0.0
     x = features(agg)
     z = w.get("bias", PRIORS["bias"])

@@ -9,7 +9,7 @@
 
 <p align="center"><strong>One feed for every campus event worth knowing about.</strong></p>
 
-Yardbird scrapes event listings from websites, uses an LLM to turn the raw pages into clean event records, classifies them, and shows each user a personalized feed they can like, dislike, skip, and RSVP to, plus a question box that answers from the events themselves. AC215 course project; the repository keeps its original name, `opentowork`.
+Yardbird scrapes event listings from websites, uses an LLM to turn the raw pages into clean event records, classifies them, and shows each user a personalized feed they can like, dislike, skip, and RSVP to, plus an assistant that answers questions with events and offers a few picks a day. AC215 course project; the repository keeps its original name, `opentowork`.
 
 **Current state (Milestone 2):** the whole pipeline runs end to end from one command, in containers, against seven real Harvard sources: scrape, extract, classify, embed, serve, and a working web app with sign-in, feed, RSVPs, an admin area and the Ask page. The write-up for the milestone, with run logs and a worked retrieval example, is [`docs/milestone2/README.md`](docs/milestone2/README.md).
 
@@ -25,7 +25,7 @@ cd opentowork
 docker compose up --build
 ```
 
-Then open **http://localhost:5173**, create an account with any email and an 8+ character password, and you'll see the upcoming events the extractor just scraped. I'm Going and Maybe I'll Go save events to My list, Not for me hides them, and all of it is stored in Postgres under your account.
+Then open **http://localhost:5173**, create an account with any email, a username and an 8+ character password, and you'll see the upcoming events the extractor just scraped: Discover (a swipe deck), Catalog (a list and a map), Social (your plans and friends) and Chat (the assistant). I'll go and Maybe save events to your plans, ♥ Interested asks for more like it, Not for me hides them, and all of it is stored in Postgres under your account.
 
 To see only the frontend, running on its built-in mock of the backend instead:
 
@@ -39,7 +39,7 @@ What happened behind the scenes:
 2. The backend applied its database migrations: events, users, interactions, RSVPs, tags, keywords, the RAG index.
 3. llm-service started. It calls Gemini on **Vertex AI**, billed to the project's course credit, using your gcloud login: run `gcloud auth application-default login` once (you need the Vertex AI User role on the project). Without that login it runs in **stub mode**: every model-dependent step below then does the safe thing (skips, or uses rules) rather than inventing data. To use your own AI Studio key instead, `cp .env.example .env` and uncomment `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` there.
 4. The extractor read `contracts/fixtures/targets.json` and pulled the upcoming events from SEAS, HBS, the Harvard Gazette calendar and Harvard Library, which publish structured data, and, with a key, from Career Services, HKS and the i-lab, which are read through the model. It posted the events to the backend, printed a per-source table, and exited. With no internet access, `EXTRACTOR_ARGS=--fixtures docker compose up --build` posts the 25 fixture events instead.
-5. The enricher classified the events into the tag taxonomy (rules only in stub mode), then the embedder chunked and embedded them into pgvector for the Ask page (nothing in stub mode).
+5. The enricher classified the events into the tag taxonomy (rules only in stub mode), then the embedder chunked and embedded them into pgvector for the assistant's retrieval (nothing in stub mode).
 6. The frontend was built into static files and served by nginx. Your browser loads it and calls the backend on port 8000 with the token you get when you sign in.
 
 Useful checks:
@@ -51,16 +51,16 @@ docker compose logs embedder                  # the RAG index: events embedded, 
 docker compose logs backend | grep "data versions"   # git commit, schema revision, taxonomy version this backend runs with
 curl -i http://localhost:8000/feed            # 401: the feed needs a token
 curl -X POST http://localhost:8000/auth/register -H 'Content-Type: application/json' \
-  -d '{"email":"check@example.com","password":"password123"}'   # {"token": "..."}; use /auth/login on a rerun
-curl -H "Authorization: Bearer <token>" http://localhost:8000/feed   # upcoming EventCards, soonest first
+  -d '{"email":"check@example.com","username":"check","password":"password123"}'   # {"token": "..."}; use /auth/login on a rerun
+curl -H "Authorization: Bearer <token>" http://localhost:8000/feed   # upcoming EventCards in the recommender's order (?sort=soonest for soonest first)
 curl -H "Authorization: Bearer <token>" "http://localhost:8000/feed?category=arts&tag=free"   # filtered by the tags in contracts/taxonomy.json
 curl -H "Authorization: Bearer <token>" http://localhost:8000/tags   # the taxonomy, with how many upcoming events carry each tag
 curl -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
-  -d '{"question":"Any machine learning talks next week?"}' http://localhost:8000/ask   # {"answer", "events"}; 503 in stub mode
-curl -H "Authorization: Bearer <token>" http://localhost:8000/me     # {"id", "email", "role"}; ADMIN_EMAILS in .env makes an account an admin
+  -d '{"question":"Any machine learning talks next week?"}' http://localhost:8000/ask   # the assistant: {"status", "answer", "picks", "more", "plan", ...}; status "no_model" in stub mode, never 503
+curl -H "Authorization: Bearer <token>" http://localhost:8000/me     # {"id", "email", "username", "role", "onboarded", "incoming_requests"}; ADMIN_EMAILS in .env makes an account an admin
 curl -H "Authorization: Bearer <token>" http://localhost:8000/admin/sources   # per-source counts (admins only, 403 otherwise)
 curl http://localhost:8000/docs               # FastAPI's interactive docs
-docker compose exec postgres psql -U yardbird -c "select * from rsvps"          # what I'm Going and Maybe I'll Go saved
+docker compose exec postgres psql -U yardbird -c "select * from rsvps"          # what I'll go and Maybe saved
 docker compose exec postgres psql -U yardbird -c "select count(*) from event_chunks"   # the RAG index
 docker compose down -v                        # stop everything and wipe the database and the extractor cache
 ```
@@ -69,7 +69,7 @@ docker compose down -v                        # stop everything and wipe the dat
 |---|---|---|
 | frontend | http://localhost:5173 | Static build served by nginx |
 | backend | http://localhost:8000 | FastAPI, docs at `/docs` |
-| llm-service | http://localhost:8001 | OpenAI-compatible gateway (stub mode without a key); the extractor, the enricher, the embedder and `/ask` call it |
+| llm-service | http://localhost:8001 | OpenAI-compatible gateway (stub mode without a key); the extractor, the enricher, the embedder and the assistant (`/ask`, `/me/picks`) call it |
 | postgres | `localhost:5432` | user, password, and database are all `yardbird`; the `pgvector/pgvector:pg17` image |
 
 ## How it fits together
@@ -101,7 +101,7 @@ Everything speaks through the files in [`contracts/`](contracts/): the event sch
 ```
 opentowork/
 ├── contracts/            shared agreements: event.schema.json, taxonomy.json, openapi.yaml, fixtures/, validate_fixtures.py
-├── backend/              FastAPI service: app/main.py routes, app/db.py SQL, app/enrich.py classifier, app/rag.py RAG, alembic/ migrations, eval/
+├── backend/              FastAPI service: app/main.py routes, app/db.py SQL, app/enrich.py classifier, app/rag.py RAG, app/assistant.py the assistant, app/ranking.py the feed's ranking, alembic/ migrations, eval/
 ├── extractor/            Python job: targets -> events -> POST ingest (SOURCES.md: every event site and how it is read)
 ├── frontend/             React + Vite web app (DESIGN.md: the screens; BACKEND_NEEDS.md: what it needs from the backend)
 ├── llm-service/          OpenAI-compatible gateway in front of Gemini (eval/: measured JSON reliability)
@@ -123,9 +123,9 @@ Each Python service has a `pyproject.toml` and `uv.lock` (managed with [uv](http
 
 | Service | Entry | Does now | Still to do |
 |---|---|---|---|
-| **backend** | `backend/app/main.py` | Every route in `contracts/openapi.yaml`: register and login (Argon2, JWTs), ingest with schema validation and upsert, the per-user feed with tag filters, interactions, RSVPs, the taxonomy with counts, the admin area (overrides that survive re-scrapes, hide, duplicates, manual events, sources, users, keywords), the classifier (`python -m app.enrich`), the RAG index (`python -m app.rag`) and `POST /ask`. Alembic migrations run on container start. | Cursor paging and ranking on `/feed` (MVP: weight by liked sources); a service credential on ingest. |
+| **backend** | `backend/app/main.py` | Every route in `contracts/openapi.yaml`: register and login (Argon2, JWTs), ingest with schema validation and upsert, the per-user feed with tag filters, interactions, RSVPs, the taxonomy with counts, the admin area (overrides that survive re-scrapes, hide, duplicates, manual events, sources, users, keywords), the classifier (`python -m app.enrich`), the RAG index (`python -m app.rag`) and the assistant (`POST /ask`, the daily picks at `/me/picks`). Alembic migrations run on container start. | Cursor paging and ranking on `/feed` (MVP: weight by liked sources); a service credential on ingest. |
 | **extractor** | `extractor/main.py` | Reads each target through the best method available (Localist, Trumba or Tribe API, ICS, JSON-LD, or page text through llm-service, every page of a listing plus each event's own page), fixes time zones, dedupes series and cross-source repeats, assigns controlled tags, validates against the schema, posts, and writes a run report with its provenance. See [`extractor/README.md`](extractor/README.md). | Images and emails as inputs; sites that block Python clients. |
-| **frontend** | `frontend/src/App.jsx` | Sign in, Discover with search, type and tag filters, the By date view and Jump to day, multi-day events on their own page, the event panel with the three decisions and calendar links, My list, Ask (`/chat`), and the admin pages under `/manage`. A built-in mock of the backend is one build flag away. See [`frontend/README.md`](frontend/README.md). | Paging; the display fields in [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md). |
+| **frontend** | `frontend/src/App.jsx` | Sign in and a first-run questionnaire, then four destinations: Discover (the swipe deck in the recommender's order), Catalog (every upcoming event as a list or a map, with taxonomy filters), Social (your plans, your friends' and friend requests) and Chat (the assistant), plus the daily picks pop-up, the event panel with the decisions and calendar links, Profile, and the admin pages under `/manage`. A built-in mock of the backend is one build flag away. See [`frontend/README.md`](frontend/README.md). | Paging the ranked feed; the open items in [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md). |
 | **llm-service** | `llm-service/main.py` | A gateway: OpenAI-shaped `POST /v1/chat/completions` and `POST /v1/embeddings` in, Gemini's native API out. Enforces JSON against the caller's schema, pins embeddings to 768 dimensions, owns retries, holds the key. Stub mode without a key, so compose and CI need no secret. See [`docs/decisions/0001-llm-serving.md`](docs/decisions/0001-llm-serving.md). | Chat on self-hosted vLLM (phase 2). |
 | **k8s** | `k8s/README.md` | A manifest per service, CronJobs for the extractor, enricher and embedder, one Ingress, and `deploy-gke.sh` for GKE Autopilot. | The crawler, when it exists. |
 | **crawler** | `crawler/README.md` | Nothing yet. | Discover event pages and emit them in the `targets.json` format. |
@@ -166,7 +166,7 @@ cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 ## Roadmap
 
 1. **MVP (done).** Real extractor against seven Harvard sources, auth, feed, RSVPs, tags and the classifier, the admin area.
-2. **RAG (done, unmeasured).** Events are chunked and embedded after ingest; `POST /ask` retrieves by similarity and the model answers from the results. Next: a labelled question set to score retrieval ([`docs/decisions/0003-rag.md`](docs/decisions/0003-rag.md)).
+2. **RAG and the assistant (done).** Events are chunked and embedded after ingest; retrieval is measured on a labelled question set ([`docs/decisions/0005-fts-retrieval.md`](docs/decisions/0005-fts-retrieval.md)). Since 2026-11-18 `POST /ask` is an assistant: a planner call, code that filters and gathers candidates by taste and by retrieval, and a composer call that picks among them ([`docs/decisions/0009-assistant.md`](docs/decisions/0009-assistant.md)).
 3. **Recommender.** Rank `/feed` from likes, dislikes and RSVPs, starting with source weights, then the embeddings.
 4. **Beyond.** A crawler that discovers sources, image and email inputs, the self-hosted chat model on a GCE GPU instance via vLLM, Google Calendar, WhatsApp reminders and chatbot.
 

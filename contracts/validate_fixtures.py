@@ -3,8 +3,9 @@
     fixtures/events.json   against event.schema.json
     fixtures/targets.json  against target.schema.json
     fixtures/profiles.json against profile.schema.json, plus its picks against
-                           the taxonomy and the targets (a slug must name a real
-                           category, subcategory, general tag or source)
+                           the taxonomy and the targets (a slug in a field or its
+                           less_ twin must name a real category, subcategory,
+                           general tag or source, and never be in both)
     taxonomy.json          against taxonomy.schema.json, plus the cross-checks
                            JSON Schema cannot express (unique slugs, known
                            groups, exactly one fallback category)
@@ -101,9 +102,12 @@ if not taxonomy_errors:
 errors += taxonomy_errors
 
 if not taxonomy_errors:
-    # A profile's picks must name real things, of the kind the field says. The
-    # schema can only check the spelling; the backend makes the same check on
-    # PUT /me/profile (422 for a topic slug the taxonomy lacks).
+    # A profile's picks must name real things, of the kind the field says; a less_
+    # twin holds the same kind as its field ("less of" career is still a category).
+    # The schema can only check the spelling; the backend makes the same check on
+    # PUT /me/profile (422 for a topic slug the taxonomy lacks). Fixture sources must
+    # be real targets too, although the backend keeps an unknown one: these profiles
+    # are ours, and a stale id here is a typo, not a retired target.
     picks = {
         "categories": ("category in taxonomy.json", {c["slug"] for c in taxonomy["categories"]}),
         "subcategories": ("subcategory in taxonomy.json",
@@ -113,10 +117,16 @@ if not taxonomy_errors:
     }
     for i, profile in enumerate(profiles):
         for field, (what, known) in picks.items():
-            for slug in profile.get(field, []):
-                if slug not in known:
-                    print(f"profile[{i}]: {field}: {slug!r} is not a {what}")
-                    errors += 1
+            for name in (field, f"less_{field}"):
+                for slug in profile.get(name, []):
+                    if slug not in known:
+                        print(f"profile[{i}]: {name}: {slug!r} is not a {what}")
+                        errors += 1
+            # More and less of the same thing at once says nothing, and the backend
+            # refuses it (422), so a fixture must not show it.
+            for slug in sorted(set(profile.get(field, [])) & set(profile.get(f"less_{field}", []))):
+                print(f"profile[{i}]: {slug!r} is in both {field} and less_{field}")
+                errors += 1
 
 if errors:
     print(f"FAILED: {errors} problem(s) in {len(events)} events, {len(targets)} targets, "
@@ -124,6 +134,7 @@ if errors:
     sys.exit(1)
 print(f"OK: {len(events)} events valid against event.schema.json")
 print(f"OK: {len(targets)} targets valid against target.schema.json")
-print(f"OK: {len(profiles)} profiles valid against profile.schema.json, picks found in the taxonomy and targets")
+print(f"OK: {len(profiles)} profiles valid against profile.schema.json, picks found in the taxonomy and targets, "
+      "none both more and less")
 print(f"OK: taxonomy v{taxonomy['version']} valid, {tag_count} tags in "
       f"{len(taxonomy['categories'])} categories and {len(taxonomy['groups'])} general groups")

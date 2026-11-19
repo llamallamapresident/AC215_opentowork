@@ -2,9 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: the phone tab bar reaches the bottom edge and pads itself with
+         env(safe-area-inset-bottom). resizes-content: an open keyboard shrinks the layout
+         viewport (100dvh), so a composer pinned to the bottom stays above it. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Yardbird</title>
+    <!-- The saved theme on <html> before the first paint, so a light-theme user never sees
+         a dark flash while the app loads. Same key and default as src/theme.js. -->
+    <script>
+      try {
+        var theme = localStorage.getItem('yardbird.theme')
+        if (theme !== 'light') theme = 'dark'
+        document.documentElement.dataset.theme = theme
+        document.documentElement.style.colorScheme = theme
+      } catch (e) {
+        document.documentElement.dataset.theme = 'dark'
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

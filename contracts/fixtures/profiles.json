@@ -1,36 +1,28 @@
 [
   {
     "categories": ["academic", "career", "social", "arts"],
-    "subcategories": ["industry-talk", "entrepreneurship", "music-concert", "party-mixer"],
-    "tags": ["food-provided", "grad-students", "evening"],
+    "subcategories": ["industry-talk", "entrepreneurship", "lecture", "music-concert", "party-mixer"],
+    "tags": ["grad-students", "evening", "weekend", "food-provided"],
     "sources": ["harvard_seas", "harvard_ilab", "harvard_gazette"],
-    "about": "Second-year CS master's student, new to Boston.",
-    "interests": ["jazz", "ML research talks", "startup pitch nights"],
-    "looking_for": "Meet people outside SEAS. Free dinners are a plus.",
-    "avoid": ["early mornings", "events that need registration weeks ahead"],
-    "availability": "Weekday evenings after 6, most weekends."
+    "less_subcategories": ["thesis-defense"],
+    "less_tags": ["morning", "registration-required"]
   },
   {
     "categories": ["arts", "social"],
     "subcategories": ["exhibition", "film-screening", "music-concert", "games-trivia"],
-    "tags": ["free", "food-provided", "undergrads"],
-    "sources": ["harvard_gazette", "harvard_library"],
-    "about": "Junior in the College, History of Art and Architecture, lives in Lowell.",
-    "interests": ["gallery openings", "film screenings", "a cappella", "trivia nights"],
-    "looking_for": "Low-key social things with people outside my house. Free food never hurts.",
-    "avoid": ["networking events", "anything before noon on a weekend"],
-    "availability": "Most evenings. Thursdays are out."
+    "tags": ["undergrads", "evening", "free", "food-provided"],
+    "sources": ["harvard_art_museums", "harvard_gazette", "harvard_library"],
+    "less_categories": ["career"],
+    "less_tags": ["morning"]
   },
   {
     "categories": ["career", "academic", "wellness"],
-    "subcategories": ["industry-talk", "entrepreneurship", "panel-discussion", "seminar-colloquium", "outdoor-recreation"],
-    "tags": ["faculty-staff", "virtual"],
-    "sources": ["harvard_hbs", "harvard_ilab", "harvard_seas"],
-    "about": "Postdoc in computational biology at the Medical School, thinking about industry.",
-    "interests": ["biotech startups", "machine learning in biology", "career panels", "running"],
-    "looking_for": "Career events for people leaving academia, and talks I can bring a question to.",
-    "avoid": ["undergraduate-only events"],
-    "availability": "Weekday lunchtimes and after 5. I am in Longwood, so Cambridge needs an hour's notice."
+    "subcategories": ["industry-talk", "entrepreneurship", "panel-discussion", "seminar-colloquium", "fitness-class"],
+    "tags": ["faculty-staff", "afternoon", "evening", "virtual"],
+    "sources": ["harvard_countway", "harvard_hdsi", "harvard_ilab", "harvard_hbs"],
+    "less_subcategories": ["career-fair"],
+    "less_tags": ["undergrads"],
+    "less_sources": ["harvard_forest"]
   },
   {
     "categories": ["social", "community"],

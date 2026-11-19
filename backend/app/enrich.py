@@ -267,10 +267,28 @@ def interpret(item: dict, known: dict[str, dict], resolve: Resolver) -> Decision
 
 # -- storing it ---------------------------------------------------------------------
 
-def content_hash(row: dict, taxonomy_version: int) -> str:
-    """What the model is shown, hashed. Equal hash means nothing to re-classify."""
+# sha256 of vocabulary_text() for the vocabulary of taxonomy version 1. Before the
+# vocabulary itself went into the content hash, the taxonomy's version number stood in
+# its place: 1, for every hash stored then. A vocabulary that has not changed since keys
+# as that same 1 (vocabulary_key), so those hashes, and the answer cache's keys made from
+# them, stay valid; version 2 only added rule tags the model never sees.
+LEGACY_VOCABULARY_SHA256 = "05c6df68306acc69ca7717b0434a4c0233e060c57ddc679d6f45a4371edb5929"
+
+
+def vocabulary_key(vocab: list[dict]) -> int | str:
+    """What the content hash knows of the vocabulary: the text the prompt shows the
+    model (vocabulary_text), digested. Editing a tag the model may assign, or its rule,
+    re-classifies every event; what the model never sees does not: a rule-only tag, a
+    label, a display group, the taxonomy's version number."""
+    digest = hashlib.sha256(vocabulary_text(vocab).encode("utf-8")).hexdigest()
+    return 1 if digest == LEGACY_VOCABULARY_SHA256 else digest[:16]
+
+
+def content_hash(row: dict, vocabulary: int | str) -> str:
+    """What the model is shown, hashed: the event's text and the vocabulary's key
+    (vocabulary_key). Equal hash means nothing to re-classify."""
     basis = json.dumps(
-        [PROMPT_VERSION, taxonomy_version, row["source_id"], row["title"], row.get("description"),
+        [PROMPT_VERSION, vocabulary, row["source_id"], row["title"], row.get("description"),
          row.get("location_name"), sorted(row.get("tags") or [])],
         ensure_ascii=False,
     )
@@ -318,8 +336,8 @@ ORDER BY e.start_time, e.id
 ENRICH_CACHE_DIR = os.environ.get("ENRICH_CACHE_DIR") or None
 
 
-def _answer_key(row: dict, taxonomy_version: int, model: str) -> str:
-    return hashlib.sha256(f"{content_hash(row, taxonomy_version)}|{model}".encode("utf-8")).hexdigest()
+def _answer_key(row: dict, vocabulary: int | str, model: str) -> str:
+    return hashlib.sha256(f"{content_hash(row, vocabulary)}|{model}".encode("utf-8")).hexdigest()
 
 
 def _answer_path(key: str) -> str:
@@ -358,8 +376,9 @@ def new_summary() -> dict:
     return {"mode": None, "note": None, "rules_backfilled": 0, "considered": 0, "pending": 0,
             "classified": 0, "cache_hits": 0, "calls": 0, "failed_batches": 0, "prompt_tokens": 0,
             "completion_tokens": 0, "gateway_retries": 0, "model": None,
-            # Which code and data this run used (docs/data-versioning.md).
-            "prompt_version": PROMPT_VERSION, "taxonomy_version": None,
+            # Which code and data this run used (docs/data-versioning.md): the vocabulary
+            # key is what the content hash holds of the taxonomy (vocabulary_key).
+            "prompt_version": PROMPT_VERSION, "taxonomy_version": None, "vocabulary": None,
             "git_commit": os.environ.get("GIT_COMMIT") or None}
 
 
@@ -384,17 +403,18 @@ def run(conn, client: httpx.Client, *, limit: int | None = None, force: bool = F
         log.warning(summary["note"])
         return summary
 
-    version = int(taxonomy.load()["version"])
-    summary["taxonomy_version"] = version
+    vocab = db.list_tags(conn)
+    vocabulary = vocabulary_key(vocab)
+    summary["taxonomy_version"] = int(taxonomy.load()["version"])
+    summary["vocabulary"] = vocabulary
     rows = conn.execute(CANDIDATES_SQL, {"ids": event_ids or None, "include_past": include_past}).fetchall()
-    pending = [r for r in rows if force or content_hash(r, version) != r["enriched_hash"]]
+    pending = [r for r in rows if force or content_hash(r, vocabulary) != r["enriched_hash"]]
     if limit is not None:
         pending = pending[:limit]
     summary.update(considered=len(rows), pending=len(pending))
     if not pending:
         return summary
 
-    vocab = db.list_tags(conn)
     schema = response_schema(vocab)
 
     def resolve(slugs: list[str]) -> dict[str, str | None]:
@@ -406,13 +426,13 @@ def run(conn, client: httpx.Client, *, limit: int | None = None, force: bool = F
     if use_cache and not force:
         remaining = []
         for row in pending:
-            hit = cached_answer(_answer_key(row, version, cache_model))
+            hit = cached_answer(_answer_key(row, vocabulary, cache_model))
             if hit is None:
                 remaining.append(row)
                 continue
             decision = interpret({**hit["item"], "id": row["id"]}, known, resolve)
             write_decision(conn, row["id"], decision, model=str(hit.get("model") or cache_model),
-                           digest=content_hash(row, version))
+                           digest=content_hash(row, vocabulary))
             summary["classified"] += 1
             summary["cache_hits"] += 1
         conn.commit()
@@ -454,9 +474,9 @@ def run(conn, client: httpx.Client, *, limit: int | None = None, force: bool = F
             if dry_run:
                 log.info("event %s %r -> %s", row["id"], row["title"][:60], decision.describe())
                 continue
-            write_decision(conn, row["id"], decision, model=model, digest=content_hash(row, version))
+            write_decision(conn, row["id"], decision, model=model, digest=content_hash(row, vocabulary))
             if use_cache:
-                store_answer(_answer_key(row, version, cache_model), item, model)
+                store_answer(_answer_key(row, vocabulary, cache_model), item, model)
             summary["classified"] += 1
         conn.commit()
     return summary

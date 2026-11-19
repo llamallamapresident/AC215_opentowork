@@ -1,4 +1,5 @@
 """The classifier (app/enrich.py) against a fake gateway, the keyword store, and the admin routes for both."""
+import hashlib
 import json
 import re
 import uuid
@@ -7,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
-from app import db, enrich, keywords, main
+from app import db, enrich, keywords, main, taxonomy
 
 # --- a fake llm-service -------------------------------------------------------------
 
@@ -145,7 +146,30 @@ def test_response_schema_enums_come_from_the_taxonomy():
     assert {"film-screening", "career-fair"} <= set(item["subcategories"]["items"]["enum"])
     general = set(item["general_tags"]["items"]["enum"])
     assert "food-provided" in general and "virtual" in general
-    assert "evening" not in general, "rule-only tags are never asked of the model"
+    assert not general & {"evening", "morning", "afternoon", "weekend", "all-day", "multi-day"}, \
+        "rule-only tags are never asked of the model"
+
+
+def test_the_content_hash_sees_what_the_model_sees_and_nothing_else():
+    """The hash keys on the vocabulary the prompt shows the model, not on the taxonomy's
+    version: version 2 added two rule tags (morning, afternoon) and must not
+    re-classify a single event, while a changed rule for a tag the model assigns must."""
+    vocab = taxonomy.flatten(taxonomy.load())
+    key = enrich.vocabulary_key(vocab)
+    without_rule_tags = [t for t in vocab if t.get("assigned_by") != "rule"]
+    assert enrich.vocabulary_key(without_rule_tags) == key
+    relabelled = [{**t, "label": t["label"].upper()} for t in vocab]
+    assert enrich.vocabulary_key(relabelled) == key, "labels are not shown to the model"
+    reruled = [{**t, "description": t["description"] + " Also brunch."} if t["slug"] == "food-provided" else t
+               for t in vocab]
+    assert enrich.vocabulary_key(reruled) != key
+    # A vocabulary unchanged since version 1 keys as the 1 every stored hash was made with,
+    # so the hashes stored before this change (and the answer cache's keys) still match.
+    row = {"source_id": "harvard_seas", "title": "Robots", "description": "x", "location_name": None, "tags": ["b", "a"]}
+    legacy = hashlib.sha256(json.dumps([enrich.PROMPT_VERSION, 1, "harvard_seas", "Robots", "x", None, ["a", "b"]],
+                                       ensure_ascii=False).encode("utf-8")).hexdigest()[:32]
+    assert enrich.content_hash(row, 1) == legacy
+    assert enrich.content_hash(row, "0123456789abcdef") != legacy
 
 
 def test_prompt_carries_the_vocabulary_rules_and_the_events():
@@ -156,7 +180,8 @@ def test_prompt_carries_the_vocabulary_rules_and_the_events():
     messages = enrich.build_messages(vocab, [row], ["consulting", "ai"])
     prompt = messages[-1]["content"]
     assert "### id 42" in prompt and "title: Robots in the wild" in prompt and "where: not stated" in prompt
-    assert "- career-fair: Career fairs" in prompt and "- food-provided:" in prompt and "- evening:" not in prompt
+    assert "- career-fair: Career fairs" in prompt and "- food-provided:" in prompt
+    assert "- evening:" not in prompt and "- morning:" not in prompt and "- afternoon:" not in prompt
     assert "consulting, ai" in prompt
     assert "..." in prompt and len(prompt) < 2000 + 6000, "long descriptions are cut"
 
@@ -283,7 +308,8 @@ def test_missing_result_and_dry_run_write_nothing(client, ingest):
 # --- the keyword store ------------------------------------------------------------------------
 
 def test_merge_moves_links_and_aliases_future_mentions(client, auth, ingest):
-    a, b = ingest(make_event(), make_event())
+    # Two titles: the ranked feed shows one card per title and start time (ranking.distinct_rows).
+    a, b = ingest(make_event(), make_event(title="Documentary night 2"))
     with db.connect() as conn:
         keywords.link(conn, a, ["ml"])
         keywords.link(conn, b, ["machine-learning"])

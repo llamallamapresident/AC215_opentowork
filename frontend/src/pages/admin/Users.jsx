@@ -70,8 +70,8 @@ export default function AdminUsers() {
                         disabled={self || busy === user.id}
                         onChange={(e) => changeRole(user, e.target.value)}
                       >
-                        <option value="user">user</option>
-                        <option value="admin">admin</option>
+                        <option value="user">User</option>
+                        <option value="admin">Admin</option>
                       </select>
                       {rowErrors[user.id] && <span className="error small"> {rowErrors[user.id]}</span>}
                     </td>

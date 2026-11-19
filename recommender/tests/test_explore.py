@@ -13,35 +13,11 @@ def ev(i, facet):
 FACET = lambda e: e["facet"]  # noqa: E731
 
 
-def test_diversify_spreads_categories_through_the_top():
-    ranked = [ev(1, "arts"), ev(2, "arts"), ev(3, "arts"), ev(4, "academic"), ev(5, "career")]
-    out = pecking.diversify(ranked, FACET, strength=1.0)
-    assert [e["id"] for e in out] == [1, 4, 5, 2, 3]  # best of each facet first, nothing dropped
-    assert {e["id"] for e in out} == {1, 2, 3, 4, 5}
-
-
-def test_diversify_is_the_identity_at_zero_strength_and_without_facets():
-    ranked = [ev(1, "arts"), ev(2, "arts"), ev(3, "academic")]
-    assert pecking.diversify(ranked, FACET, strength=0.0) == ranked
-    bare = [ev(1, None), ev(2, None), ev(3, None)]
-    assert pecking.diversify(bare, FACET, strength=1.0) == bare
-
-
-def test_diversify_gives_up_gracefully_when_everything_matches():
-    ranked = [ev(i, "arts") for i in range(1, 6)]
-    assert [e["id"] for e in pecking.diversify(ranked, FACET, strength=1.0)] == [1, 2, 3, 4, 5]
-
-
-def test_explore_strength_fades_with_evidence():
+def test_the_first_outcome_moves_a_feed_off_the_crowds_shares():
     totals = pecking.Totals()
-    assert pecking.explore_strength(totals) == 1.0
-    for d in range(5):
-        pecking.update(totals, "interested", NOW - timedelta(days=d), ["t"])
-    assert 0.4 < pecking.explore_strength(totals) < 0.6
-    for d in range(10):
-        pecking.update(totals, "interested", NOW - timedelta(days=d), [f"t{d}"])
-    assert pecking.explore_strength(totals) == 0.2  # the floor: a trickle of variety stays on
-    assert pecking.explore_strength(totals, floor=0.0) == 0.0
+    assert not pecking.has_evidence(totals)            # nothing known: the crowd's category shares
+    pecking.update(totals, "interested", NOW - timedelta(days=30), ["t"])
+    assert pecking.has_evidence(totals)                # one heart, a month old: the user's own order
 
 
 def test_explore_slots_reserve_every_fifth_card_for_something_new():
@@ -67,6 +43,45 @@ def test_explore_slots_alternate_something_new_with_the_crowds_pick():
     assert out[4] == 9     # slot 5: something new (the best unseen facet)
     assert out[9] == 12    # slot 10: what the campus likes, from the bottom of the list
     assert sorted(out) == list(range(1, 13))
+
+
+def test_explore_slots_say_which_kind_of_slot_placed_a_card():
+    """The feed words a crowd pick ("Popular on campus") apart from something new, so
+    the slots report what they placed; a slot with no qualifying newcomer reports
+    nothing, since the card there is simply the next by score."""
+    ranked = [ev(i, "arts") for i in range(1, 9)] + [ev(9, "wellness"), ev(10, "career"),
+                                                      ev(11, "social"), ev(12, "tech")] \
+        + [ev(i, "arts") for i in range(13, 21)]
+    crowd = lambda e: 1.0 if e["id"] == 12 else 0.0  # noqa: E731
+    marks = {}
+    out = [e["id"] for e in pecking.explore_slots(ranked, FACET, every=5, crowd=crowd,
+                                                  mark=lambda e, kind: marks.update({e["id"]: kind}))]
+    assert out[4] == 9 and out[9] == 12
+    # Slot 15 finds every remaining facet already shown: the next card by score, unmarked.
+    # Slot 20 is the crowd's again and takes its best, here simply the last card left
+    # (the feed words a slot's card only when the slot moved it).
+    assert marks == {9: "new", 12: "crowd", 20: "crowd"} and out[19] == 20
+    everything_known = []
+    pecking.explore_slots(ranked, FACET, every=5, known=lambda f: 1.0,
+                          mark=lambda e, kind: everything_known.append(e["id"]))
+    assert everything_known == []
+
+
+def test_a_crowd_slot_with_nothing_eligible_is_left_to_the_ranking():
+    """`crowd` returning None marks an event the crowd slot must not take (the backend's:
+    nobody here saved it, or the user asked for fewer of it): the slot takes the best
+    eligible one, and with none eligible it is the next card by score, unmarked."""
+    ranked = [ev(i, "arts") for i in range(1, 9)] + [ev(9, "wellness"), ev(10, "career"),
+                                                      ev(11, "social"), ev(12, "tech")]
+    picky = lambda e: 0.5 if e["id"] == 11 else None  # noqa: E731  only 11 is eligible, not the higher 12
+    marks = {}
+    out = [e["id"] for e in pecking.explore_slots(ranked, FACET, every=5, crowd=picky,
+                                                  mark=lambda e, kind: marks.update({e["id"]: kind}))]
+    assert out[9] == 11 and marks.get(11) == "crowd"
+    marks.clear()
+    out = [e["id"] for e in pecking.explore_slots(ranked, FACET, every=5, crowd=lambda e: None,
+                                                  mark=lambda e, kind: marks.update({e["id"]: kind}))]
+    assert "crowd" not in marks.values() and sorted(out) == list(range(1, 13))
 
 
 def test_explore_slots_go_to_the_least_known_category():
@@ -112,8 +127,6 @@ def test_spread_allocates_slots_in_proportion_to_the_crowds_taste():
     assert [FACET(e) for e in pecking.spread(ranked, FACET, weight=warming.get)][:30].count("career")         > out[:30].count("career")
     assert out.index("wellness") == 0                                      # rank order within a category
     assert sorted(e["id"] for e in pecking.spread(ranked, FACET)) == sorted(e["id"] for e in ranked)
-    light = [FACET(e) for e in pecking.diversify(ranked, FACET, strength=0.2)]
-    assert light[:8].count("wellness") == 8     # an established user keeps the light touch
 
 
 def _ev(i, score=1.0, **drivers):

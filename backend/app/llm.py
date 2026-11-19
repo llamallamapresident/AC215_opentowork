@@ -7,12 +7,21 @@ Mirrors extractor/parsers/llm.py on purpose:
 - No retries here. The gateway owns them: it retries once on invalid JSON and
   backs off on rate limits. A 502 means it already gave up on this input, so
   the caller treats it as final and moves on.
-- gateway_mode() reads /health so callers can refuse to act on stub answers.
+- gateway_health() and gateway_mode() read /health on every call, so the batch
+  jobs (classifier, embedder) can refuse to act on stub answers.
+- model_available() is the request path's version of the same question: whether a
+  real model answers both chat and embeddings, cached for MODEL_CHECK_TTL_S so a
+  user's request does not pay a /health round trip first.
+
+Every call takes an optional `timeout` (seconds). The batch jobs leave it at
+LLM_TIMEOUT_S; the assistant passes short ones, because a person is waiting and a
+late answer is worth less than the model-free one it falls back to.
 """
 from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 
 import httpx
@@ -54,14 +63,23 @@ def _unpace(response: httpx.Response, previous: float) -> None:
 
 
 class LLMError(Exception):
-    """A failed model call. Final for this input; never retried here."""
+    """A failed model call. Final for this input; never retried here.
+
+    `kind` names the failure without its message, for logs that must not carry
+    model output or a user's words (the gateway's error body can quote both):
+    "502" (the gateway gave up after its own retry), "429" (its rate limit),
+    "timeout", "unreachable", "http" (any other status), "bad_response"."""
+
+    def __init__(self, message: str, kind: str = "bad_response"):
+        super().__init__(message)
+        self.kind = kind
 
 
-def gateway_health(client: httpx.Client) -> dict | None:
+def gateway_health(client: httpx.Client, *, timeout: float = 10) -> dict | None:
     """llm-service's /health body; None if it cannot be reached or is some other endpoint."""
     root = LLM_BASE_URL.removesuffix("/v1")
     try:
-        response = client.get(f"{root}/health", timeout=10)
+        response = client.get(f"{root}/health", timeout=timeout)
     except httpx.HTTPError:
         return None
     if response.status_code != 200:
@@ -78,37 +96,85 @@ def gateway_mode(client: httpx.Client) -> str | None:
     return (gateway_health(client) or {}).get("mode")
 
 
+# How long model_available() trusts its last answer. Short enough that a gateway
+# coming back is noticed within a minute, long enough that a burst of chat turns
+# pays for one /health between them.
+MODEL_CHECK_TTL_S = 30.0
+# /health answers at once (the gateway's model calls run off its event loop), so a
+# slow reply means trouble and the request should go on without the model.
+MODEL_CHECK_TIMEOUT_S = 3.0
+_model_checks: dict[str, tuple[float, bool]] = {}
+_model_checks_lock = threading.Lock()
+
+
+def model_available(client: httpx.Client) -> bool:
+    """Whether a real model answers both chat and embeddings behind LLM_BASE_URL.
+
+    False when the gateway is unreachable, in stub mode, or "mixed" (one route live,
+    the other a stub: retrieval over stub vectors would be random). Cached per base URL
+    for MODEL_CHECK_TTL_S, the "no" as well as the "yes": a request that finds the model
+    gone fails fast and falls back anyway."""
+    now = time.monotonic()
+    with _model_checks_lock:
+        cached = _model_checks.get(LLM_BASE_URL)
+    if cached is not None and now - cached[0] < MODEL_CHECK_TTL_S:
+        return cached[1]
+    # "proxy" is the gateway's word for both routes live (llm-service/config.py Config.mode).
+    available = (gateway_health(client, timeout=MODEL_CHECK_TIMEOUT_S) or {}).get("mode") == "proxy"
+    with _model_checks_lock:
+        _model_checks[LLM_BASE_URL] = (now, available)
+    return available
+
+
+def reset_model_cache() -> None:
+    """Forget model_available()'s answers (tests swap gateways between requests)."""
+    with _model_checks_lock:
+        _model_checks.clear()
+
+
+def _post(client: httpx.Client, path: str, body: dict, *, timeout: float | None, what: str) -> httpx.Response:
+    """POST to the gateway with pacing; any failure becomes an LLMError with its kind."""
+    headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
+    previous = _pace()
+    limit = LLM_TIMEOUT_S if timeout is None else timeout
+    try:
+        response = client.post(f"{LLM_BASE_URL}{path}", json=body, headers=headers, timeout=limit)
+    except httpx.TimeoutException as exc:
+        raise LLMError(f"the LLM at {LLM_BASE_URL} did not answer within {limit:g} s", kind="timeout") from exc
+    except httpx.HTTPError as exc:
+        raise LLMError(f"could not reach the LLM at {LLM_BASE_URL}: {exc}", kind="unreachable") from exc
+    _unpace(response, previous)
+
+    if response.status_code == 502:
+        raise LLMError(f"gateway gave up after its own retry (502): {response.text[:300]}", kind="502")
+    if response.status_code == 429:
+        raise LLMError("gateway rate limit (429); run again later", kind="429")
+    if response.status_code != 200:
+        raise LLMError(f"{what} returned HTTP {response.status_code}: {response.text[:300]}", kind="http")
+    return response
+
+
 def chat_json(client: httpx.Client, messages: list[dict], *, schema_name: str, schema: dict,
-              temperature: float = 0) -> tuple[dict, dict, str, int]:
+              temperature: float = 0, max_tokens: int | None = None,
+              timeout: float | None = None) -> tuple[dict, dict, str, int]:
     """One chat completion constrained to `schema`.
 
     Returns (parsed JSON, usage, model, gateway retries). Raises LLMError on
-    any failure, with the gateway's message where there is one.
+    any failure, with the gateway's message where there is one. `max_tokens`
+    caps the reply (unset: the model's own limit); `timeout` is in seconds
+    (unset: LLM_TIMEOUT_S).
     """
     body = {
         "messages": messages,
         "response_format": {"type": "json_schema", "json_schema": {"name": schema_name, "schema": schema}},
         "temperature": temperature,
     }
+    if max_tokens is not None:
+        body["max_tokens"] = max_tokens
     if LLM_MODEL:
         body["model"] = LLM_MODEL
-    headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
 
-    previous = _pace()
-    try:
-        response = client.post(f"{LLM_BASE_URL}/chat/completions", json=body, headers=headers,
-                               timeout=LLM_TIMEOUT_S)
-    except httpx.HTTPError as exc:
-        raise LLMError(f"could not reach the LLM at {LLM_BASE_URL}: {exc}") from exc
-    _unpace(response, previous)
-
-    if response.status_code == 502:
-        raise LLMError(f"gateway gave up after its own retry (502): {response.text[:300]}")
-    if response.status_code == 429:
-        raise LLMError("gateway rate limit (429); run again later")
-    if response.status_code != 200:
-        raise LLMError(f"LLM returned HTTP {response.status_code}: {response.text[:300]}")
-
+    response = _post(client, "/chat/completions", body, timeout=timeout, what="LLM")
     try:
         payload = response.json()
         parsed = json.loads(payload["choices"][0]["message"]["content"])
@@ -133,31 +199,19 @@ EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "768"))
 EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "")
 
 
-def embed(client: httpx.Client, texts: list[str]) -> tuple[list[list[float]], dict, str]:
+def embed(client: httpx.Client, texts: list[str], *,
+          timeout: float | None = None) -> tuple[list[list[float]], dict, str]:
     """One embeddings call for `texts`, in order.
 
     Returns (vectors, usage, model). Raises LLMError on any failure, including
-    a vector of the wrong dimension. No retries here either.
+    a vector of the wrong dimension. No retries here either. `timeout` is in
+    seconds (unset: LLM_TIMEOUT_S).
     """
     body: dict = {"input": texts}
     if EMBEDDING_MODEL:
         body["model"] = EMBEDDING_MODEL
-    headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
 
-    previous = _pace()
-    try:
-        response = client.post(f"{LLM_BASE_URL}/embeddings", json=body, headers=headers, timeout=LLM_TIMEOUT_S)
-    except httpx.HTTPError as exc:
-        raise LLMError(f"could not reach the LLM at {LLM_BASE_URL}: {exc}") from exc
-    _unpace(response, previous)
-
-    if response.status_code == 502:
-        raise LLMError(f"gateway gave up after its own retry (502): {response.text[:300]}")
-    if response.status_code == 429:
-        raise LLMError("gateway rate limit (429); run again later")
-    if response.status_code != 200:
-        raise LLMError(f"embeddings returned HTTP {response.status_code}: {response.text[:300]}")
-
+    response = _post(client, "/embeddings", body, timeout=timeout, what="embeddings")
     try:
         payload = response.json()
         data = sorted(payload["data"], key=lambda d: int(d["index"]))

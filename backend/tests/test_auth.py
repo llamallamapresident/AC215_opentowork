@@ -240,9 +240,10 @@ def test_a_malformed_username_is_422(client, email, bad):
     assert response.status_code == 422
 
 
-@pytest.mark.parametrize("reserved", ["admin", "Admin", "support", "api", "yardbird", "me"])
+@pytest.mark.parametrize("reserved", ["admin", "Admin", "support", "api", "yardbird", "me", "plans"])
 def test_reserved_usernames_are_refused(client, email, reserved):
-    """So no account can be mistaken for the app or for staff."""
+    """So no account can be mistaken for the app or for staff, or for a path under
+    /friends/ (GET /friends/plans)."""
     response = client.post("/auth/register", json={
         "email": email, "username": reserved, "password": "a-good-password"})
     assert response.status_code == 422
@@ -287,7 +288,7 @@ def test_changing_to_a_taken_username_is_409(client, auth):
     assert "taken" in response.json()["detail"].lower()
 
 
-@pytest.mark.parametrize("bad", ["ab", "a" * 21, "has space", "admin", ""])
+@pytest.mark.parametrize("bad", ["ab", "a" * 21, "has space", "admin", "plans", ""])
 def test_changing_to_a_malformed_or_reserved_username_is_422(client, auth, bad):
     assert client.patch("/me", json={"username": bad}, headers=auth).status_code == 422
 

@@ -2,10 +2,14 @@
 // different API call, so both pages render this and pass the differences as props.
 //
 // Register also asks for a username, the handle other people see; Login does not, so the
-// field is behind `withUsername` and `action` takes it only on that page.
-import { useState } from 'react'
+// field is behind `withUsername` and `action` takes it only on that page. A failure is
+// said in plain words (shell.js authError), never the backend's own text.
+import { useId, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../AuthContext.jsx'
+import { authError, returnPath } from '../shell.js'
+import BrandMark from './BrandMark.jsx'
+import '../styles/shell.css'
 
 export default function AuthForm({
   title, subtitle, buttonLabel, passwordAutoComplete, action, footer, withUsername = false,
@@ -17,10 +21,12 @@ export default function AuthForm({
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const hintId = useId()
 
-  // Where to go once signed in: back to the page RequireAuth bounced us from, else home.
-  // This also covers "already signed in, opened /login by hand".
-  if (session) return <Navigate to={location.state?.from?.pathname ?? '/'} replace />
+  // Where to go once signed in: back to the page RequireAuth bounced us from, with its
+  // query and hash (a shared /catalog?event=12 opens that event), else home. This also
+  // covers "already signed in, opened /login by hand".
+  if (session) return <Navigate to={returnPath(location.state?.from)} replace />
 
   async function handleSubmit(event) {
     event.preventDefault() // stop the browser from reloading the page with a GET
@@ -30,7 +36,7 @@ export default function AuthForm({
       // Register takes the username, Login does not: same form, two shapes.
       await action(...(withUsername ? [email, username, password] : [email, password]))
     } catch (err) {
-      setError(err.message)
+      setError(authError(err))
       setBusy(false)
     }
   }
@@ -39,7 +45,7 @@ export default function AuthForm({
     <div className="auth-page">
       <form className="card auth-card" onSubmit={handleSubmit}>
         <Link to="/" className="brand">
-          <img src="/logo.svg" alt="" />
+          <BrandMark />
           Yardbird
         </Link>
         <h1>{title}</h1>
@@ -72,8 +78,9 @@ export default function AuthForm({
               maxLength={20}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              aria-describedby={hintId}
             />
-            <p className="field-hint muted">
+            <p className="field-hint muted" id={hintId}>
               How other people will find you. Letters, digits and underscore, 3 to 20 characters.
             </p>
           </div>
@@ -91,7 +98,11 @@ export default function AuthForm({
           />
         </div>
 
-        {error && <p className="form-error">{error}</p>}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
 
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
           {busy ? 'One moment…' : buttonLabel}

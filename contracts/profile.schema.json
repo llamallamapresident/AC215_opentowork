@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/llamallamapresident/opentowork/contracts/profile.schema.json",
   "title": "Profile",
-  "description": "What a user has told us about themselves: the onboarding questionnaire's answers, editable later on the profile page. Two kinds of field. The four slug arrays (categories, subcategories, tags, sources) are picks from fixed lists, spelled exactly as the taxonomy and the targets spell them, so the feed ranking can seed a new user's tastes from them before their first swipe and Scout can render them as words. The five text fields are free prose that only a model reads; nothing parses them. Everything is optional and short, because the whole object is rendered into one prompt next to a few hundred events. GET and PUT /me/profile carry exactly this object; {} is a valid profile that says nothing (a skipped questionnaire), and the backend treats a profile with no content as absent. The frontend renders the fields as a form, the backend renders them as text for the model. See recommender/PLAN.md.",
+  "description": "What a user has told us about their tastes: the onboarding questionnaire's answers, editable later on the profile page. Every field is a list of picks from a fixed vocabulary, spelled exactly as the taxonomy and the targets spell them: what they want more of (categories, subcategories, tags, sources) and, in each field's less_ twin, what they want less of. One value is never in a field and its less_ twin at once; the backend answers 422. There is no free text: the assistant reads only the written profile the backend builds from these picks and the user's history (backend/app/persona.py), never words a user typed about themselves. The feed ranking reads the picks at request time as stated preferences that do not fade but are outvoted as the user's own decisions accumulate (decision 0008); a less_ pick holds events back and never hides them. GET and PUT /me/profile carry exactly this object; {} is a valid profile that says nothing (a skipped questionnaire). For one release PUT drops the five retired free-text keys (about, interests, looking_for, avoid, availability) before validating, so a browser still running the old form can save.",
   "type": "object",
   "properties": {
     "categories": {
@@ -10,57 +10,56 @@
       "maxItems": 10,
       "uniqueItems": true,
       "items": { "$ref": "#/$defs/topicSlug" },
-      "description": "Category slugs from contracts/taxonomy.json the user wants to see: \"career\", \"arts\". The questionnaire's first question."
+      "description": "Category slugs from contracts/taxonomy.json the user wants more of: \"career\", \"arts\". The questionnaire's first question."
     },
     "subcategories": {
       "type": "array",
       "maxItems": 20,
       "uniqueItems": true,
       "items": { "$ref": "#/$defs/topicSlug" },
-      "description": "Subcategory slugs from the taxonomy, under any category, not only the picked ones: \"career-fair\", \"film-screening\"."
+      "description": "Subcategory slugs from the taxonomy the user wants more of, under any category, not only the picked ones: \"career-fair\", \"film-screening\"."
     },
     "tags": {
       "type": "array",
       "maxItems": 20,
       "uniqueItems": true,
       "items": { "$ref": "#/$defs/topicSlug" },
-      "description": "General tag slugs from the taxonomy, from any of its groups (format, access, perks, audience, timing): \"food-provided\", \"virtual\", \"evening\"."
+      "description": "General tag slugs from the taxonomy the user wants more of, from any of its groups: who they are (audience: \"grad-students\"), when they like to go (timing: \"morning\", \"evening\", \"weekend\"), how (format: \"in-person\"), cost and access (\"free\") and perks (\"food-provided\")."
     },
     "sources": {
       "type": "array",
       "maxItems": 20,
       "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 60 },
-      "description": "source_id values the user cares about, the schools and offices the extractor reads (contracts/fixtures/targets.json): \"harvard_seas\". Targets come and go, so a source that no longer exists stays in the profile and is ignored."
+      "items": { "$ref": "#/$defs/sourceId" },
+      "description": "The schools and offices the extractor reads (contracts/fixtures/targets.json) whose events the user wants more of: \"harvard_seas\". A pick raises that source's events in the feed; it does not filter out the others."
     },
-    "about": {
-      "type": "string",
-      "maxLength": 300,
-      "description": "Who they are, in a sentence or two: year, program, what brought them here. Example: \"Second-year CS master's student, new to Boston.\""
-    },
-    "interests": {
+    "less_categories": {
       "type": "array",
       "maxItems": 10,
       "uniqueItems": true,
-      "items": { "type": "string", "minLength": 1, "maxLength": 60 },
-      "description": "Short phrases, one topic each, not sentences: \"jazz\", \"ML research talks\", \"startup pitch nights\". A list rather than prose so the frontend can show chips and a later version can match them against event tags."
+      "items": { "$ref": "#/$defs/topicSlug" },
+      "description": "Category slugs the user wants fewer of: \"career\". Never also in categories."
     },
-    "looking_for": {
-      "type": "string",
-      "maxLength": 300,
-      "description": "What they want to get out of events, which is different from what they are interested in: \"Meet people outside SEAS. Free dinners are a plus.\""
-    },
-    "avoid": {
+    "less_subcategories": {
       "type": "array",
-      "maxItems": 10,
+      "maxItems": 20,
       "uniqueItems": true,
-      "items": { "type": "string", "minLength": 1, "maxLength": 60 },
-      "description": "Short phrases for what Scout should pass over: \"early mornings\", \"events that need registration weeks ahead\"."
+      "items": { "$ref": "#/$defs/topicSlug" },
+      "description": "Subcategory slugs the user wants fewer of, under any category: \"career-fair\", \"info-session\". Never also in subcategories."
     },
-    "availability": {
-      "type": "string",
-      "maxLength": 200,
-      "description": "When they can go, in words: \"Weekday evenings after 6, most weekends.\" Scout reads it against each event's time; nothing turns it into a schedule."
+    "less_tags": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/topicSlug" },
+      "description": "General tag slugs the user wants fewer of: \"registration-required\", \"morning\". Never also in tags."
+    },
+    "less_sources": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/sourceId" },
+      "description": "source_id values the user wants fewer events from: \"harvard_hbs\". Never also in sources."
     }
   },
   "additionalProperties": false,
@@ -69,7 +68,13 @@
       "type": "string",
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "maxLength": 40,
-      "description": "A slug exactly as taxonomy.json spells it (same rule as taxonomy.schema.json). Slugs are permanent, so a saved profile never goes stale; the backend answers 422 to one the taxonomy does not have."
+      "description": "A slug exactly as taxonomy.json spells it (same rule as taxonomy.schema.json). Slugs are permanent, so a saved profile never goes stale; the backend answers 422 to one the taxonomy does not have, or one of another kind than its field holds (a subcategory in categories)."
+    },
+    "sourceId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "maxLength": 60,
+      "description": "A source_id as target.schema.json spells it. Targets come and go, so an id that is no longer a target stays in the profile and is ignored, never refused."
     }
   }
 }

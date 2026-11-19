@@ -1,0 +1,142 @@
+/* The app shell (components/Layout.jsx, App.jsx): the phone tab bar, the friend-request
+   badge, and the page-not-found screen. The top bar and the Settings menu are in
+   styles.css ("Top bar", "The settings menu"), next to the tokens they measure against. */
+
+/* The phone tab bar: the five destinations, fixed to the bottom of the screen, as tall as
+   --tabbar-h says (60px plus the home indicator's inset, which it pads itself). Its own
+   --tabbar-full keeps that height while it slides away, when --tabbar-h drops to 0. */
+.tabbar {
+  --tabbar-full: calc(60px + env(safe-area-inset-bottom));
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-topbar);
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: var(--tabbar-full); padding: 0 4px env(safe-area-inset-bottom);
+  /* Nearly opaque: a bright pill scrolling under a more see-through bar blurs into a smudge. */
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  transition: transform 260ms var(--ease), visibility 0s;
+}
+.tabbar-link {
+  position: relative; isolation: isolate;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: 0; height: 60px; padding: 4px 2px 6px;
+  color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--quick) ease;
+}
+.tabbar-link.active { color: var(--text); }
+.tabbar-link .nav-icon {
+  position: relative; display: grid; place-items: center; width: 56px; height: 30px;
+  transition: transform var(--quick) var(--ease);
+}
+.tabbar-link.active .nav-icon { color: var(--accent-text); }
+.tabbar-link:active .nav-icon { transform: scale(0.92); }
+.tabbar-link .nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabbar-link:focus-visible { outline-offset: -3px; border-radius: 12px; }
+/* The active tab's highlight: a pill behind its icon. One named element (nav-pill), so it
+   slides from tab to tab between pages, like the top bar's. */
+.tabbar .nav-pill {
+  inset: auto; top: 4px; left: calc(50% - 28px); width: 56px; height: 30px;
+  border-radius: 999px; background: var(--accent-bg-strong);
+}
+
+/* While a text field has focus (Layout.jsx useTypingFlag) the keyboard takes the bottom
+   of the screen: the bar slides away and stops reserving its room. */
+@media (max-width: 600px) {
+  :root[data-typing] { --tabbar-h: 0px; }
+  :root[data-typing] .tabbar {
+    transform: translateY(100%); visibility: hidden;
+    transition: transform 200ms ease-in, visibility 0s 200ms;
+  }
+}
+
+/* Back to top on phones (BackToTop.jsx; the pill itself is styles.css .to-top): a round
+   button on the page's surface rather than a crimson pill with words, so it covers as
+   little as it can and does not compete with a page's own primary action. Its words stay
+   for screen readers. */
+@media (max-width: 600px) {
+  .to-top.shell-totop {
+    width: var(--touch); padding: 0; gap: 0; justify-content: center;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  }
+  .to-top.shell-totop:hover { background: var(--surface-hover); }
+  .shell-totop .shell-totop-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+
+/* Back to top on wide screens with room beside the page (BackToTop.jsx): in the right
+   margin, clear of every tile, unless Catalog's panel is open (styles.css centers it
+   over the one-column list then). */
+@media (min-width: 1320px) {
+  body:not(:has(.split-open)) .to-top { left: auto; right: 24px; transform: translateY(16px) scale(0.92); }
+  body:not(:has(.split-open)) .to-top-shown { transform: none; }
+}
+/* Out of the way while Profile's save bar is up (styles/profile.css .prof-savebar): the
+   bar rides the bottom of the screen or sits in the page wherever the form ends, so no
+   one height clears it. Hidden (and out of the Tab order), a tap meant for it never lands
+   on Save, and unsaved changes keep the bottom of the screen to themselves. */
+body:has(.prof-savebar.shown) .to-top { opacity: 0; visibility: hidden; pointer-events: none; }
+
+/* The logo in the top bar is a link home: a full fingertip tall (the mark stays 28px). */
+.topbar .brand { min-height: var(--touch); }
+
+/* Where the daily picks' pill docks, left of Settings (DailyPicks.jsx, styles/promo.css).
+   No box of its own, so an empty slot adds no gap. */
+.topbar-slot { display: contents; }
+/* Tablet widths: the pill shows only its mark and count, and Settings only its gear, so
+   the five tabs keep their room. */
+@media (min-width: 601px) and (max-width: 899px) {
+  .topbar-right:has(.promo-pill) .topbar-settings-label { display: none; }
+}
+
+/* The logo (BrandMark.jsx): cream branch on dark, ink on light; the bird a crimson that
+   reads on each (assets/logo/README.md). */
+.brand-mark { --brand-branch: #f5f1e8; --brand-bird: #c9344a; }
+:root[data-theme="light"] .brand-mark { --brand-branch: #1e1b18; --brand-bird: #a51c30; }
+.brand-mark-branch { stroke: var(--brand-branch); }
+.brand-mark-bird { fill: var(--brand-bird); }
+.brand-mark-legs { stroke: var(--brand-bird); }
+
+/* How many friend requests wait: on the Social tab, and on Social's Friends switch. White
+   on crimson, 7:1 in both themes. */
+.shell-badge {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 999px; background: var(--crimson); color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+  animation: shell-badge-in 320ms var(--ease) both;
+}
+/* On the tab bar it sits on the icon's corner, cut out of the bar behind it. */
+.shell-badge-dot { position: absolute; top: -1px; left: calc(50% + 5px); box-shadow: 0 0 0 2px var(--bg); }
+@keyframes shell-badge-in { from { transform: scale(0.4); opacity: 0; } }
+
+/* The sign-in card (AuthForm.jsx). The username's hint sits right under its field, the
+   field a user is typing in shows a ring, and the way to the other form reads as a link
+   (styles.css gives links the text's own color). */
+.auth-card .field-hint { margin: 0; font-size: 13px; line-height: 1.45; }
+.auth-card .field input:focus-visible { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-bg); }
+.auth-footer a {
+  color: var(--accent-text); font-weight: 600;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+}
+.auth-footer a:hover { text-decoration-thickness: 2px; }
+
+/* Page not found (App.jsx NotFound): a mark, the address that went nowhere, and the four
+   ways on. */
+.shell-notfound { max-width: 480px; margin: 40px auto 0; text-align: center; }
+.shell-notfound-mark {
+  display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 16px;
+  border-radius: 50%; background: var(--accent-bg); color: var(--accent-text);
+}
+.page .shell-notfound h1 { margin: 0 0 8px; font-size: 26px; }
+.shell-notfound p { margin: 0; color: var(--muted); }
+.shell-notfound code {
+  padding: 1px 6px; border-radius: 6px; background: var(--surface-hover); color: var(--text);
+  font-size: 0.92em; overflow-wrap: anywhere;
+}
+.shell-notfound-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 24px; }
+.shell-notfound-actions .btn { min-height: 40px; }
+@media (max-width: 600px) {
+  .shell-notfound { margin-top: 24px; }
+  .shell-notfound-actions .btn { min-height: var(--touch); }
+}

@@ -18,6 +18,17 @@ withdrawn (a skip, an RSVP deleted), apply_implicit puts the engagement evidence
 The dwell cap here is the last line of defence against a tab left open overnight: the
 client pauses its clock on hidden tabs and idle users, and the engagement model's
 dwell feature saturates anyway. `ms` on a single report is clamped, never trusted.
+
+What counts as evidence depends on the surface (is_evidence). On the deck one card holds the
+screen, so its impression and dwell say how long the user looked at THAT card. A list
+(Catalog's tiles, the multi-day strip, Social's plans) shows a dozen cards at once in an
+order the user did not choose (by date, by default), and the dwell clock runs for every
+tile on screen together: those impressions and dwell are logged, never evidence. What a
+user does on a list still counts: opening a card (`detail`, from the panel) and following
+its link. Until 2026-11-18 (round 2) they all counted, and a student who left Catalog on
+screen for under a minute, with Career Services filling Today and Tomorrow, learned a
+taste for career events stronger than their stated "Less of: Career" (review2 D1).
+`recount` re-derives the aggregates from the log under this rule; the rebuild runs it.
 """
 from __future__ import annotations
 
@@ -32,6 +43,19 @@ log = logging.getLogger(__name__)
 
 KINDS = ("impression", "dwell", "detail", "link", "pass")
 SURFACES = ("deck", "catalog", "multiday", "panel", "list")
+# Surfaces that show many cards at once, in an order the user did not pick: on these an
+# impression or dwell is where the card sat, not what the user chose to look at. Defined
+# in ranking (its engagement fit reads the same rule), as a WHERE clause on event_signals
+# (alias s) too.
+LIST_SURFACES = ranking.LIST_SURFACES
+LOOK_KINDS = ranking.LOOK_KINDS
+EVIDENCE_SQL = ranking.EVIDENCE_SQL
+
+
+def is_evidence(kind: str, surface: str) -> bool:
+    """Whether a signal enters the pair's aggregates (and so the totals): anything but a
+    look (an impression or dwell) on a list surface. The raw log keeps every signal."""
+    return not (surface in LIST_SURFACES and kind in LOOK_KINDS)
 
 
 def _now(now: datetime | None) -> datetime:
@@ -55,7 +79,10 @@ def record_batch(conn, user_id: int, signals: list[dict], now: datetime | None =
             continue
         ms = min(int(s.get("ms") or 0), engagement.DWELL_SIGNAL_CAP_MS) if kind == "dwell" else None
         position = s.get("position")
-        rows.append((user_id, event_id, kind, ms, s.get("surface", "list"), position, now))
+        surface = s.get("surface", "list")
+        rows.append((user_id, event_id, kind, ms, surface, position, now))
+        if not is_evidence(kind, surface):
+            continue  # logged for the record and the fit's audit, not evidence (is_evidence)
         agg = pairs.setdefault(event_id, {"impressions": 0, "dwell_ms": 0, "details": 0,
                                           "links": 0, "passes": 0, "rank_sum": 0, "rank_n": 0})
         key = {"impression": "impressions", "dwell": "dwell_ms", "detail": "details",
@@ -93,6 +120,55 @@ def record_batch(conn, user_id: int, signals: list[dict], now: datetime | None =
         if apply:
             apply_pairs(conn, user_id, list(pairs), now)
     return {"recorded": len(rows), "skipped": len(signals) - len(rows), "pair_ids": list(pairs)}
+
+
+# The pair aggregates as the log says they should be under is_evidence: one row per pair with
+# at least one evidence signal. What record_batch adds up batch by batch, from scratch.
+AGGREGATES_SQL = f"""
+SELECT s.user_id, s.event_id,
+       count(*) FILTER (WHERE s.kind = 'impression') AS impressions,
+       LEAST(COALESCE(sum(s.ms) FILTER (WHERE s.kind = 'dwell'), 0), %(cap)s) AS dwell_ms,
+       count(*) FILTER (WHERE s.kind = 'detail') AS details,
+       count(*) FILTER (WHERE s.kind = 'link') AS links,
+       count(*) FILTER (WHERE s.kind = 'pass') AS passes,
+       COALESCE(sum(s.position) FILTER (WHERE s.kind IN ('impression', 'dwell')), 0) AS rank_sum,
+       count(s.position) FILTER (WHERE s.kind IN ('impression', 'dwell')) AS rank_n,
+       min(s.created_at) AS first_at, max(s.created_at) AS last_at
+FROM event_signals s
+WHERE {EVIDENCE_SQL} AND (%(user_id)s::int IS NULL OR s.user_id = %(user_id)s)
+GROUP BY s.user_id, s.event_id
+"""
+
+
+def recount(conn, user_id: int | None = None) -> dict:
+    """Re-derive pair_signals' aggregates from the raw log under the evidence rule
+    (is_evidence), for one user or everyone: a pair whose signals are all looks on a list
+    loses its row, every other pair gets the sums record_batch would have written. The
+    applied_* columns are left for the rebuild that follows (ranking.rebuild calls this
+    first), which recomputes every implicit contribution from these aggregates. Exact
+    for data recorded under the rule, and how data recorded before it (2026-11-18) is
+    brought in line."""
+    params = {"user_id": user_id, "cap": engagement.DWELL_PAIR_CAP_MS}
+    dropped = conn.execute(
+        f"""
+        DELETE FROM pair_signals p
+        WHERE (%(user_id)s::int IS NULL OR p.user_id = %(user_id)s)
+          AND NOT EXISTS (SELECT 1 FROM event_signals s
+                          WHERE s.user_id = p.user_id AND s.event_id = p.event_id AND {EVIDENCE_SQL})
+        """, params).rowcount
+    kept = conn.execute(
+        f"""
+        INSERT INTO pair_signals (user_id, event_id, impressions, dwell_ms, details, links, passes,
+                                  rank_sum, rank_n, first_at, last_at)
+        SELECT user_id, event_id, impressions, dwell_ms, details, links, passes, rank_sum, rank_n,
+               first_at, last_at
+        FROM ({AGGREGATES_SQL}) a
+        ON CONFLICT (user_id, event_id) DO UPDATE SET
+            impressions = EXCLUDED.impressions, dwell_ms = EXCLUDED.dwell_ms, details = EXCLUDED.details,
+            links = EXCLUDED.links, passes = EXCLUDED.passes, rank_sum = EXCLUDED.rank_sum,
+            rank_n = EXCLUDED.rank_n, first_at = EXCLUDED.first_at, last_at = EXCLUDED.last_at
+        """, params).rowcount
+    return {"pairs": kept, "dropped": dropped}
 
 
 def load_weights(conn) -> dict[str, float]:

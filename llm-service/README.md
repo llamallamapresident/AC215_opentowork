@@ -40,8 +40,14 @@ Vertex URL falls back to stub mode, logging why, unless `REQUIRE_UPSTREAM` is
 on.
 
 ```bash
-curl -s localhost:8001/health      # {"mode": "stub"|"proxy", "chat_auth": ..., ...}
+curl -s localhost:8001/health      # {"mode": "stub"|"proxy"|"mixed", "chat_auth": ..., ...}
 ```
+
+`mixed` means one route is live and the other a stub (chat and embeddings can
+have separate upstreams). The backend's assistant treats anything but `proxy`
+as no model and answers without one: retrieval over stub vectors would be
+random. `/health` answers at once even while model calls are in flight, because
+the routes run the blocking upstream calls in a threadpool.
 
 `mode` says which upstream is *configured*, not whether it will accept us. A
 base URL with no API key reports `proxy` and then fails every call with a 403,
@@ -105,7 +111,11 @@ Gemini accepts a subset of JSON Schema, so constraints like `format: "uri"`
 and `minLength` are stripped from the copy sent to the model. They are still
 enforced, because validation runs against the schema you sent. Every drop is
 logged — `docker compose logs llm-service` — so if a field is coming back
-badly, look there first.
+badly, look there first. The one exception is `additionalProperties: false`,
+which Gemini rejects and nearly every schema carries: it is dropped silently
+(and still enforced). When a reply fails validation, the retry's log line names
+each failing path and keyword, never the value: replies can quote what a user
+typed.
 
 ## Embeddings — for the backend
 

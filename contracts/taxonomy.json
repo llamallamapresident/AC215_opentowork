@@ -1,6 +1,6 @@
 {
   "$comment": "The fixed, user-facing tag vocabulary. Validated against taxonomy.schema.json by validate_fixtures.py. Slugs are permanent: rename a label, never a slug; retire a tag by deleting it (the backend keeps old rows and marks the tag inactive). Descriptions are written as classification rules because the backend pastes them into the model's prompt. See docs/decisions/0002-tagging.md.",
-  "version": 1,
+  "version": 2,
   "groups": {
     "format": "Format",
     "access": "Cost and access",
@@ -126,6 +126,8 @@
     {"slug": "families-kids", "label": "Families & kids", "group": "audience", "assigned_by": "either", "description": "Suitable for children or families."},
 
     {"slug": "all-day", "label": "All day", "group": "timing", "assigned_by": "rule", "description": "Listed with a date but no time of day."},
+    {"slug": "morning", "label": "Morning", "group": "timing", "assigned_by": "rule", "description": "Starts before 12:00 local time."},
+    {"slug": "afternoon", "label": "Afternoon", "group": "timing", "assigned_by": "rule", "description": "Starts between 12:00 and 16:59 local time."},
     {"slug": "evening", "label": "Evening", "group": "timing", "assigned_by": "rule", "description": "Starts at or after 5 pm local time."},
     {"slug": "weekend", "label": "Weekend", "group": "timing", "assigned_by": "rule", "description": "Starts on a Saturday or Sunday."},
     {"slug": "multi-day", "label": "Multi-day", "group": "timing", "assigned_by": "rule", "description": "Runs for more than 24 hours between start and end."}

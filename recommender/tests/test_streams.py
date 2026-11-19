@@ -38,11 +38,9 @@ def test_a_heavy_browsers_heart_is_not_six_spreads():
 
 def test_a_lurker_earns_a_personal_feed_from_looks_alone():
     totals = po.Totals()
-    assert po.explore_strength(totals) == 1.0       # nothing known: the crowd's shares
+    assert not po.has_evidence(totals)              # nothing known: the crowd's shares
     seen(totals, 5)
-    assert po.explore_strength(totals) < 1.0        # any evidence: the personal path
-    seen(totals, 30)
-    assert po.explore_strength(totals) == 0.2       # a few dozen looks: down to the floor
+    assert po.has_evidence(totals) and totals.W == 0   # looks alone: the personal path
 
 
 # -- the clock -----------------------------------------------------------------------
@@ -76,12 +74,30 @@ def test_neighbour_support_adds_and_saturates():
 
 
 def test_components_add_up_and_name_their_parts():
-    parts = po.components(["jazz"], Fixed({"jazz": 1.0}), start_time=NOW, now=NOW, support=1.0)
-    assert set(parts) == {"taste", "time", "neighbours"}
+    parts = po.components(["jazz"], Fixed({"jazz": 1.0}), start_time=NOW, now=NOW, support=1.0, friends=2)
+    assert set(parts) == {"taste", "time", "neighbours", "friends"}
     assert parts["taste"] == 1.0 and parts["time"] == po.DEFAULT.time_weight
-    assert math.isclose(po.total(parts), 1.0 + po.DEFAULT.time_weight + po.neighbour_bonus(1.0))
+    assert math.isclose(po.total(parts), 1.0 + po.DEFAULT.time_weight + po.neighbour_bonus(1.0)
+                        + po.friends_bonus(2))
     events = [{"id": 1, "start_time": NOW, "tags": ["x"]}, {"id": 2, "start_time": NOW, "tags": ["x"]}]
     assert [e["id"] for e in po.rank(events, Fixed({}), now=NOW, support={2: 2.0})] == [2, 1]
+    assert [e["id"] for e in po.rank(events, Fixed({}), now=NOW, friends={2: 1})] == [2, 1]
+
+
+def test_friends_going_add_and_saturate_and_nobody_going_adds_nothing():
+    assert po.friends_bonus(0) == 0.0 and po.friends_bonus(-1) == 0.0
+    one, two, three, many = (po.friends_bonus(n) for n in (1, 2, 3, 30))
+    assert 0.2 < one < two < three < many <= po.DEFAULT.friend_weight
+    assert math.isclose(one, po.DEFAULT.friend_weight * (1 - math.exp(-1)))
+    # No friends going: the parts and the order are exactly what they were without the
+    # term, which is what keeps the synthetic harness (no friends) unchanged.
+    tastes = Fixed({"jazz": 0.7, "career": -0.4})
+    without = po.components(["jazz", "career"], tastes, start_time=NOW, now=NOW, support=0.5)
+    assert without["friends"] == 0.0
+    assert po.total(without) == without["taste"] + without["time"] + without["neighbours"]
+    terms = po.attribution(["jazz"], tastes, start_time=NOW, now=NOW, friends=2)
+    assert [t["value"] for t in terms if t["part"] == "friends"] == [po.friends_bonus(2)]
+    assert not any(t["part"] == "friends" for t in po.attribution(["jazz"], tastes, friends=0))
 
 
 def test_neighbours_are_the_users_with_the_same_tastes():
@@ -135,8 +151,11 @@ def test_attribution_sums_to_the_score_the_feed_sorts_by():
         tags = rng.sample(sorted(tastes.values), rng.randint(0, 6))
         start = NOW + timedelta(days=rng.uniform(-1, 30))
         support = rng.choice([0.0, 0.4, 2.0])
-        terms = po.attribution(tags, tastes, start_time=start, now=NOW, support=support, similarity=sim)
-        parts = po.components(tags, tastes, start_time=start, now=NOW, support=support, similarity=sim)
+        friends = rng.choice([0, 0, 1, 3])
+        terms = po.attribution(tags, tastes, start_time=start, now=NOW, support=support, friends=friends,
+                               similarity=sim)
+        parts = po.components(tags, tastes, start_time=start, now=NOW, support=support, friends=friends,
+                              similarity=sim)
         assert math.isclose(sum(t["value"] for t in terms), po.total(parts), abs_tol=1e-9)
         assert all(t["value"] != 0 for t in terms)
 
@@ -182,6 +201,68 @@ def test_a_new_users_first_minute_does_not_turn_a_common_tag_against_them():
     tastes = po.Tastes(totals)
     assert tastes("in-person") >= 0.0
     assert tastes("library") < 0.0 < tastes("policy")
+
+
+def test_a_stated_pick_reads_like_a_heart_and_a_less_like_a_not_for_me():
+    """The profile's picks enter a copy of the totals at read time (`stated`): each pick
+    as one outcome at a fixed place on the centred scale, a "less" likewise below zero.
+    Both read about equally strong, the user's centre does not move, and the stored
+    totals are not touched."""
+    stored = po.Totals()
+    entered = po.stated(stored, NOW, more=["arts", "source:seas"], less=["career-fair"])
+    tastes = po.Tastes(entered)
+    k = po.DEFAULT.k
+    assert math.isclose(tastes("arts"), po.DEFAULT.stated_more / (1 + k)) and math.isclose(tastes("arts"), tastes("source:seas"))
+    assert math.isclose(tastes("career-fair"), po.DEFAULT.stated_less / (1 + k))
+    assert 0.6 < tastes("arts") < 0.8 and -0.65 < tastes("career-fair") < -0.45
+    assert entered.W == entered.Wi == 0.0 and po.has_evidence(entered)   # the picks are not habits, but they speak
+    assert stored.tags == {} and stored.W == stored.Wi == 0.0 and stored.as_of is None
+
+
+def test_a_stated_pick_keeps_its_weight_however_the_user_behaves():
+    """A pick sits at a fixed place on the centred scale. Read against the user's own
+    centre (before round 1b) it grew as a student passed over card after card, because
+    their passes narrow the implicit spread: 0.55 for a newcomer, past 2 after a few
+    dozen passes."""
+    from recommender import engagement
+
+    passer = po.Totals()
+    glance = engagement.implicit({"impressions": 1, "dwell_ms": 1_500, "passes": 1})
+    for i in range(60):
+        po.update_value(passer, glance[0], NOW - timedelta(minutes=60 - i), [f"talk-{i % 7}"], confidence=glance[1])
+    newcomer = po.Tastes(po.stated(po.Totals(), NOW, more=["wellness"]))
+    busy = po.Tastes(po.stated(passer, NOW, more=["wellness"]))
+    assert math.isclose(busy("wellness"), newcomer("wellness"))
+
+
+def test_a_stated_pick_never_fades_but_the_users_own_evidence_outvotes_it():
+    month_ago = NOW - timedelta(days=30)
+    old = po.Totals()
+    po.update(old, "going", month_ago, ["jazz"])          # real evidence fades with age...
+    po.decay(old, NOW)
+    picked = po.Tastes(po.stated(old, NOW, more=["arts"]))
+    fresh = po.Tastes(po.stated(po.Totals(), NOW, more=["arts"]))
+    assert picked.own("jazz") < po.Tastes(po.stated(po.Totals(), month_ago, more=["jazz"])).own("jazz")
+    assert math.isclose(picked("arts"), fresh("arts"), rel_tol=0.1)   # ...the pick, entered today, does not
+    # Five Not for me on arts events: the user's own outcomes take over from what they said.
+    against = po.Totals()
+    for i in range(5):
+        po.update(against, "disliked", NOW - timedelta(hours=i), ["arts"])
+    assert po.Tastes(po.stated(against, NOW, more=["arts"]))("arts") < 0
+
+
+def test_evidence_and_the_users_own_part_of_a_taste():
+    assert not po.has_evidence(po.Totals())
+    totals = po.Totals()
+    po.update(totals, "interested", NOW, ["jazz"])
+    po.retract(totals, ("interested", NOW), NOW, ["jazz"])
+    assert not po.has_evidence(totals)                     # a withdrawn heart leaves only rounding
+    po.update_value(totals, 0.4, NOW, ["jazz"], confidence=0.4)
+    assert po.has_evidence(totals)
+    tastes = po.Tastes(totals, population={"jazz": 0.9, "poetry": 0.5})
+    bar, c = tastes.evidence("jazz")
+    assert math.isclose(tastes.own("jazz"), c * bar) and tastes.own("jazz") != tastes("jazz")
+    assert tastes.own("poetry") == 0.0 and tastes("poetry") == 0.5   # the crowd's alone: none of it the user's
 
 
 def test_a_card_seen_and_left_alone_says_nothing_to_a_new_user():

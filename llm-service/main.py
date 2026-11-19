@@ -1,7 +1,8 @@
 """Yardbird llm-service: an OpenAI-compatible gateway in front of Gemini.
 
-Callers (the extractor today, the backend's /ask later) speak the OpenAI shapes
-they already code against: POST /v1/chat/completions and POST /v1/embeddings.
+Callers (the extractor; the backend's classifier, embedder and assistant) speak the
+OpenAI shapes they already code against: POST /v1/chat/completions and POST
+/v1/embeddings.
 Everything provider-specific happens here, so switching models stays a URL
 change rather than a code change.
 
@@ -21,6 +22,11 @@ What the gateway adds on top of being a proxy:
     multiply rather than add. A 502 means the call was already retried.
   * Key isolation. The upstream API key lives here and nowhere else.
 
+The upstream calls are blocking (httpx.Client, time.sleep between attempts), so
+the routes run them in the threadpool: one slow model call must not freeze every
+other request, /health included, which is what probes and the backend's
+availability check read.
+
 Still a stub in one respect: stub mode itself, which exists so the stack runs
 without credentials. Everything else is real.
 
@@ -32,11 +38,14 @@ import hmac
 import json
 import logging
 import math
+import threading
 import time
 import uuid
 from collections import defaultdict, deque
+from typing import NamedTuple
 
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from jsonschema import Draft202012Validator
 
@@ -65,6 +74,10 @@ STUB_REPLY = (
 # --------------------------------------------------------------------------
 
 _request_times: dict[str, deque] = defaultdict(deque)
+# Requests run concurrently now that the model calls happen in the threadpool, so the
+# check-then-append on a caller's window is done under a lock: two requests must never
+# both take the last slot.
+_rate_lock = threading.Lock()
 
 
 def _authenticate(authorization: str | None) -> str:
@@ -102,17 +115,18 @@ def _check_rate_limit(identity: str) -> None:
     if limit <= 0:
         return
 
-    now = time.monotonic()
-    window = _request_times[identity]
-    while window and now - window[0] > 60:
-        window.popleft()
+    with _rate_lock:
+        now = time.monotonic()
+        window = _request_times[identity]
+        while window and now - window[0] > 60:
+            window.popleft()
 
-    if len(window) >= limit:
-        raise HTTPException(
-            status_code=429,
-            detail=f"rate limit of {limit} requests/minute exceeded",
-        )
-    window.append(now)
+        if len(window) >= limit:
+            raise HTTPException(
+                status_code=429,
+                detail=f"rate limit of {limit} requests/minute exceeded",
+            )
+        window.append(now)
 
 
 # --------------------------------------------------------------------------
@@ -195,12 +209,15 @@ async def chat_completions(request: Request, authorization: str | None = Header(
     upstream_schema = None
     if requested_schema is not None:
         upstream_schema, dropped = schema_tools.sanitize_for_gemini(requested_schema)
-        if dropped:
-            # These constraints are no longer asked of the model -- which is
-            # precisely why the response is validated against the original.
+        # Every object schema says additionalProperties: false, and Gemini rejects the
+        # keyword, so that drop happens on nearly every call; logging it buried the drops
+        # worth seeing. Those are no longer asked of the model -- which is precisely why
+        # the response is validated against the original.
+        notable = [d for d in dropped if "additionalProperties=" not in d]
+        if notable:
             log.info(
                 "schema simplified for upstream, %d constraint(s) dropped: %s",
-                len(dropped), "; ".join(dropped),
+                len(notable), "; ".join(notable),
             )
 
     # A request the model already answered is replayed from the local cache:
@@ -222,7 +239,10 @@ async def chat_completions(request: Request, authorization: str | None = Header(
 
     for attempt in range(2):
         try:
-            text, usage = upstream.chat(
+            # Blocking (httpx.Client, sleeps between attempts): in the threadpool, so
+            # the event loop keeps serving other requests and /health meanwhile.
+            text, usage = await run_in_threadpool(
+                upstream.chat,
                 attempt_messages,
                 base_url=config.chat_base_url,
                 api_key=config.chat_api_key,
@@ -242,16 +262,22 @@ async def chat_completions(request: Request, authorization: str | None = Header(
                 response_cache.put("chat", cache_key, {"text": text})
             return _chat_response(text, model, usage, retries, cache=_miss(cache_key))
 
-        parsed, errors = _parse_and_validate(text, validator)
-        if not errors:
+        parsed, problems = _parse_and_validate(text, validator)
+        if not problems:
             if cache_key:
                 response_cache.put("chat", cache_key, {"text": text})
             return _chat_response(text, model, usage, retries, parsed=parsed, cache=_miss(cache_key))
 
+        errors = [f"{p.path}: {p.message}" for p in problems]
         last_errors = errors
         if attempt == 0:
             retries = 1
-            log.warning("model output failed validation, retrying once: %s", errors[:3])
+            # Where and which rule only. A validator's message quotes the failing value,
+            # and that value is model output, which can echo a user's question or profile.
+            log.warning(
+                "model output failed validation, retrying once: %s",
+                "; ".join(f"{p.path} ({p.keyword})" for p in problems[:5]),
+            )
             attempt_messages = list(messages) + [
                 {"role": "assistant", "content": text},
                 {
@@ -293,20 +319,28 @@ def _wants_json_object(response_format) -> bool:
     )
 
 
-def _parse_and_validate(text: str, validator) -> tuple[object, list[str]]:
+class Problem(NamedTuple):
+    """One reason a reply failed validation. `message` goes back to the model in the
+    corrective turn and may quote the reply; `path` and `keyword` are safe to log."""
+    path: str
+    keyword: str
+    message: str
+
+
+def _parse_and_validate(text: str, validator) -> tuple[object, list[Problem]]:
     try:
         parsed = json.loads(_strip_code_fence(text))
     except json.JSONDecodeError as exc:
-        return None, [f"response was not valid JSON: {exc}"]
+        return None, [Problem("<root>", "json", f"response was not valid JSON: {exc}")]
 
     if validator is None:
         return parsed, []
 
-    errors = [
-        f"{'/'.join(str(p) for p in e.absolute_path) or '<root>'}: {e.message}"
+    problems = [
+        Problem("/".join(str(p) for p in e.absolute_path) or "<root>", str(e.validator), e.message)
         for e in validator.iter_errors(parsed)
     ]
-    return parsed, errors
+    return parsed, problems
 
 
 def _strip_code_fence(text: str) -> str:
@@ -408,7 +442,9 @@ async def embeddings(request: Request, authorization: str | None = Header(None))
         if missing:
             _check_rate_limit(identity)
             try:
-                fresh, usage = upstream.embed(
+                # Blocking, like the chat call: in the threadpool.
+                fresh, usage = await run_in_threadpool(
+                    upstream.embed,
                     [inputs[i] for i in missing],
                     base_url=config.embedding_base_url,
                     api_key=config.embedding_api_key,

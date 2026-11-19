@@ -26,6 +26,10 @@ class Target:
     geo_hint: object = None
     discovered_at: str | None = None
     name: str | None = None
+    # The short name users see ("Harvard SEAS"), read by the backend and the frontend.
+    # The extractor only carries it: every entry becomes a Target (load_targets, --heal's
+    # trial run), and to_json writes it back into failed.json.
+    label: str | None = None
     fetch: str = "httpx"         # httpx | playwright
     parse: str = "auto"          # auto | localist | jsonld | llm
     timezone: str = config.DEFAULT_TIMEZONE

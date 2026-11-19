@@ -1,0 +1,254 @@
+/* Catalog (pages/Catalog.jsx, components/catalog/*, EventTile.jsx): the toolbar and its
+   chips, the When menu, the filter sheet, the results line, the multi-day strip, the
+   tiles' match badges, and the loading, empty and error states. Loaded after
+   styles.css; every rule here is on a .cat- class (sometimes beside a shared one), so no
+   shared selector is redefined. New colors have a dark and a light value. */
+
+:root {
+  --cat-tier-top-fg: #ffd0d8;
+  --cat-tier-top-bg: rgba(165, 28, 48, 0.34);
+  --cat-tier-top-ring: rgba(255, 141, 161, 0.5);
+  --cat-tier-good-fg: #e3e6ea;
+  --cat-tier-good-bg: rgba(255, 255, 255, 0.09);
+  --cat-skel: rgba(255, 255, 255, 0.06);
+  --cat-skel-hi: rgba(255, 255, 255, 0.11);
+}
+:root[data-theme="light"] {
+  --cat-tier-top-fg: #8f1527;
+  --cat-tier-top-bg: rgba(165, 28, 48, 0.1);
+  --cat-tier-top-ring: rgba(165, 28, 48, 0.35);
+  --cat-tier-good-fg: #2f343b;
+  --cat-tier-good-bg: rgba(0, 0, 0, 0.06);
+  --cat-skel: rgba(0, 0, 0, 0.06);
+  --cat-skel-hi: rgba(0, 0, 0, 0.1);
+}
+
+/* The heading: smaller on phones, without the subtitle, so the list starts sooner. */
+.cat-head { margin-bottom: 16px; }
+@media (max-width: 600px) {
+  .cat-head { margin-bottom: 10px; }
+  .page .cat-head h1 { font-size: 24px; margin: 0; }
+  .cat-head .subtitle { display: none; }
+}
+
+/* The toolbar. z-index: its view-transition-name makes it a stacking context, which
+   would otherwise put its open menus under the tiles and the sticky day headers. */
+.cat-bar { position: relative; z-index: 5; display: flex; flex-direction: column; gap: 10px; margin: 0 0 12px; }
+.cat-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cat-search { flex: 1 1 240px; min-width: 0; display: flex; }
+.cat-search .search { flex: 1 1 auto; }
+.cat-tool { height: 36px; padding: 0 12px; gap: 6px; border-radius: 999px; font-size: 14px; }
+.cat-tool .chevron, .cat-tool svg:last-child { flex: none; }
+.cat-tool-on { color: var(--accent-text); border-color: var(--accent-border); background: var(--accent-bg); }
+.cat-tool-on:hover { background: var(--accent-bg-strong); }
+.cat-when-label { white-space: nowrap; }
+.cat-badge {
+  display: inline-block; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--crimson); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.cat-seg { flex: none; }
+.cat-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cat-chip-top svg { color: var(--accent-text); }
+.cat-chip-active { gap: 6px; padding-right: 9px; }
+.cat-chip-active svg { opacity: 0.75; }
+.cat-reset { height: 32px; gap: 6px; border-radius: 999px; }
+/* The phone's Reset chip: second in the row, dashed, in the accent's words. */
+.chip.cat-reset-chip { border-style: dashed; border-color: var(--accent-border); color: var(--accent-text); background: transparent; }
+.cat-count { color: var(--muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* Phones: Search and the Filters button, then one row of chips that scrolls sideways,
+   edge to edge, under the thumb. */
+.cat-bar-phone { gap: 5px; margin-bottom: 3px; }
+.cat-bar-phone .cat-row { flex-wrap: nowrap; }
+.cat-bar-phone .search { height: 44px; }
+.cat-filters-icon {
+  position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text);
+}
+.cat-filters-icon:hover { background: var(--surface-hover); }
+.cat-filters-icon .cat-badge { position: absolute; top: -4px; right: -4px; box-shadow: 0 0 0 2px var(--bg); }
+.cat-scroller {
+  display: flex; align-items: center; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain;
+  margin: 0 -16px; padding: 7px 16px; scrollbar-width: none; /* 7px: room for the chips' 44px tap areas */
+}
+.cat-scroller::-webkit-scrollbar { display: none; }
+.cat-scroller > * { flex: none; }
+.cat-when-chip .chevron { margin-right: -2px; }
+
+/* The When menu: presets in two columns, each with its count, then a month calendar. */
+.cat-when-menu { width: 330px; max-height: min(620px, calc(100dvh - var(--topbar-h) - 120px)); overflow-y: auto; overscroll-behavior: contain; }
+.cat-when-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 8px; }
+.cat-when-option {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 6px 10px;
+  border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 14px; text-align: left;
+  transition: background-color var(--quick) ease, color var(--quick) ease;
+}
+.cat-when-option:hover { background: var(--surface-hover); }
+.cat-when-option[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-bg); font-weight: 600; }
+.cat-when-option[aria-pressed="true"] .cat-count { color: inherit; }
+.cat-when-check { display: inline-flex; width: 13px; flex: none; }
+.cat-when-option .cat-count { margin-left: auto; }
+.cat-when-calendar { padding: 0 12px 12px; border-top: 1px solid var(--border); }
+.cat-when-calendar .menu-heading { padding: 10px 0 6px; }
+.month .day.cat-day-selected { opacity: 1; color: #fff; background: var(--crimson); font-weight: 700; }
+.month .day.cat-day-selected .day-count-badge { color: var(--crimson); background: #fff; }
+/* Phones: the same choices in a bottom sheet. */
+.cat-when-sheet .cat-when-presets { padding: 10px 12px; }
+.cat-when-sheet .cat-when-option { min-height: 44px; font-size: 15px; }
+.cat-when-sheet .cat-when-calendar { padding: 0 16px 16px; }
+.cat-when-sheet .month { max-width: 360px; margin: 0 auto; }
+
+/* The results line: how many, over which dates; on phones the sort at its end. */
+.cat-results { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 24px; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.cat-results-count { margin: 0; }
+.cat-results-count strong { color: var(--text); font-weight: 600; }
+/* Reset, right after the count, and List | Map at the line's end: fixed places. */
+.cat-results .cat-reset { height: 30px; margin-left: -6px; padding: 0 8px; color: var(--accent-text); font-weight: 600; }
+@media (pointer: coarse) { .cat-results .cat-reset { height: 36px; } }
+.cat-results .cat-reset:hover { color: var(--accent-text); background: var(--accent-bg); }
+.cat-view-switch { margin-left: auto; }
+.cat-note { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.cat-sort-select { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; color: var(--muted); }
+.cat-sort-select select {
+  min-height: 40px; padding: 0 2px; border: 0; background: transparent; color: var(--text);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.cat-sort-select select:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-radius: 6px; }
+/* A full fingertip tall on touch screens, with no change to the line's look. */
+@media (pointer: coarse) {
+  .cat-sort-select select { min-height: var(--touch); }
+}
+
+/* Loading: the tiles' shapes, shimmering, the size the real ones will be. */
+.cat-skel-text { display: inline-block; width: 170px; height: 14px; border-radius: 6px; vertical-align: middle; background: var(--cat-skel); }
+.cat-skel-tile { display: flex; gap: 14px; padding: 12px; border-radius: var(--radius); }
+.cat-skel-thumb { flex: none; width: 96px; height: 96px; border-radius: 10px; }
+.cat-skel-lines { flex: 1; display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.cat-skel-lines span { height: 12px; border-radius: 6px; }
+.cat-skel-lines span:nth-child(1) { width: 45%; }
+.cat-skel-lines span:nth-child(2) { width: 88%; height: 16px; }
+.cat-skel-lines span:nth-child(3) { width: 62%; }
+.cat-skel-thumb, .cat-skel-lines span {
+  background: linear-gradient(90deg, var(--cat-skel) 0%, var(--cat-skel-hi) 50%, var(--cat-skel) 100%) 0 0 / 200% 100%;
+  animation: cat-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes cat-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* Empty, error and refresh-failed states. */
+.cat-state { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 4px 0 24px; padding: 32px 20px; }
+.cat-state p { margin: 0; }
+.cat-state-title { color: var(--text); font-size: 16px; font-weight: 600; }
+.cat-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.cat-state-actions .btn { min-height: 36px; }
+.cat-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 14px; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 14px;
+}
+
+/* The end of the list when the date window hides more. The margin below keeps it clear
+   of the floating Back to today pill (centred on wide screens, raised above the Map pill
+   on the right on phones) once the page is scrolled to the end. */
+.cat-end { margin: 24px 0 24px; padding: 16px 8px 0; border-top: 1px dashed var(--border); text-align: center; color: var(--muted); font-size: 14px; }
+@media (max-width: 600px) {
+  .cat-end { margin-bottom: 60px; }
+}
+.cat-end .cat-end-action { margin-left: 0; color: var(--text); font-weight: 600; }
+
+/* Tiles: the match badge, the category's name, the friends going, I'll go. */
+.cat-tier {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.cat-tier-top { color: var(--cat-tier-top-fg); background: var(--cat-tier-top-bg); box-shadow: inset 0 0 0 1px var(--cat-tier-top-ring); }
+.cat-tier-good { color: var(--cat-tier-good-fg); background: var(--cat-tier-good-bg); }
+.cat-badge-type { text-transform: none; }
+.cat-tile-friends { margin-top: 3px; }
+.btn.cat-go { min-width: 84px; }
+
+/* Ongoing & multi-day: one bar, opening into small cards (a sideways row on phones). */
+.cat-strip { margin: 0 0 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.cat-strip-head {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 14px;
+  border: 0; border-radius: var(--radius); background: none; color: var(--text); font-size: 15px; font-weight: 600; text-align: left;
+  transition: background-color var(--quick) ease;
+}
+.cat-strip-head:hover { background: var(--surface-hover); }
+.cat-strip-head > svg { color: var(--cat-multiday); flex: none; }
+.cat-strip-head .cat-count { font-size: 13px; }
+.cat-strip-chevron { margin-left: auto; display: inline-flex; color: var(--muted); transition: transform 240ms var(--ease); }
+.cat-strip-open .cat-strip-chevron { transform: rotate(180deg); }
+.cat-strip-open .cat-strip-head { border-radius: var(--radius) var(--radius) 0 0; }
+.cat-strip-list {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px;
+  padding: 2px 12px 12px; animation: fade-in 200ms ease-out both;
+}
+.cat-strip-item {
+  --strip-cat: var(--cat-other);
+  display: flex; flex-direction: column; gap: 3px; height: 100%; padding: 10px 12px;
+  border: 1px solid var(--border); border-left: 3px solid var(--strip-cat); border-radius: 10px; background: var(--bg);
+  transition: border-color var(--quick) ease, background-color var(--quick) ease;
+}
+.cat-strip-item:hover { background: var(--surface-hover); border-color: var(--muted); border-left-color: var(--strip-cat); }
+.cat-strip-career { --strip-cat: var(--cat-career); }
+.cat-strip-academic { --strip-cat: var(--cat-academic); }
+.cat-strip-social { --strip-cat: var(--cat-social); }
+.cat-strip-arts { --strip-cat: var(--cat-arts); }
+.cat-strip-wellness { --strip-cat: var(--cat-wellness); }
+.cat-strip-community { --strip-cat: var(--cat-community); }
+.cat-strip-when { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
+.cat-strip-when .state-pill { height: 18px; padding: 0 7px; font-size: 11px; }
+.cat-strip-title {
+  font-size: 14px; font-weight: 600; line-height: 1.3;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.cat-strip-where { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px) {
+  .cat-strip-list {
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 80%;
+    overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
+  }
+  .cat-strip-list::-webkit-scrollbar { display: none; }
+  .cat-strip-list > li { scroll-snap-align: start; }
+}
+
+/* The filter sheet: sections of chips, each with its count; the button applies. */
+.cat-sheet-body { display: flex; flex-direction: column; gap: 22px; }
+.cat-sec-title { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.cat-sec-title .cat-count { margin-left: 4px; }
+.cat-sec-hint { margin: -4px 0 10px; font-size: 13px; color: var(--muted); }
+.cat-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cat-opt { gap: 6px; }
+.cat-opt .cat-count { margin-left: 2px; }
+.cat-opt[aria-pressed="true"] .cat-count { color: inherit; opacity: 0.85; }
+.cat-opt:disabled { opacity: 0.4; }
+.cat-opt-ghost { border-style: dashed; color: var(--muted); }
+.cat-opt-ghost:hover { color: var(--text); }
+.cat-sheet-calendar { flex-basis: 100%; max-width: 340px; padding-top: 4px; }
+.seg.cat-seg-wide { display: grid; width: 100%; }
+.cat-sheet .modal-head .cat-reset { flex: none; color: var(--muted); }
+.cat-sheet-foot .cat-apply { flex: 1; min-height: 44px; font-weight: 600; font-size: 15px; }
+@media (max-width: 600px) {
+  .cat-opts .chip { height: 36px; }
+}
+
+/* Phones: List / Map as a floating pill, centred above the tab bar. */
+.cat-view-pill {
+  position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + 16px); z-index: var(--z-totop);
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px 0 16px;
+  border: 0; border-radius: 999px; background: var(--text); color: var(--bg);
+  font-size: 14px; font-weight: 600; box-shadow: var(--shadow-float);
+  transform: translateX(-50%);
+  animation: cat-pill-in 320ms var(--ease) backwards;
+}
+.cat-view-pill:hover { opacity: 0.92; }
+/* Out of the way while the list scrolls down (it would sit on a tile's tags and heart),
+   back on the way up. */
+.cat-view-pill { transition: transform 260ms var(--ease), opacity 200ms ease; }
+.cat-view-pill-away { opacity: 0; transform: translate(-50%, 24px); pointer-events: none; }
+@keyframes cat-pill-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+
+/* Tablets: the toolbar's tools as tall as the search box beside them (styles.css sizes
+   the rest of the wide layout for touch). */
+@media (pointer: coarse) and (min-width: 601px) {
+  .cat-tool { height: var(--touch); }
+}

@@ -1,0 +1,148 @@
+/* Maps (components/PlaceMap.jsx) and Catalog's map view (components/catalog/CatalogMap.jsx,
+   PlaceList.jsx). Imported by PlaceMap after Leaflet's own stylesheet, so these rules win
+   over it; Leaflet's elements are reached through a .map- class (two classes where Leaflet
+   styles the same element). */
+
+/* The map view fills what the two bars leave of the screen and never scrolls the page:
+   the negative margins cancel .page's padding (top 24px, bottom 64px plus the tab bar),
+   as .deck-page does, and the map takes whatever the controls above it do not. */
+.map-view {
+  display: flex; flex-direction: column; overflow: hidden;
+  width: 100vw; height: calc(100dvh - var(--topbar-h) - 1px - var(--tabbar-h));
+  margin: -24px calc(50% - 50vw) calc(-64px - var(--tabbar-h));
+}
+.map-view-head { flex: none; width: 100%; max-width: var(--page-width); margin: 0 auto; padding: 16px 16px 0; }
+.map-view .cat-head { margin-bottom: 12px; }
+.map-view .cat-results { margin-bottom: 10px; }
+.map-stage { position: relative; flex: 1; min-height: 0; border-top: 1px solid var(--border); }
+.place-map.map-canvas { height: 100%; border: 0; border-radius: 0; }
+@media (max-width: 600px) {
+  .map-view-head { padding-top: 10px; }
+  .map-view .cat-head { display: none; }
+  .map-view .cat-results { margin-bottom: 6px; min-height: 0; }
+}
+
+/* Notes over the map: "N more outside this view · Fit all" and what is not on the map. */
+.map-overlays {
+  position: absolute; z-index: 1; left: 12px; right: 12px; bottom: 18px;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+}
+.map-overlays[hidden] { display: none; }
+.map-note {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 10px; max-width: 100%; margin: 0;
+  padding: 4px 4px 4px 14px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font-size: 13px;
+  animation: fade-in 220ms ease-out both;
+}
+.map-note-action {
+  flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 999px;
+  background: var(--surface-hover); color: var(--text); font-size: 13px; font-weight: 600;
+  transition: background-color var(--quick) ease;
+}
+.map-note-action:hover { background: var(--border); }
+/* Phones: at the top, clear of the floating List pill and of the zoom buttons. */
+@media (max-width: 600px) {
+  .map-overlays { top: 10px; bottom: auto; left: 66px; right: 10px; align-items: flex-end; }
+  .map-overlays { gap: 6px; }
+  .map-note { gap: 8px; border-radius: 14px; padding: 4px 4px 4px 12px; font-size: 12px; line-height: 1.35; }
+}
+@media (pointer: coarse) {
+  .map-note-action { position: relative; }
+  .map-note-action::after { content: ""; position: absolute; inset: -6px -2px; }
+  /* Leaflet's zoom buttons, a full fingertip each. */
+  .place-map .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+  /* Pins are drawn 18-32px and tapped as 44px: an invisible disc around each. */
+  .leaflet-marker-icon.map-marker.leaflet-interactive::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: var(--touch); height: var(--touch); border-radius: 50%; transform: translate(-50%, -50%);
+  }
+}
+/* Tiles are drawn a pixel larger than their slot (PlaceMap.jsx SeamlessTiles), so at a
+   fractional zoom neighbours overlap instead of leaving a hairline between them. Leaflet
+   blends tiles with plus-lighter (its own seam workaround), which would add the overlap
+   up into a bright line: plain painting here. */
+.place-map img.leaflet-tile { mix-blend-mode: normal; }
+/* The event panel's map is a picture of the place (PlaceMap interactive={false}). */
+.place-map-still { cursor: default; }
+.map-empty {
+  position: absolute; z-index: 1; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(320px, calc(100% - 32px));
+  padding: 18px 20px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); text-align: center;
+}
+.map-empty p { margin: 0; font-size: 14px; }
+
+/* Pins: a dot in the category's solid color with a white rim (white text on every solid
+   measures 5.7:1 or more), or a neutral center ringed by each category's share. */
+.leaflet-marker-icon.map-marker { background: none; border: 0; }
+.map-marker-face {
+  --pin: var(--cat-other-solid);
+  box-sizing: border-box; display: grid; place-items: center; width: 100%; height: 100%;
+  border: 2px solid #fff; border-radius: 50%; background: var(--pin);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); color: #fff; font: 700 12px/1 var(--font);
+  transition: transform var(--quick) var(--ease);
+}
+.map-marker-career .map-marker-face { --pin: var(--cat-career-solid); }
+.map-marker-academic .map-marker-face { --pin: var(--cat-academic-solid); }
+.map-marker-social .map-marker-face { --pin: var(--cat-social-solid); }
+.map-marker-arts .map-marker-face { --pin: var(--cat-arts-solid); }
+.map-marker-wellness .map-marker-face { --pin: var(--cat-wellness-solid); }
+.map-marker-community .map-marker-face { --pin: var(--cat-community-solid); }
+.map-marker-mixed .map-marker-face {
+  border: 3px solid transparent;
+  background: linear-gradient(#2b2f36, #2b2f36) padding-box, var(--pin-ring) border-box;
+  box-shadow: 0 0 0 1.5px #fff, 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+/* Several places on one pin: a soft halo in the pin's color says "more in here". */
+.map-marker-group .map-marker-face { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.55), 0 0 0 5px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.45); }
+.map-marker-group.map-marker-mixed .map-marker-face { box-shadow: 0 0 0 1.5px #fff, 0 0 0 5px rgba(255, 255, 255, 0.55), 0 0 0 6px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.45); }
+.leaflet-marker-icon.map-marker:hover .map-marker-face { transform: scale(1.12); }
+.leaflet-marker-icon.map-marker:focus { outline: none; }
+.leaflet-marker-icon.map-marker:focus-visible .map-marker-face { box-shadow: 0 0 0 3px var(--focus), 0 1px 6px rgba(0, 0, 0, 0.45); }
+
+/* Popups: the page's surface instead of Leaflet's white card. */
+.map-pop-wrap .leaflet-popup-content-wrapper {
+  padding: 0; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-pop);
+}
+.map-pop-wrap .leaflet-popup-tip { background: var(--surface); box-shadow: none; }
+.map-pop-wrap .leaflet-popup-content { margin: 12px 12px 10px; font: 14px/1.35 var(--font); }
+.map-pop-wrap a.leaflet-popup-close-button { top: 6px; right: 6px; width: 28px; height: 28px; font: 20px/26px var(--font); color: var(--muted); }
+.map-pop-wrap a.leaflet-popup-close-button:hover { color: var(--text); }
+/* The place's name wraps clear of the × (28px at 6px from the edge, the content 12px in):
+   its own padding, so Leaflet's width measuring (white-space: nowrap) counts it too. */
+.map-pop-place { margin: 0 0 6px; padding-right: 30px; font-size: 13px; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
+/* Touch screens: the × is a fingertip wide, the look unchanged. */
+@media (pointer: coarse) {
+  .map-pop-wrap a.leaflet-popup-close-button::after { content: ""; position: absolute; inset: -8px; }
+}
+.map-pop-list { margin: 0 -6px; padding: 0; list-style: none; }
+.map-pop-list-all { max-height: 240px; overflow-y: auto; overscroll-behavior: contain; }
+.map-pop-event {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: start; gap: 10px;
+  width: 100%; padding: 6px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer;
+}
+.map-pop-event:hover { background: var(--surface-hover); }
+.map-pop-event:hover .map-pop-title { text-decoration: underline; text-underline-offset: 2px; }
+/* The event's art (art.js artTileHtml, styles.css .art): a small square, as on the list. */
+.map-pop-art { display: block; width: 36px; height: 36px; border-radius: 7px; }
+.map-pop-text { display: grid; gap: 2px; min-width: 0; }
+.map-pop-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.map-pop-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.map-pop-more {
+  margin: 4px 0 0; padding: 6px 0; border: 0; background: none;
+  color: var(--accent-text); font: 600 13px var(--font); cursor: pointer;
+}
+.map-pop-more:hover { text-decoration: underline; }
+
+/* What is not on the map: a small list in a sheet. */
+.map-list-group + .map-list-group { margin-top: 20px; }
+.map-list { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+.map-list-item {
+  display: grid; gap: 2px; width: 100%; min-height: 44px; padding: 8px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); text-align: left; font: inherit;
+}
+.map-list-item:hover { background: var(--surface-hover); }
+.map-list-when, .map-list-where { font-size: 12px; color: var(--muted); }
+.map-list-title { font-size: 14px; font-weight: 600; }

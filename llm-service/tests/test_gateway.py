@@ -5,12 +5,16 @@ proxy mode is exercised with the upstream module monkeypatched. That is
 deliberate -- CI must never need a secret, and a test suite that calls a real
 model is neither fast nor deterministic.
 """
+import asyncio
 import importlib
 import json
+import logging
 import math
 import sys
+import threading
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -450,6 +454,112 @@ def test_rate_limit_can_be_disabled(monkeypatch):
     client, _ = build_client(monkeypatch, RATE_LIMIT_PER_MIN=0)
     for _ in range(10):
         assert client.post("/v1/embeddings", json={"input": "x"}).status_code == 200
+
+
+def test_concurrent_requests_never_share_the_last_slot(monkeypatch):
+    """Requests run at the same time now (the model calls are in the threadpool), so
+    the window's check and append happen under a lock: exactly `limit` get through."""
+    _, main = build_client(monkeypatch, RATE_LIMIT_PER_MIN=5)
+    start = threading.Barrier(20)
+    outcomes = []
+
+    def caller():
+        start.wait()
+        try:
+            main._check_rate_limit("shared")
+            outcomes.append("ok")
+        except main.HTTPException as exc:
+            outcomes.append(exc.status_code)
+
+    threads = [threading.Thread(target=caller) for _ in range(20)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert outcomes.count("ok") == 5 and outcomes.count(429) == 15
+
+
+# --------------------------------------------------------------------------
+# The event loop stays free during a model call
+# --------------------------------------------------------------------------
+
+def test_a_slow_model_call_does_not_block_health_or_other_calls(monkeypatch):
+    """The upstream call is blocking httpx. Run on the event loop it froze every other
+    request, /health included, for as long as the model took; in the threadpool the
+    loop keeps answering."""
+    _, main = build_client(
+        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+    )
+    release = threading.Event()
+
+    def slow_chat(messages, **kwargs):
+        release.wait(10)
+        return "hello", _usage()
+
+    def quick_embed(inputs, **kwargs):
+        return [[1.0] + [0.0] * 767 for _ in inputs], {"prompt_tokens": 0, "total_tokens": 0}
+
+    monkeypatch.setattr(main.upstream, "chat", slow_chat)
+    monkeypatch.setattr(main.upstream, "embed", quick_embed)
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=main.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://gateway") as gateway:
+            chat = asyncio.create_task(gateway.post(
+                "/v1/chat/completions", json={"messages": [{"role": "user", "content": "hi"}]}))
+            await asyncio.sleep(0.1)  # the chat call is now waiting in its thread
+            health = await asyncio.wait_for(gateway.get("/health"), timeout=3)
+            embedded = await asyncio.wait_for(
+                gateway.post("/v1/embeddings", json={"input": "x"}), timeout=3)
+            assert health.status_code == 200 and embedded.status_code == 200
+            assert not chat.done(), "the slow call is still running"
+            release.set()
+            assert (await chat).status_code == 200
+
+    asyncio.run(scenario())
+
+
+# --------------------------------------------------------------------------
+# Logs: where a reply failed, never what it said
+# --------------------------------------------------------------------------
+
+def test_the_retry_log_names_paths_and_keywords_not_values(monkeypatch, caplog):
+    client, main = build_client(
+        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+    )
+    secret = "my-private-question-text"
+    bad = json.dumps({"ticket_id": secret, "severity": secret, "opened_at": "2026-10-12T09:00:00+00:00"})
+    good = json.dumps({"ticket_id": "abc", "severity": "low", "opened_at": "2026-10-12T09:00:00+00:00"})
+    replies = iter([bad, good])
+    sent = []
+
+    def chat(messages, **kwargs):
+        sent.append(messages)
+        return next(replies), _usage()
+
+    monkeypatch.setattr(main.upstream, "chat", chat)
+    caplog.set_level(logging.INFO, logger="llm-service")
+    assert client.post("/v1/chat/completions", json=JSON_REQUEST).status_code == 200
+
+    logged = "\n".join(r.getMessage() for r in caplog.records)
+    assert "severity (enum)" in logged
+    assert secret not in logged
+    # The model itself is still told what was wrong, value and all.
+    assert secret in sent[1][-1]["content"] and "severity" in sent[1][-1]["content"]
+
+
+def test_only_notable_schema_drops_are_logged(monkeypatch, caplog):
+    client, main = build_client(
+        monkeypatch, UPSTREAM_BASE_URL="https://example.com/v1beta", UPSTREAM_API_KEY="k"
+    )
+    good = json.dumps({"ticket_id": "abc", "severity": "low", "opened_at": "2026-10-12T09:00:00+00:00"})
+    monkeypatch.setattr(main.upstream, "chat", lambda *a, **k: (good, _usage()))
+    caplog.set_level(logging.INFO, logger="llm-service")
+    client.post("/v1/chat/completions", json=JSON_REQUEST)
+
+    (line,) = [r.getMessage() for r in caplog.records if "schema simplified" in r.getMessage()]
+    assert "minLength" in line and "format=uri" in line
+    assert "additionalProperties" not in line
 
 
 # --------------------------------------------------------------------------

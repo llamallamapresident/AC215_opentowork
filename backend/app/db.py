@@ -16,6 +16,8 @@ migration 0009 creates it.
 What the real version should do: pool connections.
 """
 import os
+import re
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import psycopg
@@ -270,6 +272,18 @@ COALESCE((
 ), false) AS liked
 """
 
+# Not for me, as the feed and Social's friends' plans leave it out: the user's latest
+# signal about the event is a dislike. Only the latest, so undoing Not for me (a like or
+# skip after it) brings the event back. A WHERE clause on `e`.
+NOT_DISLIKED = """
+COALESCE((
+    SELECT i.action FROM interactions i
+    WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+    ORDER BY i.created_at DESC, i.id DESC
+    LIMIT 1
+), '') <> 'dislike'
+"""
+
 # Feed filters. Within one kind the slugs are OR (any of them); kinds are AND.
 TAG_FILTER_KINDS = (("category", "categories"), ("subcategory", "subcategories"), ("general", "general_tags"))
 
@@ -285,6 +299,171 @@ def _tag_filter_sql(filters: dict) -> tuple[str, dict]:
             )
             params[key] = slugs
     return " ".join(clauses), params
+
+
+# -- one card per event: twins ---------------------------------------------------------
+#
+# Sources list some events twice: the Gazette's calendar repeats other schools' events,
+# and a few sources list one event under two ids (a single and a series row). On the dev
+# data (2026-11-18) about ten pairs among ~270 upcoming events, e.g. "AI & Political
+# Freedom" from SEAS and the Gazette, "Ashes and Diamonds" twice from the Gazette, "Social
+# Media on Trial: ..." and "Petrie-Flom Center: Social Media on Trial - ...". Each list of
+# cards shows one copy of such an event: `twins` finds the groups, and every card query
+# below leaves out the copies it drops. Ingest still stores both (the extractor's dedupe
+# works within one run only); this is the read side.
+#
+# Two listings are twins when they start at the same moment (listings carry whole
+# minutes) and their titles say the same thing (`same_listing`). Which copy a list shows (`_keep_order`): the one the user decided
+# on (saved, hearted, then turned down), so their decision is on the card they see and a
+# Not for me on either copy hides both; else the more specific source over an aggregator
+# (AGGREGATOR_SOURCES); else the lowest id.
+
+# Sources that repeat other sources' events: their copy is the less specific one.
+AGGREGATOR_SOURCES = frozenset({"harvard_gazette"})
+# A shorter title inside a longer one ("Entrepreneurship Conference 2026" in "...2026 at
+# Harvard Business School") makes twins only when it has this many words and characters,
+# so a bare "Tour" never swallows "Tour of Houghton Library".
+TWIN_MIN_WORDS = 3
+TWIN_MIN_CHARS = 15
+# Or when the two titles share this share of their words (Jaccard), each having at least
+# TWIN_JACCARD_WORDS: "Harvard Climate and Sustainability Expo" and "... Career Expo" (5/6).
+TWIN_JACCARD = 0.8
+TWIN_JACCARD_WORDS = 4
+
+_TITLE_WORD = re.compile(r"[^\W_]+")
+
+
+def title_words(title: str | None) -> tuple[str, ...]:
+    """A title as its words, for comparing listings: case, punctuation and "&" aside."""
+    return tuple(_TITLE_WORD.findall((title or "").casefold().replace("&", " and ")))
+
+
+def _contains(longer: tuple[str, ...], shorter: tuple[str, ...]) -> bool:
+    n = len(shorter)
+    return any(longer[i:i + n] == shorter for i in range(len(longer) - n + 1))
+
+
+def same_listing(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
+    """Whether two titles (title_words) name the same event, given that they start in
+    the same minute: equal; or one runs inside the other (an organizer's name or a
+    speaker added); or nearly the same words."""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    shorter, longer = sorted((a, b), key=len)
+    if len(shorter) >= TWIN_MIN_WORDS and len(" ".join(shorter)) >= TWIN_MIN_CHARS and _contains(longer, shorter):
+        return True
+    sa, sb = set(a), set(b)
+    return min(len(sa), len(sb)) >= TWIN_JACCARD_WORDS and len(sa & sb) / len(sa | sb) >= TWIN_JACCARD
+
+
+def twin_groups(rows) -> list[list[dict]]:
+    """The groups of twins among rows that carry `id`, `title` and `start_time` (each
+    group two or more rows, in the order given). Compared among rows that start at the
+    same moment only: listings carry whole minutes, so that is the same start minute,
+    and events made in code a few microseconds apart (tests) are never twins."""
+    by_minute: dict = {}
+    for row in rows:
+        by_minute.setdefault(row["start_time"], []).append(row)
+    groups = []
+    for bucket in by_minute.values():
+        if len(bucket) < 2:
+            continue
+        words = [title_words(r["title"]) for r in bucket]
+        parent = list(range(len(bucket)))
+
+        def root(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+
+        for i in range(len(bucket)):
+            for j in range(i + 1, len(bucket)):
+                if same_listing(words[i], words[j]):
+                    parent[root(j)] = root(i)
+        members: dict[int, list[dict]] = {}
+        for i, row in enumerate(bucket):
+            members.setdefault(root(i), []).append(row)
+        groups += [m for m in members.values() if len(m) > 1]
+    return groups
+
+
+def _decided(row: dict) -> bool:
+    return (row.get("rsvp_status") or "none") != "none" or bool(row.get("liked"))
+
+
+def _keep_order(row: dict) -> tuple:
+    """Sort key: the copy a list shows first. Saved or hearted, then turned down, then
+    a specific source before an aggregator, then the lowest id."""
+    return (not _decided(row), not row.get("disliked"), row.get("source_id") in AGGREGATOR_SOURCES, row["id"])
+
+
+def distinct_cards(rows: list[dict]) -> list[dict]:
+    """The same rule over rows already fetched (each with `id`, `title`, `start_time`,
+    `source_id` and the user's `rsvp_status`/`liked`/`disliked` where known): one per
+    group of twins, order kept."""
+    drop = set()
+    for group in twin_groups(rows):
+        keep = min(group, key=_keep_order)
+        drop |= {id(r) for r in group if r is not keep}
+    return [r for r in rows if id(r) not in drop]
+
+
+@dataclass
+class Twins:
+    """The twins among the upcoming, visible events, as one user sees them."""
+    kept: dict[int, int] = field(default_factory=dict)          # each dropped copy -> the copy shown instead
+    decided: dict[int, dict] = field(default_factory=dict)      # a decided copy -> its rsvp_status, liked, disliked
+
+    @property
+    def dropped(self) -> list[int]:
+        return sorted(self.kept)
+
+
+TWIN_CANDIDATES_SQL = f"""
+SELECT e.id, e.source_id, e.title, e.start_time
+FROM events_effective e
+WHERE {{upcoming}} AND {VISIBLE} {{where_tags}}
+"""
+# The user's own state on a few events, as the card queries word it (rsvp_status, liked)
+# plus `disliked` (NOT_DISLIKED's test).
+TWIN_DECISIONS_SQL = """
+SELECT e.id, COALESCE(r.status, 'none') AS rsvp_status,
+       COALESCE(li.action = 'like', false) AS liked, COALESCE(li.action = 'dislike', false) AS disliked
+FROM unnest(%(ids)s::int[]) AS e(id)
+LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
+LEFT JOIN LATERAL (
+    SELECT i.action FROM interactions i
+    WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+    ORDER BY i.created_at DESC, i.id DESC
+    LIMIT 1
+) li ON true
+"""
+
+
+def twins(conn, user_id: int, *, where_tags: str = "", params: dict | None = None) -> Twins:
+    """The twin groups among the upcoming, visible events (narrowed by a feed filter's
+    `where_tags` and its `params`, so a filtered list compares the copies it can show),
+    and which copy of each this user is shown (_keep_order). Two small queries: every
+    candidate's title and start, then the user's decisions on the few in a group."""
+    rows = conn.execute(TWIN_CANDIDATES_SQL.format(upcoming=UPCOMING, where_tags=where_tags), params or {}).fetchall()
+    groups = twin_groups(rows)
+    out = Twins()
+    if not groups:
+        return out
+    ids = [r["id"] for g in groups for r in g]
+    state = {r["id"]: r for r in conn.execute(TWIN_DECISIONS_SQL, {"ids": ids, "user_id": user_id})}
+    for group in groups:
+        group = [{**r, **state.get(r["id"], {})} for r in group]
+        keep = min(group, key=_keep_order)
+        for r in group:
+            if r is not keep:
+                out.kept[r["id"]] = keep["id"]
+            if _decided(r) or r.get("disliked"):
+                out.decided[r["id"]] = {k: r[k] for k in ("rsvp_status", "liked", "disliked")}
+    return out
 
 
 # The keyset predicate for paging the soonest-first feed. (start_time, id) is compared
@@ -304,8 +483,13 @@ def feed_rows(conn, user_id: int, *, limit: int | None = None, after: tuple | No
     With `limit`, one page: the rows after `after`, the (start_time, id) of the last row
     the caller already has, fetching one beyond `limit` so the caller can tell whether
     another page exists without a second COUNT query. Without it, every row: the ranked
-    feed scores the whole candidate list (app/ranking.py)."""
+    feed scores the whole candidate list (app/ranking.py).
+
+    One copy of an event listed twice (`twins`): the copy the user decided on, else the
+    more specific source, else the lowest id. The twins are found over every candidate
+    the filters allow, not this page, so paging never shows both copies."""
     where_tags, params = _tag_filter_sql(filters)
+    params["twins"] = twins(conn, user_id, where_tags=where_tags, params=params).dropped
     page = ""
     if after is not None:
         page += AFTER_CURSOR
@@ -321,15 +505,7 @@ def feed_rows(conn, user_id: int, *, limit: int | None = None, after: tuple | No
     {CARD_TAGS_JOIN}
     {CARD_GOING_COUNT_JOIN}
     {CARD_FRIENDS_JOIN}
-    WHERE {UPCOMING} AND {VISIBLE}
-      -- Hidden while the user's latest signal about it is a dislike, so undoing Not for
-      -- me (a like or skip after it) brings it back.
-      AND COALESCE((
-          SELECT i.action FROM interactions i
-          WHERE i.user_id = %(user_id)s AND i.event_id = e.id
-          ORDER BY i.created_at DESC, i.id DESC
-          LIMIT 1
-      ), '') <> 'dislike'
+    WHERE {UPCOMING} AND {VISIBLE} AND {NOT_DISLIKED} AND NOT (e.id = ANY(%(twins)s))
       {where_tags}
       {page}
     ORDER BY e.start_time, e.id
@@ -341,7 +517,7 @@ def feed_rows(conn, user_id: int, *, limit: int | None = None, after: tuple | No
 
 
 # A saved event stays on the list even if an admin later marks it a duplicate
-# (the user chose that row); a hidden one does not.
+# (the user chose that row); a hidden one does not. One of two twins saved alike.
 MY_RSVPS_SQL = f"""
 SELECT e.*, r.status AS rsvp_status, {CARD_TAGS_COLUMNS}, {CARD_FRIENDS_COLUMN}, {LIKED}
 FROM rsvps r
@@ -349,15 +525,17 @@ JOIN events_effective e ON e.id = r.event_id
 {CARD_TAGS_JOIN}
 {CARD_GOING_COUNT_JOIN}
 {CARD_FRIENDS_JOIN}
-WHERE r.user_id = %(user_id)s AND {UPCOMING} AND NOT e.hidden
+WHERE r.user_id = %(user_id)s AND {UPCOMING} AND NOT e.hidden AND NOT (e.id = ANY(%(twins)s))
 ORDER BY e.start_time, e.id
 """
 
 
 def my_rsvp_rows(conn, user_id: int) -> list[dict]:
-    """This user's saved events that are not over yet, both statuses, soonest first."""
+    """This user's saved events that are not over yet, both statuses, soonest first: one
+    copy of an event listed twice (`twins`)."""
     return conn.execute(
-        MY_RSVPS_SQL, {"user_id": user_id, "friend_ids": friend_ids(conn, user_id)}
+        MY_RSVPS_SQL, {"user_id": user_id, "friend_ids": friend_ids(conn, user_id),
+                       "twins": twins(conn, user_id).dropped}
     ).fetchall()
 
 
@@ -375,6 +553,137 @@ def set_rsvp(conn, user_id: int, event_id: int, status: str) -> None:
 def delete_rsvp(conn, user_id: int, event_id: int) -> None:
     """Remove an event from the user's list. Not an error if it was not there."""
     conn.execute("DELETE FROM rsvps WHERE user_id = %s AND event_id = %s", (user_id, event_id))
+
+
+# -- cards by id, and Social's plans ------------------------------------------------
+#
+# The same card as feed_rows builds (the event as users see it, the caller's
+# `rsvp_status` and `liked`, the tags, the headcount, the friends going), for queries
+# that pick their rows some other way. Shared rather than copied, because a copied card
+# query drifts: friends_going once went missing from cards that way.
+CARD_COLUMNS = f"e.*, COALESCE(r.status, 'none') AS rsvp_status, {CARD_TAGS_COLUMNS}, {CARD_FRIENDS_COLUMN}, {LIKED}"
+CARD_FROM = f"""
+FROM events_effective e
+LEFT JOIN rsvps r ON r.event_id = e.id AND r.user_id = %(user_id)s
+{CARD_TAGS_JOIN}
+{CARD_GOING_COUNT_JOIN}
+{CARD_FRIENDS_JOIN}
+"""
+
+# Not for me: the user's latest signal about the event is a dislike, which is what the
+# feed leaves out. cards_for keeps those rows and says so instead, for callers holding
+# ids from earlier (a stored daily pick) that must drop what the user turned down since.
+DISLIKED = """
+COALESCE((
+    SELECT i.action = 'dislike' FROM interactions i
+    WHERE i.user_id = %(user_id)s AND i.event_id = e.id
+    ORDER BY i.created_at DESC, i.id DESC
+    LIMIT 1
+), false) AS disliked
+"""
+
+CARDS_FOR_SQL = f"""
+SELECT {CARD_COLUMNS}, {DISLIKED}
+{CARD_FROM}
+WHERE e.id = ANY(%(ids)s) AND {UPCOMING} AND {VISIBLE}
+"""
+
+
+def cards_for(conn, user_id: int, ids) -> list[dict]:
+    """The card rows for these event ids, for this user: feed_rows' columns (`tags_json`,
+    `keywords_json`, `going_count`, `friends_going_json`, `rsvp_status`, `liked`) plus
+    `disliked`. Only events still upcoming and visible; ids that are unknown, over, hidden
+    or a duplicate are dropped. In the order given, each id once.
+
+    Twins (`twins`): of two ids for one event only the copy the lists show is returned
+    (the first given when neither is). A copy whose twin carries the user's decision and
+    has none of its own is marked with that decision (`rsvp_status`, `liked`, `disliked`)
+    and `twin_of`, the twin's id, so a caller that drops decided events drops it too.
+
+    For callers that hold ids from earlier, like the events an answer showed or today's
+    stored picks: one query, and cards built exactly as the feed builds them."""
+    order = list(dict.fromkeys(int(i) for i in ids))
+    if not order:
+        return []
+    rows = conn.execute(
+        CARDS_FOR_SQL, {"user_id": user_id, "ids": order, "friend_ids": friend_ids(conn, user_id)}
+    ).fetchall()
+    by_id = {r["id"]: r for r in rows}
+    found = [i for i in order if i in by_id]
+    pairs = twins(conn, user_id)
+    out, shown = [], set()
+    for i in found:
+        kept = pairs.kept.get(i, i)   # every copy of one event maps to the same kept copy
+        if kept in shown or (kept != i and kept in by_id):
+            continue
+        shown.add(kept)
+        row = by_id[i]
+        twin = pairs.decided.get(kept) if kept != i else None
+        if twin and i not in pairs.decided:
+            row = {**row, **twin, "twin_of": kept}
+        out.append(row)
+    return out
+
+
+# The caller's own plans: upcoming events they saved (going or interested) or hearted
+# (their latest signal about it is still a like, so a heart taken back leaves). The
+# inner query reads only events the user ever saved or liked; the outer one keeps those
+# still saved or still hearted, using the card's own `liked`, so "hearted" means one
+# thing everywhere. Visibility as GET /me/rsvps (MY_RSVPS_SQL): hiding removes an event, an
+# admin's duplicate mark does not, because the user chose that row.
+MY_PLANS_SQL = f"""
+SELECT * FROM (
+    SELECT {CARD_COLUMNS}
+    {CARD_FROM}
+    WHERE e.id IN (SELECT event_id FROM rsvps WHERE user_id = %(user_id)s
+                   UNION
+                   SELECT event_id FROM interactions WHERE user_id = %(user_id)s AND action = 'like')
+      AND {UPCOMING} AND NOT e.hidden AND NOT (e.id = ANY(%(twins)s))
+) plans
+WHERE plans.rsvp_status <> 'none' OR plans.liked
+ORDER BY plans.start_time, plans.id
+"""
+
+
+def my_plan_rows(conn, user_id: int) -> list[dict]:
+    """GET /me/plans: this user's saved and hearted events that are not over yet, soonest
+    first. One copy of an event listed twice (`twins`), the one they decided on."""
+    return conn.execute(
+        MY_PLANS_SQL, {"user_id": user_id, "friend_ids": friend_ids(conn, user_id),
+                       "twins": twins(conn, user_id).dropped}
+    ).fetchall()
+
+
+# Upcoming, visible events at least one accepted friend is going to. `going` only, the
+# one RSVP friends already see on cards (CARD_FRIENDS_JOIN): a friend's Maybe and hearts
+# stay private. Each card carries the caller's own state, like any other card. An event
+# the caller turned down (Not for me) is left out exactly as the feed leaves it out, so
+# Social never shows again after a reload what the user dismissed.
+FRIEND_PLANS_SQL = f"""
+SELECT {CARD_COLUMNS}
+{CARD_FROM}
+WHERE e.id IN (SELECT event_id FROM rsvps WHERE status = 'going' AND user_id = ANY(%(friend_ids)s))
+  AND {UPCOMING} AND {VISIBLE} AND {NOT_DISLIKED}
+ORDER BY e.start_time, e.id
+"""
+
+
+def friend_plan_rows(conn, user_id: int) -> list[dict]:
+    """GET /friends/plans: what this user's friends are going to, soonest first, minus what
+    this user last marked Not for me. Nothing without friends; a user is never their own
+    friend (friendships pairs two ids).
+
+    Twins (`twins`): a copy is left out when the copy the lists show is also here, or
+    carries the user's own decision (their plans list it, or they turned it down). A
+    friend's plan on a copy the feed does not show stays: it is the only one here."""
+    friends = friend_ids(conn, user_id)
+    if not friends:
+        return []
+    rows = conn.execute(FRIEND_PLANS_SQL, {"user_id": user_id, "friend_ids": friends}).fetchall()
+    pairs = twins(conn, user_id)
+    here = {r["id"] for r in rows}
+    return [r for r in rows
+            if (kept := pairs.kept.get(r["id"])) is None or not (kept in here or kept in pairs.decided)]
 
 
 # -- events as admins see them -----------------------------------------------
@@ -617,6 +926,19 @@ def list_requests(conn, me: int) -> list[dict]:
         """,
         {"me": me},
     ).fetchall()
+
+
+def incoming_request_count(conn, me: int) -> int:
+    """How many pending requests are waiting on this user, ones the other side sent: the
+    Social tab's badge. Their own unanswered requests are not something they can act on."""
+    row = conn.execute(
+        """
+        SELECT count(*) AS n FROM friendships
+        WHERE status = 'pending' AND requested_by <> %(me)s AND %(me)s IN (user_lo, user_hi)
+        """,
+        {"me": me},
+    ).fetchone()
+    return int(row["n"])
 
 
 def search_users(conn, me: int, query: str, limit: int = 20) -> list[dict]:
