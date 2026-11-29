@@ -1,0 +1,88 @@
+name: e2e
+
+# System tests: the whole stack started the way a developer starts it (docker compose), then
+# driven through its API and a real browser (Playwright, e2e/). Also builds every service's
+# image, so a Dockerfile that no longer builds fails here, not on deploy day.
+on:
+  push:
+  pull_request:
+
+jobs:
+  system-tests:
+    name: System tests (compose + Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # The services the website needs. No Google credentials here, so llm-service runs in
+      # stub mode and the assistant answers "no_model" (by word match), as on a fresh clone.
+      # The extractor and nightly one-shots are left out: the tests post their own events.
+      - name: Build and start the stack
+        env:
+          GIT_COMMIT: ${{ github.sha }}
+        run: docker compose up -d --build --wait postgres backend llm-service frontend
+
+      - name: Wait for the website
+        run: |
+          for _ in $(seq 1 30); do
+            curl -fsS http://localhost:5173/ >/dev/null && exit 0
+            sleep 2
+          done
+          echo "the frontend did not answer on :5173"; exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install Playwright
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run the system tests
+        working-directory: e2e
+        env:
+          CI: "true"
+        run: npx playwright test
+
+      - name: Report the results in the run summary
+        if: always()
+        working-directory: e2e
+        run: |
+          node -e '
+            const fs = require("fs")
+            if (!fs.existsSync("test-results/junit.xml")) process.exit(0)
+            const x = fs.readFileSync("test-results/junit.xml", "utf8")
+            const n = (k) => Number((x.match(new RegExp(`<testsuites[^>]*\\b${k}="(\\d+)"`)) || [])[1] || 0)
+            console.log(`## System tests\n\n${n("tests")} tests, ${n("failures")} failed, ${n("skipped")} skipped (desktop and phone sizes)`)
+          ' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose logs --no-color backend llm-service frontend | tail -300
+
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
+
+  build-images:
+    name: Build every service image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose build
+        run: docker compose build
