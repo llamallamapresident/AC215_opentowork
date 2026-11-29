@@ -11,7 +11,30 @@
 
 Yardbird scrapes event listings from websites, uses an LLM to turn the raw pages into clean event records, classifies them, and shows each user a personalized feed they can like, dislike, skip, and RSVP to, plus an assistant that answers questions with events and offers a few picks a day. AC215 course project; the repository keeps its original name, `opentowork`.
 
-**Current state (Milestone 3):** the app is deployed on GKE and the feed is personalized: a recommender ranks every card and says why, an engagement model learns from what people read and pass over, and Scout picks a few events a day from a short questionnaire. The recommender's training and evaluation run as a Vertex AI pipeline and are tracked in Weights & Biases, and the backend writes structured request logs to Cloud Logging. [Milestone 3](#milestone-3) below lists what changed since Milestone 2 and how to run each part; the full write-up is [`docs/milestone3/README.md`](docs/milestone3/README.md), and the Milestone 2 write-up is [`docs/milestone2/README.md`](docs/milestone2/README.md).
+**Current state (Milestone 4):** the full application runs locally with one command (`docker compose up --build`: website at http://localhost:5173, API at http://localhost:8000, no keys needed) and every commit is built, linted and tested in CI: unit and integration tests in every service, Playwright system tests against the whole stack in a browser, and backend coverage of 96% (CI fails under 50%). The design document (UI, architecture, data flow, sequence, API, code organization) is [`docs/milestone4/README.md`](docs/milestone4/README.md) and the test documentation [`docs/testing.md`](docs/testing.md). Milestone 3 (training on Vertex AI, W&B, the pipeline, GKE, monitoring) is [below](#milestone-3) and in [`docs/milestone3/README.md`](docs/milestone3/README.md); Milestone 2 in [`docs/milestone2/README.md`](docs/milestone2/README.md).
+
+---
+
+## Milestone 4
+
+The design document is [`docs/milestone4/README.md`](docs/milestone4/README.md): the user
+interface (wireframes, screens, primary flows), solution and technical architecture, the data
+flow and a sequence diagram, the API contract summary and the code organization. Testing is
+documented in [`docs/testing.md`](docs/testing.md).
+
+| Milestone 4 asks for | What we have | Where |
+|---|---|---|
+| App design and code organization | Frontend, backend and data science in separate projects that meet only through `contracts/` | [`docs/milestone4/README.md`](docs/milestone4/README.md) |
+| APIs and a frontend, end to end | FastAPI (42 operations, `contracts/openapi.yaml`) and the React app: Discover, Catalog with a map, Social, Chat (the assistant, with event cards as its sources), Saved; loading, empty and error states throughout | `backend/`, `frontend/`, [screens](docs/milestone4/README.md#screens) |
+| Containerized, one command | `docker compose up --build`; no `.env` or keys needed (the model gateway falls back to stub mode) | [Quick start](#quick-start) |
+| CI: build and lint | `vite build`, every Docker image, `uv sync --frozen` per service; ruff over all Python, ESLint over the frontend, Redocly over the API spec | `.github/workflows/` |
+| Unit, integration, system tests | ~1,360 tests: pytest in every Python service (the backend's against a real Postgres), Vitest for the frontend, Playwright for the whole stack (API and browser, desktop and phone) | [`docs/testing.md`](docs/testing.md) |
+| Coverage of at least 50% | Backend 96%, enforced in CI and reported in each run's summary; frontend 77% | `backend.yml`, `frontend.yml` |
+
+```bash
+docker compose up -d --build --wait postgres backend llm-service frontend
+cd e2e && npm ci && npx playwright install chromium && npx playwright test   # the system tests
+```
 
 ---
 
@@ -217,15 +240,19 @@ opentowork/
 ├── recommender/          the ranking math (Pecking Order, the engagement model), a pure package; DESIGN.md, PLAN.md
 ├── synthetic/            simulated users with known tastes, run against the recommender to measure it; W&B tracking
 ├── pipelines/            Vertex AI pipeline definitions: the recommender's simulate, evaluate and publish
-├── crawler/              README only: will discover event pages and emit targets.json
+├── crawler/              finds new event listings every two weeks and proposes them as sources
+├── e2e/                  Playwright system tests: the whole stack through its API and a browser
 ├── k8s/                  Kubernetes manifests, one per service, and the GKE deploy script
 ├── docs/decisions/       numbered decision records (LLM serving, tagging, RAG, Vertex AI, retrieval, engagement signals, reasons)
 ├── docs/data-versioning.md   which data version each container uses, and how to trace a row to its run
 ├── docs/monitoring.md    what is logged and monitored, and where to look
 ├── docs/milestone2/      the Milestone 2 write-up with run logs and the retrieval example
 ├── docs/milestone3/      the Milestone 3 write-up: training, the pipeline, deployment, monitoring, the API
+├── docs/milestone4/      the Milestone 4 design document: UI, architecture, data flow, sequence, API, code organization
+├── docs/testing.md       how everything is tested, and how to run each suite
 ├── assets/logo/          brand assets (mark, wordmark, icon)
-├── .github/workflows/    contracts, backend (with Postgres), extractor, llm-service, recommender, synthetic and pipelines checks
+├── .github/workflows/    lint (ruff), frontend (ESLint, Vitest, build), backend (Postgres, coverage), e2e (compose + Playwright, image builds), contracts, and each service's tests
+├── ruff.toml             the Python lint rules for every service
 ├── docker-compose.yml    the whole stack for local development
 ├── CLAUDE.md             project context, conventions, stub-vs-real list
 └── README.md             this file
@@ -273,7 +300,7 @@ cd extractor   && cp .env.example .env && uv sync && uv run python main.py
 cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 ```
 
-**Tests.** `uv run pytest` in `backend/` (against `docker compose up -d postgres`), `extractor/`, `llm-service/`, `recommender/`, `synthetic/` and `pipelines/`; `npm test` in `frontend/`. The same suites run in CI.
+**Tests.** `uv run pytest` in `backend/` (against `docker compose up -d postgres`; `--cov` for coverage), `extractor/`, `llm-service/`, `recommender/`, `crawler/`, `synthetic/` and `pipelines/`; `npm test`, `npm run lint` and `npm run coverage` in `frontend/`; `npx playwright test` in `e2e/` against a running stack; `uvx ruff@0.17.6 check .` at the root. The same suites run in CI. Details: [`docs/testing.md`](docs/testing.md).
 
 **Training, the pipeline, deploying and monitoring** are under [Milestone 3](#milestone-3) above.
 
