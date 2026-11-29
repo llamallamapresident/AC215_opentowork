@@ -49,6 +49,28 @@ jobs:
         working-directory: backend
         run: uv run alembic upgrade head
 
-      - name: Run tests
+      # Unit and integration tests (routes through FastAPI's TestClient against this
+      # Postgres, the gateway faked), with coverage of app/. Fails under 50%
+      # (pyproject.toml [tool.coverage.report]).
+      - name: Run tests with coverage
         working-directory: backend
-        run: uv run pytest -q
+        run: uv run pytest -q --cov --cov-report=term --cov-report=xml --cov-report=html --junitxml=test-results.xml
+
+      - name: Report coverage in the run summary
+        if: always()
+        working-directory: backend
+        run: |
+          {
+            echo "## Backend coverage"
+            uv run coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the coverage report and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: |
+            backend/htmlcov/
+            backend/coverage.xml
+            backend/test-results.xml
