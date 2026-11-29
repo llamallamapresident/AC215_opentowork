@@ -120,6 +120,7 @@ cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 
 ## Conventions
 
+- Every component folder (frontend, backend, llm-service, extractor, crawler, recommender, synthetic, pipelines, contracts, e2e, k8s) has a README with the same parts: what it is, running it, how it's organized, configuration, tests, its container (Milestone 3 feedback: keep the documentation consistent). The root README's Components table links them all; a new component gets one in the same PR.
 - Timestamps are ISO 8601 with an explicit offset. Postgres columns are `TIMESTAMPTZ`.
 - `(source_id, external_id)` identifies an event; ingest upserts on it. The upsert only writes the scraped columns: `hidden`, `duplicate_of`, and `admin_overrides` belong to admins and survive every run. Anything shown to a user reads from the `events_effective` view, never from `events` directly.
 - Admin routes answer 403, never 401, to a signed-in non-admin: the frontend signs the user out on any 401.

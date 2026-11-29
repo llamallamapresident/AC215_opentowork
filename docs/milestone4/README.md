@@ -304,6 +304,8 @@ k8s/             one manifest per service, CronJobs, Ingress, deploy-gke.sh
 docs/            decisions/, milestone write-ups, testing.md, monitoring.md, data-versioning.md
 ```
 
+Every component folder has a README with the same parts (what it is, running it, how it's organized, configuration, tests, its container), indexed in the root README's [Components](../../README.md#components) table.
+
 Conventions that keep it maintainable: config only from environment variables (each service
 has a `.env.example`), schema changes only as migrations, contract changes only with every
 consumer updated in the same pull request, decisions recorded in `docs/decisions/` (0001 to

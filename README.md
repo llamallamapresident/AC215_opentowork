@@ -260,16 +260,25 @@ opentowork/
 
 Each Python service has a `pyproject.toml` and `uv.lock` (managed with [uv](https://docs.astral.sh/uv/)), a `Dockerfile` that installs from that lock, and a `.env.example` listing the environment variables it reads. The frontend has `package.json` and `package-lock.json`.
 
-## What each service does
+## Components
 
-| Service | Entry | Does now | Still to do |
-|---|---|---|---|
-| **backend** | `backend/app/main.py` | Every route in `contracts/openapi.yaml`: register and login (Argon2, JWTs), ingest with schema validation and upsert, the per-user feed with tag filters, interactions, RSVPs, the taxonomy with counts, the admin area (overrides that survive re-scrapes, hide, duplicates, manual events, sources, users, keywords), the classifier (`python -m app.enrich`), the RAG index (`python -m app.rag`) and the assistant (`POST /ask`, the daily picks at `/me/picks`). Alembic migrations run on container start. | Cursor paging and ranking on `/feed` (MVP: weight by liked sources); a service credential on ingest. |
-| **extractor** | `extractor/main.py` | Reads each target through the best method available (Localist, Trumba or Tribe API, ICS, JSON-LD, or page text through llm-service, every page of a listing plus each event's own page), fixes time zones, dedupes series and cross-source repeats, assigns controlled tags, validates against the schema, posts, and writes a run report with its provenance. See [`extractor/README.md`](extractor/README.md). | Images and emails as inputs; sites that block Python clients. |
-| **frontend** | `frontend/src/App.jsx` | Sign in and a first-run questionnaire, then four destinations: Discover (the swipe deck in the recommender's order), Catalog (every upcoming event as a list or a map, with taxonomy filters), Social (your plans, your friends' and friend requests) and Chat (the assistant), plus the daily picks pop-up, the event panel with the decisions and calendar links, Profile, and the admin pages under `/manage`. A built-in mock of the backend is one build flag away. See [`frontend/README.md`](frontend/README.md). | Paging the ranked feed; the open items in [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md). |
-| **llm-service** | `llm-service/main.py` | A gateway: OpenAI-shaped `POST /v1/chat/completions` and `POST /v1/embeddings` in, Gemini's native API out. Enforces JSON against the caller's schema, pins embeddings to 768 dimensions, owns retries, holds the key. Stub mode without a key, so compose and CI need no secret. See [`docs/decisions/0001-llm-serving.md`](docs/decisions/0001-llm-serving.md). | Chat on self-hosted vLLM (phase 2). |
-| **k8s** | `k8s/README.md` | A manifest per service, CronJobs for the extractor, enricher, embedder and ranker, one Ingress, and `deploy-gke.sh` for GKE Autopilot. | The crawler, when it exists. |
-| **crawler** | `crawler/README.md` | Nothing yet. | Discover event pages and emit them in the `targets.json` format. |
+Every component has its own README with the same parts: what it is, running it, how it's
+organized, configuration, tests, and its container.
+
+| Component | What it is | Container | README | Tests |
+|---|---|---|---|---|
+| **frontend** | The React website: Discover, Catalog (list and map), Social, Chat, Saved, the quiz, Profile, admin | `frontend/Dockerfile` (nginx), :5173 | [`frontend/README.md`](frontend/README.md) | Vitest (`npm test`) |
+| **backend** | The FastAPI API: accounts, the ranked feed, decisions and signals, the assistant, daily picks, friends, admin; also runs the classify, embed and re-rank jobs | `backend/Dockerfile`, :8000 (same image for `enricher`, `embedder`, `ranker`) | [`backend/README.md`](backend/README.md) | pytest against Postgres |
+| **llm-service** | The model gateway: OpenAI-compatible in, Gemini (Vertex AI or AI Studio) out; schemas, retries, cache, stub mode | `llm-service/Dockerfile`, :8001 | [`llm-service/README.md`](llm-service/README.md) | pytest |
+| **extractor** | Reads every source (APIs, feeds, pages through the LLM), normalizes, validates, geocodes, posts to the backend | `extractor/Dockerfile` (one-shot) | [`extractor/README.md`](extractor/README.md) | pytest on saved pages |
+| **crawler** | Finds new event listings every two weeks and proposes them as sources | `crawler/Dockerfile` (`--profile crawl`) | [`crawler/README.md`](crawler/README.md) | pytest |
+| **recommender** | Pecking Order and the engagement model, a pure Python package the backend imports | none (inside the backend image) | [`recommender/README.md`](recommender/README.md) | pytest |
+| **synthetic** | Simulated students that measure the ranking; the pipeline's training step | `synthetic/Dockerfile` (Vertex AI) | [`synthetic/README.md`](synthetic/README.md) | pytest + quick simulation |
+| **pipelines** | Vertex AI Pipelines: train, gate and publish the engagement model; the extractor pipeline | runs the synthetic and extractor images | [`pipelines/README.md`](pipelines/README.md) | pytest |
+| **postgres** | Postgres 17 with pgvector | `pgvector/pgvector:pg17`, :5432 | (schema in `backend/alembic/`) | used by the backend's tests |
+| **contracts** | The agreements: event and profile schemas, taxonomy, `openapi.yaml`, fixtures | none | [`contracts/README.md`](contracts/README.md) | `validate_fixtures.py`, Redocly |
+| **e2e** | System tests: the whole stack through its API and a browser | none (tests the others) | [`e2e/README.md`](e2e/README.md) | Playwright |
+| **k8s** | One manifest per service, CronJobs, the Ingress, `deploy-gke.sh` | the images above, on GKE | [`k8s/README.md`](k8s/README.md) | deployed and checked on GKE (Milestone 3) |
 
 ## Working on it
 
