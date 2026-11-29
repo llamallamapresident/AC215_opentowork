@@ -11,7 +11,15 @@
 
 Yardbird scrapes event listings from websites, uses an LLM to turn the raw pages into clean event records, classifies them, and shows each user a personalized feed they can like, dislike, skip, and RSVP to, plus an assistant that answers questions with events and offers a few picks a day. AC215 course project; the repository keeps its original name, `opentowork`.
 
-**Current state (Milestone 2):** the whole pipeline runs end to end from one command, in containers, against seven real Harvard sources: scrape, extract, classify, embed, serve, and a working web app with sign-in, feed, RSVPs, an admin area and the Ask page. The write-up for the milestone, with run logs and a worked retrieval example, is [`docs/milestone2/README.md`](docs/milestone2/README.md).
+**Current state:** the app runs end to end from one command (`docker compose up --build`: website at http://localhost:5173, API at http://localhost:8000, no keys needed). Students get a feed ranked to their tastes with a reason on every card (Discover and Catalog, with a map), an assistant that answers questions with events (Chat), their own plans (Saved) and their friends' (Social), and a few picks a day. Events come from 15 Harvard calendars, read through their APIs or by Gemini, and a crawler proposes new sources every two weeks.
+
+Each milestone's deliverables live on their own branch:
+
+| Milestone | Branch | Write-up |
+|---|---|---|
+| 2 · A reproducible, containerized pipeline | `main` | [`docs/milestone2/README.md`](docs/milestone2/README.md) |
+| 3 · Training, the Vertex AI pipeline, deployment on GKE, monitoring | [`milestone3`](https://github.com/llamallamapresident/AC215_opentowork/tree/milestone3) | [`docs/milestone3/README.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone3/docs/milestone3/README.md) |
+| 4 · Design and development: the design document, CI, unit, integration and system tests | [`milestone4`](https://github.com/llamallamapresident/AC215_opentowork/tree/milestone4) | [`docs/milestone4/README.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/docs/milestone4/README.md), [`docs/testing.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/docs/testing.md), [demo](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/docs/milestone4/screenshots/demo.gif) |
 
 ---
 
@@ -20,12 +28,12 @@ Yardbird scrapes event listings from websites, uses an LLM to turn the raw pages
 You need Docker Desktop (or Docker Engine with the Compose plugin). Nothing else.
 
 ```bash
-git clone https://github.com/llamallamapresident/opentowork.git
-cd opentowork
+git clone https://github.com/llamallamapresident/AC215_opentowork.git
+cd AC215_opentowork
 docker compose up --build
 ```
 
-Then open **http://localhost:5173**, create an account with any email, a username and an 8+ character password, and you'll see the upcoming events the extractor just scraped: Discover (a swipe deck), Catalog (a list and a map), Social (your plans and friends) and Chat (the assistant). I'll go and Maybe save events to your plans, ♥ Interested asks for more like it, Not for me hides them, and all of it is stored in Postgres under your account.
+Then open **http://localhost:5173**, create an account with any email, a username and an 8+ character password, and you'll see the upcoming events the extractor just scraped: Discover (a swipe deck), Catalog (a list and a map), Social (your friends' plans), Chat (the assistant) and Saved (your own plans). I'll go and Maybe save events to your plans, ♥ Interested asks for more like it, Not for me hides them, and all of it is stored in Postgres under your account.
 
 To see only the frontend, running on its built-in mock of the backend instead:
 
@@ -38,7 +46,7 @@ What happened behind the scenes:
 1. Postgres (with pgvector) started and passed its healthcheck.
 2. The backend applied its database migrations: events, users, interactions, RSVPs, tags, keywords, the RAG index.
 3. llm-service started. It calls Gemini on **Vertex AI**, billed to the project's course credit, using your gcloud login: run `gcloud auth application-default login` once (you need the Vertex AI User role on the project). Without that login it runs in **stub mode**: every model-dependent step below then does the safe thing (skips, or uses rules) rather than inventing data. To use your own AI Studio key instead, `cp .env.example .env` and uncomment `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` there.
-4. The extractor read `contracts/fixtures/targets.json` and pulled the upcoming events from SEAS, HBS, the Harvard Gazette calendar and Harvard Library, which publish structured data, and, with a key, from Career Services, HKS and the i-lab, which are read through the model. It posted the events to the backend, printed a per-source table, and exited. With no internet access, `EXTRACTOR_ARGS=--fixtures docker compose up --build` posts the 25 fixture events instead.
+4. The extractor read the 15 sources in `contracts/fixtures/targets.json`: the five that publish structured data (SEAS, HBS, the Harvard Gazette calendar, Harvard Library, Harvard Forest) directly, and the other ten (Career Services, HKS, the i-lab, the Art Museums and more) through the model, which needs the gcloud login or a key. It posted the events to the backend, printed a per-source table, and exited. With no internet access, `EXTRACTOR_ARGS=--fixtures docker compose up --build` posts the 25 fixture events instead; their dates are fixed, so once they pass the feed (upcoming events only) shows none of them, while the frontend's mock (`VITE_USE_MOCK=true`) moves them forward.
 5. The enricher classified the events into the tag taxonomy (rules only in stub mode), then the embedder chunked and embedded them into pgvector for the assistant's retrieval (nothing in stub mode).
 6. The frontend was built into static files and served by nginx. Your browser loads it and calls the backend on port 8000 with the token you get when you sign in.
 
@@ -62,7 +70,7 @@ curl -H "Authorization: Bearer <token>" http://localhost:8000/admin/sources   # 
 curl http://localhost:8000/docs               # FastAPI's interactive docs
 docker compose exec postgres psql -U yardbird -c "select * from rsvps"          # what I'll go and Maybe saved
 docker compose exec postgres psql -U yardbird -c "select count(*) from event_chunks"   # the RAG index
-docker compose down -v                        # stop everything and wipe the database and the extractor cache
+docker compose down -v                        # stop everything and wipe the database (the model caches in .cache/ stay)
 ```
 
 | Service | URL | Notes |
@@ -105,13 +113,16 @@ opentowork/
 ├── extractor/            Python job: targets -> events -> POST ingest (SOURCES.md: every event site and how it is read)
 ├── frontend/             React + Vite web app (DESIGN.md: the screens; BACKEND_NEEDS.md: what it needs from the backend)
 ├── llm-service/          OpenAI-compatible gateway in front of Gemini (eval/: measured JSON reliability)
-├── crawler/              README only: will discover event pages and emit targets.json
+├── recommender/          the ranking math (Pecking Order, the engagement model), a pure package; DESIGN.md, PLAN.md
+├── synthetic/            simulated users with known tastes, run against the recommender to measure it
+├── pipelines/            Vertex AI pipeline definitions: the extractor's (EXTRACTOR.md); the recommender's is on the milestone3 branch
+├── crawler/              finds new event listings every two weeks and proposes them as sources
 ├── k8s/                  Kubernetes manifests, one per service, and the GKE deploy script
-├── docs/decisions/       numbered decision records (LLM serving, tagging, RAG)
+├── docs/decisions/       numbered decision records (LLM serving, tagging, RAG, Vertex AI, retrieval, engagement signals, reasons)
 ├── docs/data-versioning.md   which data version each container uses, and how to trace a row to its run
 ├── docs/milestone2/      the Milestone 2 write-up with run logs and the retrieval example
 ├── assets/logo/          brand assets (mark, wordmark, icon)
-├── .github/workflows/    contracts, backend (with Postgres), extractor and llm-service checks on every push
+├── .github/workflows/    contracts, backend (with Postgres), extractor, llm-service, recommender, crawler and synthetic checks; the crawl
 ├── docker-compose.yml    the whole stack for local development
 ├── CLAUDE.md             project context, conventions, stub-vs-real list
 └── README.md             this file
@@ -119,16 +130,24 @@ opentowork/
 
 Each Python service has a `pyproject.toml` and `uv.lock` (managed with [uv](https://docs.astral.sh/uv/)), a `Dockerfile` that installs from that lock, and a `.env.example` listing the environment variables it reads. The frontend has `package.json` and `package-lock.json`.
 
-## What each service does
+## Components
 
-| Service | Entry | Does now | Still to do |
-|---|---|---|---|
-| **backend** | `backend/app/main.py` | Every route in `contracts/openapi.yaml`: register and login (Argon2, JWTs), ingest with schema validation and upsert, the per-user feed with tag filters, interactions, RSVPs, the taxonomy with counts, the admin area (overrides that survive re-scrapes, hide, duplicates, manual events, sources, users, keywords), the classifier (`python -m app.enrich`), the RAG index (`python -m app.rag`) and the assistant (`POST /ask`, the daily picks at `/me/picks`). Alembic migrations run on container start. | Cursor paging and ranking on `/feed` (MVP: weight by liked sources); a service credential on ingest. |
-| **extractor** | `extractor/main.py` | Reads each target through the best method available (Localist, Trumba or Tribe API, ICS, JSON-LD, or page text through llm-service, every page of a listing plus each event's own page), fixes time zones, dedupes series and cross-source repeats, assigns controlled tags, validates against the schema, posts, and writes a run report with its provenance. See [`extractor/README.md`](extractor/README.md). | Images and emails as inputs; sites that block Python clients. |
-| **frontend** | `frontend/src/App.jsx` | Sign in and a first-run questionnaire, then four destinations: Discover (the swipe deck in the recommender's order), Catalog (every upcoming event as a list or a map, with taxonomy filters), Social (your plans, your friends' and friend requests) and Chat (the assistant), plus the daily picks pop-up, the event panel with the decisions and calendar links, Profile, and the admin pages under `/manage`. A built-in mock of the backend is one build flag away. See [`frontend/README.md`](frontend/README.md). | Paging the ranked feed; the open items in [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md). |
-| **llm-service** | `llm-service/main.py` | A gateway: OpenAI-shaped `POST /v1/chat/completions` and `POST /v1/embeddings` in, Gemini's native API out. Enforces JSON against the caller's schema, pins embeddings to 768 dimensions, owns retries, holds the key. Stub mode without a key, so compose and CI need no secret. See [`docs/decisions/0001-llm-serving.md`](docs/decisions/0001-llm-serving.md). | Chat on self-hosted vLLM (phase 2). |
-| **k8s** | `k8s/README.md` | A manifest per service, CronJobs for the extractor, enricher and embedder, one Ingress, and `deploy-gke.sh` for GKE Autopilot. | The crawler, when it exists. |
-| **crawler** | `crawler/README.md` | Nothing yet. | Discover event pages and emit them in the `targets.json` format. |
+Every component has its own README (on the [`milestone4`](https://github.com/llamallamapresident/AC215_opentowork/tree/milestone4) branch each opens with the same
+**At a glance** table: what it is, how to run it, where the code is, configuration, tests, and its container).
+
+| Component | What it is | Container | README | Tests |
+|---|---|---|---|---|
+| **frontend** | The React website: Discover, Catalog (list and map), Social, Chat, Saved, the quiz, Profile, admin | `frontend/Dockerfile` (nginx), :5173 | [`frontend/README.md`](frontend/README.md) | Vitest (`npm test`) |
+| **backend** | The FastAPI API: accounts, the ranked feed, decisions and signals, the assistant, daily picks, friends, admin; also runs the classify, embed and re-rank jobs | `backend/Dockerfile`, :8000 (same image for `enricher`, `embedder`, `ranker`) | [`backend/README.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/backend/README.md) | pytest against Postgres |
+| **llm-service** | The model gateway: OpenAI-compatible in, Gemini (Vertex AI or AI Studio) out; schemas, retries, cache, stub mode | `llm-service/Dockerfile`, :8001 | [`llm-service/README.md`](llm-service/README.md) | pytest |
+| **extractor** | Reads every source (APIs, feeds, pages through the LLM), normalizes, validates, geocodes, posts to the backend | `extractor/Dockerfile` (one-shot) | [`extractor/README.md`](extractor/README.md) | pytest on saved pages |
+| **crawler** | Finds new event listings every two weeks and proposes them as sources | `crawler/Dockerfile` (`--profile crawl`) | [`crawler/README.md`](crawler/README.md) | pytest |
+| **recommender** | Pecking Order and the engagement model, a pure Python package the backend imports | none (inside the backend image) | [`recommender/README.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/recommender/README.md) | pytest |
+| **synthetic** | Simulated students that measure the ranking (the Vertex AI training step is on `milestone3`) | none here (`synthetic/Dockerfile` on `milestone3`) | [`synthetic/README.md`](synthetic/README.md) | pytest + quick simulation |
+| **pipelines** | Vertex AI Pipelines: the extractor pipeline here; training and gating the engagement model on `milestone3` | runs the synthetic and extractor images | [`pipelines/EXTRACTOR.md`](pipelines/EXTRACTOR.md) | pytest |
+| **postgres** | Postgres 17 with pgvector | `pgvector/pgvector:pg17`, :5432 | (schema in `backend/alembic/`) | used by the backend's tests |
+| **contracts** | The agreements: event and profile schemas, taxonomy, `openapi.yaml`, fixtures | none | [`contracts/README.md`](contracts/README.md) | `validate_fixtures.py`, Redocly |
+| **k8s** | One manifest per service, CronJobs, the Ingress, `deploy-gke.sh` | the images above, on GKE | [`k8s/README.md`](k8s/README.md) | deployed and checked on GKE (Milestone 3) |
 
 ## Working on it
 
@@ -159,7 +178,9 @@ cd extractor   && cp .env.example .env && uv sync && uv run python main.py
 cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 ```
 
-**Tests.** `uv run pytest` in `backend/` (against `docker compose up -d postgres`), `extractor/` and `llm-service/`; `npm test` in `frontend/`. The same four suites run in CI.
+**Tests.** `uv run pytest` in `backend/` (against `docker compose up -d postgres`), `extractor/`, `llm-service/`, `recommender/`, `crawler/`, `synthetic/` and `pipelines/`; `npm test` in `frontend/`. The same suites run in CI. Lint, coverage and the browser system tests are on the [`milestone4`](https://github.com/llamallamapresident/AC215_opentowork/tree/milestone4) branch ([`docs/testing.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/docs/testing.md)).
+
+**Training, the pipeline, deploying and monitoring** are in the [Milestone 3 write-up](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone3/docs/milestone3/README.md).
 
 **Conventions** and the full status list live in [`CLAUDE.md`](CLAUDE.md). Which data version each container uses, and how to trace any stored event back to the run and commit that produced it, is in [`docs/data-versioning.md`](docs/data-versioning.md).
 
@@ -167,8 +188,10 @@ cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 
 1. **MVP (done).** Real extractor against seven Harvard sources, auth, feed, RSVPs, tags and the classifier, the admin area.
 2. **RAG and the assistant (done).** Events are chunked and embedded after ingest; retrieval is measured on a labelled question set ([`docs/decisions/0005-fts-retrieval.md`](docs/decisions/0005-fts-retrieval.md)). Since 2026-11-18 `POST /ask` is an assistant: a planner call, code that filters and gathers candidates by taste and by retrieval, and a composer call that picks among them ([`docs/decisions/0009-assistant.md`](docs/decisions/0009-assistant.md)).
-3. **Recommender.** Rank `/feed` from likes, dislikes and RSVPs, starting with source weights, then the embeddings.
-4. **Beyond.** A crawler that discovers sources, image and email inputs, the self-hosted chat model on a GCE GPU instance via vLLM, Google Calendar, WhatsApp reminders and chatbot.
+3. **Recommender (done, measured on synthetic users).** `/feed` is ranked from hearts, RSVPs, passes and reading time, with a reason on every card. Next: real users, so the engagement model's nightly refit has data, and paging over the ranked order.
+4. **Deployment and operations (done, Milestone 3, on the `milestone3` branch).** The engagement model trained and gated in a Vertex AI pipeline and tracked in W&B; the app on GKE; structured request logs; a crawler that proposes new sources every two weeks.
+5. **Design and development (done, Milestone 4, on the `milestone4` branch).** The design document, CI that builds, lints and tests every push, system tests in a real browser, 96% backend coverage, consistent READMEs.
+6. **Next.** Deploy on merge and scaling (Milestone 5); crawling beyond Harvard, weighted by location and by how often a source fails; daily picks by email and a WhatsApp chatbot with RSVP reminders (built on a branch, going live after account setup); a recommender that adapts faster and explains itself more clearly; a cleaner frontend, starting with the filters; splitting the frontend into smaller modules.
 
 ---
 
