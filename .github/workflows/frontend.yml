@@ -1,0 +1,54 @@
+name: frontend
+
+# Lint, unit tests with coverage, and the production build of the React app, on every push
+# and pull request. The browser tests against the whole stack are in e2e.yml.
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    name: Frontend lint, tests and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      # Vitest: formatters, filters, the deck's and Chat's rules, components in jsdom, and
+      # the mock backend checked against contracts/openapi.yaml.
+      - name: Unit tests with coverage
+        run: npm run coverage
+
+      - name: Report coverage in the run summary
+        if: always()
+        run: |
+          node -e '
+            const t = require("./coverage/coverage-summary.json").total
+            const row = (k) => `| ${k} | ${t[k].covered} / ${t[k].total} | ${t[k].pct}% |`
+            console.log(["## Frontend coverage", "", "| | Covered | % |", "|---|---|---|",
+              ...["lines", "statements", "functions", "branches"].map(row)].join("\n"))
+          ' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/
+
+      - name: Production build
+        run: npm run build

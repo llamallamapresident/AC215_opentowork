@@ -2048,6 +2048,7 @@ function checkAskRequest(body) {
 /** Plain text: no control characters, no URLs, no Markdown marks, one space between words. */
 const plainText = (text) =>
   String(text ?? '')
+    // eslint-disable-next-line no-control-regex -- strips control characters on purpose
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/https?:\/\/\S+|www\.\S+/gi, '')
     .replace(/[*_`#>[\]]/g, '')

@@ -266,7 +266,6 @@ export function useCardSignals(ref, { eventId, surface, position, onExit, disabl
   useEffect(() => {
     if (disabled || !ref.current) return undefined
     return watchCard(ref.current, { eventId, surface, position, onExit: (...args) => exitRef.current?.(...args) })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref, eventId, surface, position, disabled])
 }
 

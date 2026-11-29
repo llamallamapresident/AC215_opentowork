@@ -14,5 +14,15 @@ export default defineConfig({
     fs: { allow: ['..'] },
   },
   // `npm test` runs Vitest. jsdom gives the tests a browser-like localStorage.
-  test: { environment: 'jsdom' },
+  // `npm run coverage` adds a coverage report (coverage/, gitignored; CI uploads it).
+  test: {
+    environment: 'jsdom',
+    exclude: ['node_modules/**', 'dist/**', 'e2e/**'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{js,jsx}'],
+      exclude: ['src/**/*.test.{js,jsx}'],
+      reporter: ['text-summary', 'json-summary', 'html'],
+    },
+  },
 })
