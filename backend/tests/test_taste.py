@@ -148,7 +148,6 @@ def test_the_learned_lines_need_history_not_a_glance(client, auth, events, no_cr
     """One long look is a first guess, not "leans toward"; three passes on the same kind
     of event are "usually passes on", while cards merely seen, however many, are not
     passing on them."""
-    uid = user_id(client, auth)
     glanced = events(1, "poetry")
     passed = [events(d, "mixer") for d in (2, 3, 4)]
     seen = [events(d, "lecture") for d in (5, 6, 7, 8, 9, 10)]

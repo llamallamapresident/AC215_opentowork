@@ -56,7 +56,7 @@ def _read_secret(version: str) -> str | None:
         with urllib.request.urlopen(req, timeout=10) as resp:
             payload = json.load(resp)["payload"]["data"]
         return base64.b64decode(payload).decode("utf-8").strip() or None
-    except Exception as exc:  # noqa: BLE001: tracking must never fail the run
+    except Exception as exc:  # noqa: BLE001 - tracking must never fail the run
         print(f"tracking: could not read {version} ({exc}); not logging to W&B", file=sys.stderr)
         return None
 
@@ -69,7 +69,7 @@ def git_commit() -> str:
     try:
         return subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                               check=True, cwd=Path(__file__).resolve().parent).stdout.strip()
-    except Exception:  # noqa: BLE001: no git in the image, or not a checkout
+    except Exception:  # noqa: BLE001 - no git in the image, or not a checkout
         return "unknown"
 
 

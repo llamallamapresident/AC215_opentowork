@@ -216,7 +216,8 @@ _HOST_NOISE = {"www", "events", "event", "calendar", "calendars", "cal", "edu", 
 
 def suggest_source_id(url: str) -> str:
     """harvard_seas from events.seas.harvard.edu; the same rule as extractor/discover.py."""
-    labels = [re.sub(r"[^a-z0-9]+", "_", l) for l in host(url).split(".") if l and l not in _HOST_NOISE]
+    labels = [re.sub(r"[^a-z0-9]+", "_", label) for label in host(url).split(".")
+              if label and label not in _HOST_NOISE]
     sid = "_".join(reversed(labels)).strip("_") or "source"
     return sid if sid[0].isalpha() else "s_" + sid
 

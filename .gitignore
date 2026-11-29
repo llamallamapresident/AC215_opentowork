@@ -40,3 +40,13 @@ extractor/.cache/
 
 # Crawler output (candidates.json, report.json); the reviewable result is extractor/pending/
 crawler/out/
+
+# Test coverage reports (backend htmlcov and .coverage, frontend coverage/)
+coverage/
+htmlcov/
+.coverage
+coverage.xml
+# Playwright output
+test-results/
+playwright-report/
+test-results.xml

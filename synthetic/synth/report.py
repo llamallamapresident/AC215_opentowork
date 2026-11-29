@@ -432,11 +432,6 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
     adapt = shifted["adaptation"]
     fit = learning.get("fit") or {}
     info = fit.get("info") or {}
-    lift = (head["personalized"]["hit10"] / head["population"]["hit10"] - 1
-            if head["population"]["hit10"] else None)
-    slots = _mean(learning["policies"]["personalized"]["top10_slots"]) or 0
-    pass_days = ", ".join(map(str, _pass_days(learning))) or "none"
-    cadence = (learning.get("offline") or {}).get("every_days")
 
     wrong = robust["policies"]["personalized"]["hit10"]
     right_flat = robust_right["policies"]["static"]["hit10"]
@@ -463,7 +458,6 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         for p, r in zip(adapt["hit10"]["population"][shift_day:shift_day + 4],
                         adapt["hit10"]["random"][shift_day:shift_day + 4]))
     after_shift = [d for d in _pass_days(shifted) if shift_day is not None and d > shift_day]
-    first_pass_after = after_shift[0] if after_shift else None
     # One row per pass after the shift. A pass labelled day d runs after day d's
     # browsing, so its table serves days d+1 onward (series index d, since the
     # series is indexed from day 0), until the next pass. Each row: the table's
@@ -484,11 +478,8 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         for d, nxt in zip(after_shift, edges[1:]):
             pass_rows.append((d, season.get(d), _window(share_series, d, nxt), _window(pop_series, d, nxt)))
     # The crowd line's level in each window, for the sentences below the table.
-    pop_windows = [r[3] for r in pass_rows[1:] if r[3] is not None]
     share_windows = [r[2] for r in pass_rows[1:] if r[2] is not None]
-    pop_before = pass_rows[0][3] if pass_rows else None
     share_before = pass_rows[0][2] if pass_rows else None
-    rises = sum(1 for a, b in zip([pop_before] + pop_windows, pop_windows) if a is not None and b > a)
     warm_day = next((d for d in after_shift if season.get(d, 0.0) > 0), None)
     level_cold = _window(pop_series, shift_day, warm_day) if (shift_day is not None and warm_day) else None
     level_warm = _window(pop_series, warm_day, len(pop_series)) if warm_day else None
@@ -757,7 +748,7 @@ def write(learning: dict, shifted: dict, robust: dict, robust_right: dict,
         "  the crowd ranking collapsed into chronological, which measured nothing.",
         "- Every number is seeded and reproducible. The tests assert these seeded",
         "  results, not universal truths.",
-        f"- The bookkeeping check passed. Totals rebuilt from scratch agree with the",
+        "- The bookkeeping check passed. Totals rebuilt from scratch agree with the",
         f"  running totals to {learning.get('rebuild_max_difference', 0):.2e}.",
         "",
     ]

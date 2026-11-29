@@ -299,7 +299,6 @@ def test_popular_on_campus_means_people_saved_it(client, auth, events, monkeypat
     """The crowd's slot (every tenth card) takes the crowd's best event among those at
     least POPULAR_MIN_SAVES people saved, and says how many; an event the crowd's tags
     favour that nobody saved is never "Popular on campus"."""
-    uid = user_id(client, auth)
     hot = PREFIX + "trivia"
     monkeypatch.setattr(ranking, "population", lambda conn: {hot: 0.3})
     for d in (1, 1.5, 2):     # the user's own tastes put jazz first and trivia last

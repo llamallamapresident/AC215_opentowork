@@ -647,7 +647,7 @@ def test_follow_ups_about_shown_events_use_the_last_answer(client, auth, ingest,
 
 def test_about_shown_events_with_nothing_left_searches_instead(client, auth, ingest, gateway):
     ingest(make_event("Robotics workshop"))
-    fake = gateway(plan=draft(intent="about_shown_events", refers_to=[1]), answer=first_picks(1))
+    gateway(plan=draft(intent="about_shown_events", refers_to=[1]), answer=first_picks(1))
     body = ask(client, auth, "and the first one?", history=[{"role": "user", "text": "hi"},
                                                             {"role": "assistant", "text": "x", "event_ids": [987654321]}])
     assert body["plan"]["intent"] == "find_events" and body["status"] == "answered"

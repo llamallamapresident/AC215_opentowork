@@ -224,8 +224,10 @@ def test_a_few_hearts_on_one_source_still_leave_room_for_others(client, auth, ev
     for d in (1, 1.2, 1.4):
         client.post(f"/events/{events(d, 'policy', source_id='test_loved_school')}/interaction",
                     json={"action": "like"}, headers=auth)
-    loved = [events(3 + d / 10, "policy", source_id="test_loved_school") for d in range(6)]
-    neutral = [events(4 + d / 10, "gallery", source_id="test_neutral_school") for d in range(3)]
+    for d in range(6):
+        events(3 + d / 10, "policy", source_id="test_loved_school")
+    for d in range(3):
+        events(4 + d / 10, "gallery", source_id="test_neutral_school")
     monkeypatch.setattr(ranking, "population", lambda conn: {})
     uid = user_id(client, auth)
 

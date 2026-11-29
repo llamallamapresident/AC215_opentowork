@@ -40,7 +40,7 @@ from pathlib import Path
 import shutil
 from datetime import datetime, timezone
 
-from . import batch, evaluate, report, simulate, tracking
+from . import batch, evaluate, report, tracking
 
 
 def main(argv: list[str] | None = None) -> int:
