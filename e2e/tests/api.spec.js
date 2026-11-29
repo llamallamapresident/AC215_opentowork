@@ -38,11 +38,13 @@ test('the assistant answers with events from the feed, with or without a model',
   const word = tag()
   const [title] = await seedEvents(request, word)
   const { token } = await registerUser(request)
-  const res = await request.post(`${API_URL}/ask`, { headers: bearer(token), data: { question: `any ${word} events?` } })
+  // Asked by its full title: the assistant always picks an event the student names, with or
+  // without a model (a just-posted event is not embedded yet, so a vague question may not find it).
+  const res = await request.post(`${API_URL}/ask`, { headers: bearer(token), data: { question: `tell me about ${title}` } })
   expect(res.status()).toBe(200)
   const body = await res.json()
   // CI runs llm-service without Google credentials (stub mode): the answer is then
-  // "no_model", picked by word match, never a 502 or 503.
+  // "no_model", never a 502 or 503.
   expect(['answered', 'no_model']).toContain(body.status)
   expect(body.picks.map((p) => p.event.title)).toContain(title)
 })

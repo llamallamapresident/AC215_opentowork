@@ -45,14 +45,20 @@ admin area (`/manage`).
 
 ### Screens
 
-The real frontend calling the real API, on the local compose stack (`docker compose up`); the
-[system tests](../testing.md#system-tests) drive these same flows on every push.
+The real frontend calling the real API, on the local compose stack (`docker compose up`, with
+Gemini on Vertex AI behind the gateway); the [system tests](../testing.md#system-tests) drive
+these same flows on every push.
+
+**Demo** (sign up → the quiz → Discover and its "why" → an event in Catalog → I'll go → Saved →
+a question answered in Chat; made by `e2e/demo.mjs`):
+
+![Demo of the main flow](screenshots/demo.gif)
 
 | | |
 |---|---|
 | ![Discover](screenshots/discover.png) **Discover**: the deck, with the reason under the tags | ![Why](screenshots/why.png) **Why this is recommended**: the score split into its parts |
 | ![Catalog](screenshots/catalog.png) **Catalog**: search, filters and the list | ![Map](screenshots/map.png) **Catalog's map** |
-| ![Event](screenshots/event.png) **An event's panel**: I'll go, Maybe, the heart | ![Chat](screenshots/chat.png) **Chat**: an answer with event cards (no model running here, so it says AI is offline and matches by words) |
+| ![Event](screenshots/event.png) **An event's panel**: I'll go, Maybe, the heart | ![Chat](screenshots/chat.png) **Chat**: Gemini's answer, the filters it used as chips, and event cards with a reason each |
 | ![Saved](screenshots/saved.png) **Saved**: the student's own plans | ![Quiz](screenshots/welcome.png) **The quiz** for a new account |
 | ![Phone](screenshots/phone-discover.png) **Phone**: Discover with the tab bar | ![Phone chat](screenshots/phone-chat.png) **Phone**: Chat |
 
@@ -253,8 +259,7 @@ sequenceDiagram
 
 The full contract is [`contracts/openapi.yaml`](../../contracts/openapi.yaml): **42 operations on
 33 paths**, linted on every push. Every route but `/health`, `/auth/*` and ingest needs
-`Authorization: Bearer <token>`. curl examples for each are in
-[`docs/milestone3/README.md`](../milestone3/README.md).
+`Authorization: Bearer <token>`. Interactive docs: http://localhost:8000/docs.
 
 | Method and path | Request | Response |
 |---|---|---|
@@ -276,6 +281,30 @@ The full contract is [`contracts/openapi.yaml`](../../contracts/openapi.yaml): *
 | `GET /tags` | — | the taxonomy with counts |
 | `/admin/*` (15 operations) | events, overrides, tags, keywords, sources, users | 403 for a non-admin |
 | `POST /api/v1/events/ingest` | `Event[]` (event.schema.json) | `{inserted, updated}`; 422 rejects the whole batch. Internal only: not routed by the Ingress |
+
+Try it against the local stack (each line checked on 2026-11-28; without Google credentials `/ask`
+and `/me/picks` still answer, with `status: no_model` and `mode: fallback`):
+
+```bash
+API=http://localhost:8000
+TOKEN=$(curl -s -H 'Content-Type: application/json' \
+  -d '{"email":"you@college.edu","username":"you","password":"a-long-password"}' \
+  $API/auth/register | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')   # POST /auth/login (email, password) on a rerun
+AUTH="Authorization: Bearer $TOKEN"
+
+curl -s -H "$AUTH" $API/feed                                     # ranked EventCards, each with reasons
+curl -s -X PUT -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"categories":["arts"],"less_categories":["career"]}' $API/me/profile     # stated preferences
+EVENT=$(curl -s -H "$AUTH" "$API/feed?sort=soonest&limit=1" | python3 -c 'import sys,json; print(json.load(sys.stdin)["events"][0]["id"])')
+curl -s -X POST -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"status":"going"}' $API/events/$EVENT/rsvp                # 204: I'll go
+curl -s -H "$AUTH" $API/me/plans                                 # the event, rsvp_status "going"
+curl -s -H "$AUTH" -H 'Content-Type: application/json' \
+  -d "{\"signals\":[{\"event_id\":$EVENT,\"kind\":\"dwell\",\"ms\":5200,\"surface\":\"deck\",\"position\":0}]}" $API/signals   # 204
+curl -s -X POST -H "$AUTH" $API/me/picks                         # {"status","mode","picks":[{"event","why"}],...}
+curl -s -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"question":"any art or music events this week?"}' $API/ask   # {"status","answer","picks":[{"event","why","via"}],"plan","more",...}
+```
 
 ---
 

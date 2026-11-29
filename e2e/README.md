@@ -45,6 +45,7 @@ run again and again.
 | `tests/helpers.js` | Unique words, events posted through ingest, accounts registered through the API |
 | `playwright.config.js` | Two projects (Desktop Chrome, Pixel 7), reporters (list, HTML, JUnit), traces on failure |
 | `screenshots.mjs` | Not a test: takes the screenshots in `docs/milestone4/screenshots/` (`node screenshots.mjs`, needs Google Chrome) |
+| `demo.mjs`, `make-gif.py` | Not tests: capture the main flow as frames, then join them into `docs/milestone4/screenshots/demo.gif` (`uv run --with pillow python make-gif.py demo-frames ../docs/milestone4/screenshots/demo.gif`) |
 
 ## Configuration
 

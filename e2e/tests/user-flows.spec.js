@@ -55,7 +55,7 @@ test('Chat answers a question with event cards', async ({ page, request }) => {
   await signUpInBrowser(page)
   await page.goto('/chat')
   await expect(page.getByText('What are you in the mood for?')).toBeVisible()  // the empty state
-  await page.getByPlaceholder('Ask about events on campus…').fill(`any ${word} events this week?`)
+  await page.getByPlaceholder('Ask about events on campus…').fill(`tell me about ${title}`)
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.getByText(title, { exact: true }).first()).toBeVisible()
 })

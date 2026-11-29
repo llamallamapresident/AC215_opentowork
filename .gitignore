@@ -50,3 +50,4 @@ coverage.xml
 test-results/
 playwright-report/
 test-results.xml
+e2e/demo-frames/

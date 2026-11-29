@@ -17,6 +17,7 @@ Yardbird scrapes event listings from websites, uses an LLM to turn the raw pages
 
 ## Milestone 4
 
+A 20-second demo of the main flow: [`docs/milestone4/screenshots/demo.gif`](docs/milestone4/screenshots/demo.gif).
 The design document is [`docs/milestone4/README.md`](docs/milestone4/README.md): the user
 interface (wireframes, screens, primary flows), solution and technical architecture, the data
 flow and a sequence diagram, the API contract summary and the code organization. Testing is
@@ -52,7 +53,7 @@ The full write-up is [`docs/milestone3/README.md`](docs/milestone3/README.md). S
 | **Monitoring** (new) | One structured JSON line per backend request, stored by Cloud Logging as a structured entry; the backend's own log lines reach Cloud Logging too (they were dropped before) | `backend/app/requestlog.py`, [`docs/monitoring.md`](docs/monitoring.md) |
 | Deployment | The app shown in the screenshots runs on GKE Autopilot behind one public Ingress. Gemini is reached through Vertex AI with Workload Identity (no key in the cluster). A fourth nightly job refits the ranking, and `/signals` is routed | `k8s/`, decision 0004 |
 | Recommender | `/feed` is ranked: per-user tastes over each event's topics, keywords and source, shrunk toward the crowd; implicit signals (reading time, panel opens, link clicks, passes) through the engagement model; exploration slots; a reason on every card | `recommender/`, `backend/app/ranking.py`, decisions 0006 and 0007 |
-| Scout | A short questionnaire for new accounts, then one model call a day that picks a few events with a reason each | `backend/app/scout.py`, `/me/profile`, `/me/picks` |
+| Scout | A short questionnaire for new accounts, then one model call a day that picks a few events with a reason each (since Milestone 4: the quiz and the daily picks) | `backend/app/assistant.py` (was `scout.py`), `/me/profile`, `/me/picks` |
 | Evaluation | Synthetic users with known tastes, run against the real recommender code on eight campuses, compared with random, chronological and crowd feeds | `synthetic/`, `synthetic/results/report.md` |
 | RAG | Full-text and hybrid retrieval next to vector search, measured on 33 labelled questions | `backend/eval/RETRIEVAL_REPORT.md`, decision 0005 |
 | Extractor | `--discover` proposes a target for a new site and `--heal` a fix for a broken one; each run is compared with the source's history and drops are flagged | `extractor/discover.py`, `extractor/history.py` |
@@ -120,26 +121,33 @@ The backend implements [`contracts/openapi.yaml`](contracts/openapi.yaml) (25 pa
 |---|---|---|
 | `GET /feed` | `?sort=recommended` (default) or `soonest`, filters `category`, `tag` → EventCards, each with `reason` and `reasons` | The ranking with the engagement model |
 | `POST /signals` | `{"signals": [{"event_id", "kind", "surface", "ms", "position"}]}` → 204 | Records what the engagement model learns from |
-| `PUT /me/profile`, `POST /me/picks` | the questionnaire's answers; then → `{"picks": [{"event", "reason"}], ...}` | Scout: one Gemini call over the profile and upcoming events |
-| `POST /ask` | `{"question"}` → `{"answer", "events"}` | RAG over pgvector, one Gemini call that cites events |
+| `PUT /me/profile`, `POST /me/picks` | the quiz's picks; then → `{"status", "mode", "picks": [{"event", "why"}], ...}` | The daily picks: Gemini chooses among the ranking's strongest matches |
+| `POST /ask` | `{"question"}` → `{"status", "answer", "picks": [{"event", "why", "via"}], "plan", "more", ...}` | The assistant: a planner call, the plan run in code over pgvector and the ranking, a composer call |
+
+The examples below are updated for the current API (Milestone 4); the full set is in [`docs/milestone4/README.md` §6](docs/milestone4/README.md#6-api-contract-summary).
 
 ```bash
-API=http://localhost:8000       # or the address from ./k8s/deploy-gke.sh url; the Ingress routes the same paths
-TOKEN=$(curl -s -H 'Content-Type: application/json' -d '{"email":"you@college.edu","password":"a-long-password"}' \
-  $API/auth/register | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')   # /auth/login on a rerun
+API=http://localhost:8000
+TOKEN=$(curl -s -H 'Content-Type: application/json' \
+  -d '{"email":"you@college.edu","username":"you","password":"a-long-password"}' \
+  $API/auth/register | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')   # POST /auth/login (email, password) on a rerun
 AUTH="Authorization: Bearer $TOKEN"
 
-curl -s -H "$AUTH" "$API/feed?sort=recommended"                              # ranked EventCards
-curl -s -o /dev/null -w '%{http_code}\n' -H "$AUTH" -H 'Content-Type: application/json' \
-  -d '{"signals":[{"event_id":1,"kind":"dwell","ms":5200,"surface":"deck","position":0}]}' $API/signals   # 204
+curl -s -H "$AUTH" $API/feed                                     # ranked EventCards, each with reasons
 curl -s -X PUT -H "$AUTH" -H 'Content-Type: application/json' \
-  -d '{"interests":["machine learning"]}' $API/me/profile                      # Scout needs a profile first (422 without one)
-curl -s -X POST -H "$AUTH" $API/me/picks                                       # {"picks":[{"event":{...},"reason":"..."}], ...}
+  -d '{"categories":["arts"],"less_categories":["career"]}' $API/me/profile     # stated preferences
+EVENT=$(curl -s -H "$AUTH" "$API/feed?sort=soonest&limit=1" | python3 -c 'import sys,json; print(json.load(sys.stdin)["events"][0]["id"])')
+curl -s -X POST -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"status":"going"}' $API/events/$EVENT/rsvp                # 204: I'll go
+curl -s -H "$AUTH" $API/me/plans                                 # the event, rsvp_status "going"
 curl -s -H "$AUTH" -H 'Content-Type: application/json' \
-  -d '{"question":"Any machine learning talks next week?"}' $API/ask           # {"answer":"...","events":[EventCard, ...]}
+  -d "{\"signals\":[{\"event_id\":$EVENT,\"kind\":\"dwell\",\"ms\":5200,\"surface\":\"deck\",\"position\":0}]}" $API/signals   # 204
+curl -s -X POST -H "$AUTH" $API/me/picks                         # {"status","mode","picks":[{"event","why"}],...}
+curl -s -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"question":"any art or music events this week?"}' $API/ask   # {"status","answer","picks":[{"event","why","via"}],"plan","more",...}
 ```
 
-`/ask` and `/me/picks` answer 503 while llm-service has no Google credentials (stub mode). **Tests:** the backend suite runs against Postgres with pgvector in CI (`backend.yml`) and covers auth, the feed and its ranking, signals, RSVPs, Scout, RAG against a fake gateway, admin and the request log. The pipeline spec, the W&B logging and the gate have their own (`pipelines/tests/`, `synthetic/tests/test_tracking.py`, `synthetic/tests/test_evaluate.py`).
+Without Google credentials (stub mode) `/ask` and `/me/picks` still answer, with `status: no_model` and `mode: fallback`, never a 503. **Tests:** the backend suite runs against Postgres with pgvector in CI (`backend.yml`) and covers auth, the feed and its ranking, signals, RSVPs, the assistant and the daily picks, RAG against a fake gateway, admin and the request log. The pipeline spec, the W&B logging and the gate have their own (`pipelines/tests/`, `synthetic/tests/test_tracking.py`, `synthetic/tests/test_evaluate.py`).
 
 ### Monitoring
 
