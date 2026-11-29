@@ -160,8 +160,8 @@ The backend writes one JSON line per request (the route template, status and lat
 You need Docker Desktop (or Docker Engine with the Compose plugin). Nothing else.
 
 ```bash
-git clone https://github.com/llamallamapresident/opentowork.git
-cd opentowork
+git clone https://github.com/llamallamapresident/AC215_opentowork.git
+cd AC215_opentowork
 docker compose up --build
 ```
 

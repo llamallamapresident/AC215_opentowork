@@ -352,7 +352,7 @@ consumer updated in the same pull request, decisions recorded in `docs/decisions
 ## 8. Running it locally
 
 ```bash
-git clone https://github.com/llamallamapresident/opentowork.git && cd opentowork
+git clone https://github.com/llamallamapresident/AC215_opentowork.git && cd AC215_opentowork
 docker compose up --build
 ```
 
