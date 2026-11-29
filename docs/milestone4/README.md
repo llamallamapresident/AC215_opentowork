@@ -22,7 +22,7 @@ website talks to the API locally, and CI builds, lints and tests every commit.
 ### From wireframe to app
 
 Milestone 1's mockup ([`docs/milestone2/design/milestone1-mockup.png`](../milestone2/design/milestone1-mockup.png))
-was one feed of event cards with like, dislike and RSVP. The screen-by-screen design that
+was two phone screens: pick a few interests, then a list feed of the day's events. The screen-by-screen design that
 followed, with every state and field, is [`frontend/DESIGN.md`](../../frontend/DESIGN.md).
 The app grew into five destinations, the same on every screen size (a top bar on desktop, a
 tab bar on phones):
@@ -304,7 +304,7 @@ k8s/             one manifest per service, CronJobs, Ingress, deploy-gke.sh
 docs/            decisions/, milestone write-ups, testing.md, monitoring.md, data-versioning.md
 ```
 
-Every component folder has a README with the same parts (what it is, running it, how it's organized, configuration, tests, its container), indexed in the root README's [Components](../../README.md#components) table.
+Every component folder has a README that opens with the same **At a glance** table (what it is, run it, code, configuration, tests, container), indexed in the root README's [Components](../../README.md#components) table.
 
 Conventions that keep it maintainable: config only from environment variables (each service
 has a `.env.example`), schema changes only as migrations, contract changes only with every

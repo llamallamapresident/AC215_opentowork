@@ -262,8 +262,8 @@ Each Python service has a `pyproject.toml` and `uv.lock` (managed with [uv](http
 
 ## Components
 
-Every component has its own README with the same parts: what it is, running it, how it's
-organized, configuration, tests, and its container.
+Every component has its own README, and each opens with the same **At a glance** table: what it
+is, how to run it, where the code is, configuration, tests, and its container.
 
 | Component | What it is | Container | README | Tests |
 |---|---|---|---|---|

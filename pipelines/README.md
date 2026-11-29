@@ -1,5 +1,16 @@
 # pipelines/
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | Vertex AI pipeline definitions: train, gate and publish the engagement model; the extractor pipeline |
+| **Run it** | `uv run python recommender_pipeline.py submit --bucket <bucket> --service-account <sa>` (`compile` writes the spec only) |
+| **Code** | `recommender_pipeline.py`, `extractor_pipeline.py` ([`EXTRACTOR.md`](EXTRACTOR.md)) |
+| **Configuration** | Command-line flags; the one-time setup (bucket, service account, W&B secret) is below |
+| **Tests** | `uv run pytest -q` (the specs compile to the expected graphs; no GCP) |
+| **Container** | None of its own: the steps run the synthetic and extractor images |
+
 Vertex AI pipeline definitions. One so far: **`yardbird-recommender`**, the
 recommender's training and evaluation workflow.
 

@@ -1,5 +1,16 @@
 # backend/
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | The FastAPI API: accounts, the ranked feed, decisions and signals, the assistant, daily picks, friends, admin; also the classify, embed and re-rank jobs |
+| **Run it** | `docker compose up --build` → http://localhost:8000 (docs at `/docs`) · alone: `uv run uvicorn app.main:app --reload` |
+| **Code** | `app/main.py` (routes), `app/db.py` (SQL), `app/ranking.py`, `app/assistant.py`, `alembic/versions/` |
+| **Configuration** | [`.env.example`](.env.example): `DATABASE_URL`, `JWT_SECRET`, `LLM_BASE_URL`, `FRONTEND_ORIGIN` |
+| **Tests** | `uv run pytest` against Postgres (454 tests) · `uv run pytest --cov` (96%; fails under 50%) |
+| **Container** | [`Dockerfile`](Dockerfile), :8000; the same image runs the `enricher`, `embedder` and `ranker` jobs |
+
 Yardbird's API: a FastAPI service that owns the database. It takes events from the
 extractor, keeps accounts, decisions and signals, ranks each student's feed (Pecking Order),
 answers Chat (the assistant), makes the daily picks, and runs the admin area. Every route

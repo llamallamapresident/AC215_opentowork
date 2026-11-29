@@ -1,5 +1,16 @@
 # extractor/
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | Reads every event source (APIs, feeds, pages through the LLM), normalizes, validates, geocodes and posts the events to the backend |
+| **Run it** | `docker compose up` runs it once after the backend · alone: `uv run python main.py` (`--dry-run`, `--only <source>`, `--fixtures`) |
+| **Code** | `main.py`, `pipeline.py`, `fetch.py` + `render.py`, `parsers/`, `normalize.py`, `validate.py`, `details.py`, `geocode.py`, `discover.py` |
+| **Configuration** | [`.env.example`](.env.example): `BACKEND_URL`, `LLM_BASE_URL`, `GEOCODING_API_KEY` and the limits |
+| **Tests** | `uv run pytest -q` (saved pages and API responses; no network, no key) |
+| **Container** | [`Dockerfile`](Dockerfile) (with Playwright's browser): a one-shot in compose, a CronJob on GKE |
+
 Turns event listings on the web into `contracts/event.schema.json` records and posts them to the backend.
 
 ```

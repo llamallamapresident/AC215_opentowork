@@ -1,5 +1,16 @@
 # recommender/
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | Pecking Order (the feed ranking) and the engagement model, as a pure Python package the backend imports |
+| **Run it** | A library: nothing to start; the backend installs it as a path dependency |
+| **Code** | `recommender/pecking.py`, `recommender/engagement.py`; the math in [`DESIGN.md`](DESIGN.md) |
+| **Configuration** | None: every knob is a function argument (`pecking.Knobs`) |
+| **Tests** | `uv run pytest -q` (67 tests; no database, no network) |
+| **Container** | None of its own: built into the backend and synthetic images |
+
 Pecking Order, Yardbird's feed ranking, and the engagement model, as a pure Python
 package: dictionaries and dataclasses in, numbers out. No database, no HTTP, no clock of
 its own. The backend reads the stored totals and calls it to rank every feed

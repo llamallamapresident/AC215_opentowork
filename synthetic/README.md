@@ -1,5 +1,16 @@
 # synthetic, the recommender's wind tunnel
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | Simulated students with known tastes that measure the ranking, and the Vertex AI pipeline's training step |
+| **Run it** | `uv run python -m synth simulate` (`--quick` for the CI size) · `uv run python -m synth evaluate --results results` |
+| **Code** | `synth/users.py`, `events.py`, `behave.py`, `simulate.py`, `metrics.py`, `report.py`, `evaluate.py` (the gate), `tracking.py` (W&B) |
+| **Configuration** | Command-line flags; `WANDB_API_KEY` (optional) turns on tracking |
+| **Tests** | `uv run pytest -q` (about 5 minutes: it simulates) |
+| **Container** | [`Dockerfile`](Dockerfile): the image every step of the recommender pipeline runs |
+
 This package measures the recommender before any real user exists. It simulates
 users whose tastes we chose, so the truth is always known. The simulated users
 browse a made-up event calendar for thirty days. The real recommender code learns

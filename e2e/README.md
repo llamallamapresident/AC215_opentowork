@@ -1,5 +1,16 @@
 # e2e/
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | System tests: the whole stack driven through its API and a real browser (Playwright) |
+| **Run it** | `docker compose up -d --build --wait postgres backend llm-service frontend`, then `npx playwright test` |
+| **Code** | `tests/api.spec.js`, `tests/user-flows.spec.js`, `tests/helpers.js`, `playwright.config.js` |
+| **Configuration** | `FRONTEND_URL`, `API_URL`, `PW_CHANNEL` |
+| **Tests** | This folder is the tests: 10 (4 API, 3 flows × desktop and phone), in [`e2e.yml`](../.github/workflows/e2e.yml) |
+| **Container** | None of its own: it tests the others' containers |
+
 System tests: the whole stack started the way a developer starts it (`docker compose up`),
 then driven from the outside with [Playwright](https://playwright.dev), through the API and
 in a real browser. They are the "system" level of the test plan in
