@@ -11,7 +11,116 @@
 
 Yardbird scrapes event listings from websites, uses an LLM to turn the raw pages into clean event records, classifies them, and shows each user a personalized feed they can like, dislike, skip, and RSVP to, plus an assistant that answers questions with events and offers a few picks a day. AC215 course project; the repository keeps its original name, `opentowork`.
 
-**Current state (Milestone 2):** the whole pipeline runs end to end from one command, in containers, against seven real Harvard sources: scrape, extract, classify, embed, serve, and a working web app with sign-in, feed, RSVPs, an admin area and the Ask page. The write-up for the milestone, with run logs and a worked retrieval example, is [`docs/milestone2/README.md`](docs/milestone2/README.md).
+**Current state (Milestone 3):** the app is deployed on GKE and the feed is personalized: a recommender ranks every card and says why, an engagement model learns from what people read and pass over, and Scout picks a few events a day from a short questionnaire. The recommender's training and evaluation run as a Vertex AI pipeline and are tracked in Weights & Biases, and the backend writes structured request logs to Cloud Logging. [Milestone 3](#milestone-3) below lists what changed since Milestone 2 and how to run each part; the full write-up is [`docs/milestone3/README.md`](docs/milestone3/README.md), and the Milestone 2 write-up is [`docs/milestone2/README.md`](docs/milestone2/README.md).
+
+---
+
+## Milestone 3
+
+The full write-up is [`docs/milestone3/README.md`](docs/milestone3/README.md). Screenshots of the running system (a W&B run, the Vertex AI pipeline run, the deployed app answering `curl`, the request lines in Cloud Logging) are in [`docs/milestone3/screenshots/`](docs/milestone3/screenshots/).
+
+### What changed since Milestone 2
+
+| Area | What changed | Where |
+|---|---|---|
+| **Experiment tracking** (new) | Every simulation of the recommender can log its settings, per-day curves, the engagement model's fit and its result files to Weights & Biases | `synthetic/synth/tracking.py` |
+| **ML pipeline** (new) | `yardbird-recommender` on Vertex AI Pipelines: simulate and train, evaluate and gate, publish the results to Cloud Storage when the gate passes | `pipelines/`, `synthetic/synth/evaluate.py`, `synthetic/Dockerfile` |
+| **Extractor pipeline** (new) | `yardbird-extractor`: the nightly extraction as a Vertex AI pipeline (extract, gate, publish, post when given a backend URL), with the extractor's cache on the bucket. Run locally with the same steps; not yet run on Vertex | `pipelines/extractor_pipeline.py`, `pipelines/EXTRACTOR.md` |
+| **Monitoring** (new) | One structured JSON line per backend request, stored by Cloud Logging as a structured entry; the backend's own log lines reach Cloud Logging too (they were dropped before) | `backend/app/requestlog.py`, [`docs/monitoring.md`](docs/monitoring.md) |
+| Deployment | The app shown in the screenshots runs on GKE Autopilot behind one public Ingress. Gemini is reached through Vertex AI with Workload Identity (no key in the cluster). A fourth nightly job refits the ranking, and `/signals` is routed | `k8s/`, decision 0004 |
+| Recommender | `/feed` is ranked: per-user tastes over each event's topics, keywords and source, shrunk toward the crowd; implicit signals (reading time, panel opens, link clicks, passes) through the engagement model; exploration slots; a reason on every card | `recommender/`, `backend/app/ranking.py`, decisions 0006 and 0007 |
+| Scout | A short questionnaire for new accounts, then one model call a day that picks a few events with a reason each | `backend/app/scout.py`, `/me/profile`, `/me/picks` |
+| Evaluation | Synthetic users with known tastes, run against the real recommender code on eight campuses, compared with random, chronological and crowd feeds | `synthetic/`, `synthetic/results/report.md` |
+| RAG | Full-text and hybrid retrieval next to vector search, measured on 33 labelled questions | `backend/eval/RETRIEVAL_REPORT.md`, decision 0005 |
+| Extractor | `--discover` proposes a target for a new site and `--heal` a fix for a broken one; each run is compared with the source's history and drops are flagged | `extractor/discover.py`, `extractor/history.py` |
+| App | The questionnaire, the Discover deck as the landing page, Catalog, AI Recommendations, Settings with a light theme, `/feed` paging by cursor | `frontend/` |
+
+### What is trained
+
+The model we train is the recommender's **engagement model** (`recommender/recommender/engagement.py`): a logistic regression with seven weights that turns implicit signals into the probability that a user hearts or RSVPs to an event. It trains in two places: nightly on real signals in production (`python -m app.ranking --offline`, the `ranker` CronJob, once 300 user-event pairs exist; until then its hand-set priors are the model), and on the synthetic population inside the pipeline, which is where a change to the ranking is measured before it ships. It fits in well under a second on one CPU, so there is no GPU or multi-GPU setup. The LLM work (extraction, classification, RAG, Scout) uses Gemini as it is, through `llm-service`.
+
+### Reproduce a training run (W&B)
+
+```bash
+cd synthetic
+uv sync --extra tracking                                     # adds wandb
+# put WANDB_API_KEY (and WANDB_ENTITY=dwang22-harvard-university for the team project) in the repo-root .env
+uv run --env-file ../.env python -m synth simulate           # full size: 200 users, 600 events, 30 days, 8 campuses
+uv run --env-file ../.env python -m synth simulate --quick   # CI size, seconds
+uv run python -m synth evaluate --results results            # the pipeline's gate on that run; exit 1 on a fail
+```
+
+Without a key nothing is logged and nothing else changes. The seeds are fixed, so the same settings at the same commit give the same numbers: the Vertex run in the screenshots matches the committed `synthetic/results/` exactly (engagement fit AUC 0.7784 against the priors' 0.7743 on 1,500 pairs). Runs: https://wandb.ai/dwang22-harvard-university/yardbird.
+
+### Run the ML pipeline (Vertex AI)
+
+```
+simulate and train  ->  evaluate and gate  ->  [gate passed]  ->  publish to gs://yardbird-ac215-pipelines/synthetic/
+```
+
+```bash
+# The image every step runs; rebuild after a change to synthetic/ or recommender/
+TAG=$(git rev-parse --short HEAD); REGISTRY=us-central1-docker.pkg.dev/yardbird-ac215/yardbird
+docker build -f synthetic/Dockerfile --platform linux/amd64 --build-arg GIT_COMMIT=$TAG \
+    -t $REGISTRY/synthetic:$TAG -t $REGISTRY/synthetic:latest .
+docker push $REGISTRY/synthetic:$TAG && docker push $REGISTRY/synthetic:latest
+
+cd pipelines && uv sync
+uv run pytest -q                                   # the spec compiles to this graph; no GCP needed
+uv run python recommender_pipeline.py submit --bucket yardbird-ac215-pipelines \
+    --service-account yardbird-pipelines@yardbird-ac215.iam.gserviceaccount.com [--quick] [--wait]
+```
+
+Each run shows up in the Cloud console under Vertex AI → Pipelines (region `us-central1`) and in W&B with the gate's verdict. The gate: the personalized feed beats the crowd feed by at least 10% and beats the chronological feed, the refit's AUC is no worse than the priors', and the stored totals equal a rebuild. The one-time setup (bucket, service account, the W&B key in Secret Manager) is in [`pipelines/README.md`](pipelines/README.md).
+
+### Deploy
+
+The app runs on **GKE Autopilot** rather than Cloud Run: it is not one model endpoint but a database, the API, the model gateway and four nightly jobs that run next to each other, which one cluster provides, and our Milestone 1 feedback recommended Kubernetes for the deployment. The public endpoint is the cluster's Ingress.
+
+```bash
+./k8s/deploy-gke.sh vertex-iam   # once: lets llm-service call Vertex AI through Workload Identity
+./k8s/deploy-gke.sh build        # build every image for linux/amd64, push to Artifact Registry tagged with the commit
+./k8s/deploy-gke.sh apply        # apply k8s/ with those tags
+./k8s/deploy-gke.sh url          # the public address
+kubectl -n yardbird create job --from=cronjob/extractor extractor-manual   # fill a new database now rather than at 07:00 UTC
+                                                                            # (then enricher, embedder and ranker the same way)
+./k8s/deploy-gke.sh destroy      # tear the cluster down: it costs about $1-1.50 a day while up
+```
+
+Redeploying is `build` then `apply` again: images are tagged with the commit, so the pods restart on the new code. Creating the cluster, the secrets and everything else that happens once are in [`k8s/README.md`](k8s/README.md) and [`k8s/SECRETS.md`](k8s/SECRETS.md).
+
+### The API
+
+The backend implements [`contracts/openapi.yaml`](contracts/openapi.yaml) (25 paths, linted in CI; FastAPI's interactive docs at `/docs` locally). Every route but `/health`, `/auth/*` and ingest needs a bearer token. The routes that serve model output:
+
+| Route | Input → output | Model behind it |
+|---|---|---|
+| `GET /feed` | `?sort=recommended` (default) or `soonest`, filters `category`, `tag` → EventCards, each with `reason` and `reasons` | The ranking with the engagement model |
+| `POST /signals` | `{"signals": [{"event_id", "kind", "surface", "ms", "position"}]}` → 204 | Records what the engagement model learns from |
+| `PUT /me/profile`, `POST /me/picks` | the questionnaire's answers; then → `{"picks": [{"event", "reason"}], ...}` | Scout: one Gemini call over the profile and upcoming events |
+| `POST /ask` | `{"question"}` → `{"answer", "events"}` | RAG over pgvector, one Gemini call that cites events |
+
+```bash
+API=http://localhost:8000       # or the address from ./k8s/deploy-gke.sh url; the Ingress routes the same paths
+TOKEN=$(curl -s -H 'Content-Type: application/json' -d '{"email":"you@college.edu","password":"a-long-password"}' \
+  $API/auth/register | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')   # /auth/login on a rerun
+AUTH="Authorization: Bearer $TOKEN"
+
+curl -s -H "$AUTH" "$API/feed?sort=recommended"                              # ranked EventCards
+curl -s -o /dev/null -w '%{http_code}\n' -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"signals":[{"event_id":1,"kind":"dwell","ms":5200,"surface":"deck","position":0}]}' $API/signals   # 204
+curl -s -X PUT -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"interests":["machine learning"]}' $API/me/profile                      # Scout needs a profile first (422 without one)
+curl -s -X POST -H "$AUTH" $API/me/picks                                       # {"picks":[{"event":{...},"reason":"..."}], ...}
+curl -s -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"question":"Any machine learning talks next week?"}' $API/ask           # {"answer":"...","events":[EventCard, ...]}
+```
+
+`/ask` and `/me/picks` answer 503 while llm-service has no Google credentials (stub mode). **Tests:** the backend suite runs against Postgres with pgvector in CI (`backend.yml`) and covers auth, the feed and its ranking, signals, RSVPs, Scout, RAG against a fake gateway, admin and the request log. The pipeline spec, the W&B logging and the gate have their own (`pipelines/tests/`, `synthetic/tests/test_tracking.py`, `synthetic/tests/test_evaluate.py`).
+
+### Monitoring
+
+The backend writes one JSON line per request (the route template, status and latency; no ids, query strings or tokens), which Cloud Logging stores as a structured entry. Kubernetes probes `/health`, which checks the database. Every nightly job ends with a JSON summary, and the extractor flags sources whose counts drop. Pipeline runs and their verdicts are in Vertex AI and W&B. The Logs Explorer queries and `kubectl` commands are in [`docs/monitoring.md`](docs/monitoring.md).
 
 ---
 
@@ -105,13 +214,18 @@ opentowork/
 ├── extractor/            Python job: targets -> events -> POST ingest (SOURCES.md: every event site and how it is read)
 ├── frontend/             React + Vite web app (DESIGN.md: the screens; BACKEND_NEEDS.md: what it needs from the backend)
 ├── llm-service/          OpenAI-compatible gateway in front of Gemini (eval/: measured JSON reliability)
+├── recommender/          the ranking math (Pecking Order, the engagement model), a pure package; DESIGN.md, PLAN.md
+├── synthetic/            simulated users with known tastes, run against the recommender to measure it; W&B tracking
+├── pipelines/            Vertex AI pipeline definitions: the recommender's simulate, evaluate and publish
 ├── crawler/              README only: will discover event pages and emit targets.json
 ├── k8s/                  Kubernetes manifests, one per service, and the GKE deploy script
-├── docs/decisions/       numbered decision records (LLM serving, tagging, RAG)
+├── docs/decisions/       numbered decision records (LLM serving, tagging, RAG, Vertex AI, retrieval, engagement signals, reasons)
 ├── docs/data-versioning.md   which data version each container uses, and how to trace a row to its run
+├── docs/monitoring.md    what is logged and monitored, and where to look
 ├── docs/milestone2/      the Milestone 2 write-up with run logs and the retrieval example
+├── docs/milestone3/      the Milestone 3 write-up: training, the pipeline, deployment, monitoring, the API
 ├── assets/logo/          brand assets (mark, wordmark, icon)
-├── .github/workflows/    contracts, backend (with Postgres), extractor and llm-service checks on every push
+├── .github/workflows/    contracts, backend (with Postgres), extractor, llm-service, recommender, synthetic and pipelines checks
 ├── docker-compose.yml    the whole stack for local development
 ├── CLAUDE.md             project context, conventions, stub-vs-real list
 └── README.md             this file
@@ -127,7 +241,7 @@ Each Python service has a `pyproject.toml` and `uv.lock` (managed with [uv](http
 | **extractor** | `extractor/main.py` | Reads each target through the best method available (Localist, Trumba or Tribe API, ICS, JSON-LD, or page text through llm-service, every page of a listing plus each event's own page), fixes time zones, dedupes series and cross-source repeats, assigns controlled tags, validates against the schema, posts, and writes a run report with its provenance. See [`extractor/README.md`](extractor/README.md). | Images and emails as inputs; sites that block Python clients. |
 | **frontend** | `frontend/src/App.jsx` | Sign in and a first-run questionnaire, then four destinations: Discover (the swipe deck in the recommender's order), Catalog (every upcoming event as a list or a map, with taxonomy filters), Social (your plans, your friends' and friend requests) and Chat (the assistant), plus the daily picks pop-up, the event panel with the decisions and calendar links, Profile, and the admin pages under `/manage`. A built-in mock of the backend is one build flag away. See [`frontend/README.md`](frontend/README.md). | Paging the ranked feed; the open items in [`frontend/BACKEND_NEEDS.md`](frontend/BACKEND_NEEDS.md). |
 | **llm-service** | `llm-service/main.py` | A gateway: OpenAI-shaped `POST /v1/chat/completions` and `POST /v1/embeddings` in, Gemini's native API out. Enforces JSON against the caller's schema, pins embeddings to 768 dimensions, owns retries, holds the key. Stub mode without a key, so compose and CI need no secret. See [`docs/decisions/0001-llm-serving.md`](docs/decisions/0001-llm-serving.md). | Chat on self-hosted vLLM (phase 2). |
-| **k8s** | `k8s/README.md` | A manifest per service, CronJobs for the extractor, enricher and embedder, one Ingress, and `deploy-gke.sh` for GKE Autopilot. | The crawler, when it exists. |
+| **k8s** | `k8s/README.md` | A manifest per service, CronJobs for the extractor, enricher, embedder and ranker, one Ingress, and `deploy-gke.sh` for GKE Autopilot. | The crawler, when it exists. |
 | **crawler** | `crawler/README.md` | Nothing yet. | Discover event pages and emit them in the `targets.json` format. |
 
 ## Working on it
@@ -159,7 +273,9 @@ cd extractor   && cp .env.example .env && uv sync && uv run python main.py
 cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 ```
 
-**Tests.** `uv run pytest` in `backend/` (against `docker compose up -d postgres`), `extractor/` and `llm-service/`; `npm test` in `frontend/`. The same four suites run in CI.
+**Tests.** `uv run pytest` in `backend/` (against `docker compose up -d postgres`), `extractor/`, `llm-service/`, `recommender/`, `synthetic/` and `pipelines/`; `npm test` in `frontend/`. The same suites run in CI.
+
+**Training, the pipeline, deploying and monitoring** are under [Milestone 3](#milestone-3) above.
 
 **Conventions** and the full status list live in [`CLAUDE.md`](CLAUDE.md). Which data version each container uses, and how to trace any stored event back to the run and commit that produced it, is in [`docs/data-versioning.md`](docs/data-versioning.md).
 
@@ -167,7 +283,7 @@ cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 
 1. **MVP (done).** Real extractor against seven Harvard sources, auth, feed, RSVPs, tags and the classifier, the admin area.
 2. **RAG and the assistant (done).** Events are chunked and embedded after ingest; retrieval is measured on a labelled question set ([`docs/decisions/0005-fts-retrieval.md`](docs/decisions/0005-fts-retrieval.md)). Since 2026-11-18 `POST /ask` is an assistant: a planner call, code that filters and gathers candidates by taste and by retrieval, and a composer call that picks among them ([`docs/decisions/0009-assistant.md`](docs/decisions/0009-assistant.md)).
-3. **Recommender.** Rank `/feed` from likes, dislikes and RSVPs, starting with source weights, then the embeddings.
+3. **Recommender (done, measured on synthetic users).** `/feed` is ranked from hearts, RSVPs, passes and reading time, with a reason on every card. Next: real users, so the engagement model's nightly refit has data, and paging over the ranked order.
 4. **Beyond.** A crawler that discovers sources, image and email inputs, the self-hosted chat model on a GCE GPU instance via vLLM, Google Calendar, WhatsApp reminders and chatbot.
 
 ---
