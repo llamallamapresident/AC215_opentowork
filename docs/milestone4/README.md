@@ -22,7 +22,11 @@ website talks to the API locally, and CI builds, lints and tests every commit.
 ### From wireframe to app
 
 Milestone 1's mockup ([`docs/milestone2/design/milestone1-mockup.png`](../milestone2/design/milestone1-mockup.png))
-was two phone screens: pick a few interests, then a list feed of the day's events. The screen-by-screen design that
+was two phone screens: pick a few interests, then a list feed of the day's events:
+
+![Milestone 1 mockup: an interest picker and a list feed](../milestone2/design/milestone1-mockup.png)
+
+The screen-by-screen design that
 followed, with every state and field, is [`frontend/DESIGN.md`](../../frontend/DESIGN.md).
 The app grew into five destinations, the same on every screen size (a top bar on desktop, a
 tab bar on phones):
@@ -40,6 +44,9 @@ assistant knows about them and their picks), a daily pop-up of up to three picks
 admin area (`/manage`).
 
 ### Screens
+
+The real frontend calling the real API, on the local compose stack (`docker compose up`); the
+[system tests](../testing.md#system-tests) drive these same flows on every push.
 
 | | |
 |---|---|
