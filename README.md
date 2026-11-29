@@ -165,7 +165,7 @@ cd opentowork
 docker compose up --build
 ```
 
-Then open **http://localhost:5173**, create an account with any email, a username and an 8+ character password, and you'll see the upcoming events the extractor just scraped: Discover (a swipe deck), Catalog (a list and a map), Social (your plans and friends) and Chat (the assistant). I'll go and Maybe save events to your plans, ♥ Interested asks for more like it, Not for me hides them, and all of it is stored in Postgres under your account.
+Then open **http://localhost:5173**, create an account with any email, a username and an 8+ character password, and you'll see the upcoming events the extractor just scraped: Discover (a swipe deck), Catalog (a list and a map), Social (your friends' plans), Chat (the assistant) and Saved (your own plans). I'll go and Maybe save events to your plans, ♥ Interested asks for more like it, Not for me hides them, and all of it is stored in Postgres under your account.
 
 To see only the frontend, running on its built-in mock of the backend instead:
 
@@ -178,7 +178,7 @@ What happened behind the scenes:
 1. Postgres (with pgvector) started and passed its healthcheck.
 2. The backend applied its database migrations: events, users, interactions, RSVPs, tags, keywords, the RAG index.
 3. llm-service started. It calls Gemini on **Vertex AI**, billed to the project's course credit, using your gcloud login: run `gcloud auth application-default login` once (you need the Vertex AI User role on the project). Without that login it runs in **stub mode**: every model-dependent step below then does the safe thing (skips, or uses rules) rather than inventing data. To use your own AI Studio key instead, `cp .env.example .env` and uncomment `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` there.
-4. The extractor read `contracts/fixtures/targets.json` and pulled the upcoming events from SEAS, HBS, the Harvard Gazette calendar and Harvard Library, which publish structured data, and, with a key, from Career Services, HKS and the i-lab, which are read through the model. It posted the events to the backend, printed a per-source table, and exited. With no internet access, `EXTRACTOR_ARGS=--fixtures docker compose up --build` posts the 25 fixture events instead.
+4. The extractor read the 15 sources in `contracts/fixtures/targets.json`: the five that publish structured data (SEAS, HBS, the Harvard Gazette calendar, Harvard Library, Harvard Forest) directly, and the other ten (Career Services, HKS, the i-lab, the Art Museums and more) through the model, which needs the gcloud login or a key. It posted the events to the backend, printed a per-source table, and exited. With no internet access, `EXTRACTOR_ARGS=--fixtures docker compose up --build` posts the 25 fixture events instead; their dates are fixed, so once they pass the feed (upcoming events only) shows none of them, while the frontend's mock (`VITE_USE_MOCK=true`) moves them forward.
 5. The enricher classified the events into the tag taxonomy (rules only in stub mode), then the embedder chunked and embedded them into pgvector for the assistant's retrieval (nothing in stub mode).
 6. The frontend was built into static files and served by nginx. Your browser loads it and calls the backend on port 8000 with the token you get when you sign in.
 
@@ -202,7 +202,7 @@ curl -H "Authorization: Bearer <token>" http://localhost:8000/admin/sources   # 
 curl http://localhost:8000/docs               # FastAPI's interactive docs
 docker compose exec postgres psql -U yardbird -c "select * from rsvps"          # what I'll go and Maybe saved
 docker compose exec postgres psql -U yardbird -c "select count(*) from event_chunks"   # the RAG index
-docker compose down -v                        # stop everything and wipe the database and the extractor cache
+docker compose down -v                        # stop everything and wipe the database (the model caches in .cache/ stay)
 ```
 
 | Service | URL | Notes |
@@ -328,7 +328,9 @@ cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 1. **MVP (done).** Real extractor against seven Harvard sources, auth, feed, RSVPs, tags and the classifier, the admin area.
 2. **RAG and the assistant (done).** Events are chunked and embedded after ingest; retrieval is measured on a labelled question set ([`docs/decisions/0005-fts-retrieval.md`](docs/decisions/0005-fts-retrieval.md)). Since 2026-11-18 `POST /ask` is an assistant: a planner call, code that filters and gathers candidates by taste and by retrieval, and a composer call that picks among them ([`docs/decisions/0009-assistant.md`](docs/decisions/0009-assistant.md)).
 3. **Recommender (done, measured on synthetic users).** `/feed` is ranked from hearts, RSVPs, passes and reading time, with a reason on every card. Next: real users, so the engagement model's nightly refit has data, and paging over the ranked order.
-4. **Beyond.** A crawler that discovers sources, image and email inputs, the self-hosted chat model on a GCE GPU instance via vLLM, Google Calendar, WhatsApp reminders and chatbot.
+4. **Deployment and operations (done, Milestone 3).** The engagement model trained and gated in a Vertex AI pipeline and tracked in W&B; the app on GKE; structured request logs; a crawler that proposes new sources every two weeks.
+5. **Design and development (done, Milestone 4).** The design document, CI that builds, lints and tests every push, system tests in a real browser, 96% backend coverage, consistent READMEs.
+6. **Next.** Deploy on merge and scaling (Milestone 5); crawling beyond Harvard, weighted by location and by how often a source fails; daily picks by email and a WhatsApp chatbot with RSVP reminders (built on a branch, going live after account setup); a recommender that adapts faster and explains itself more clearly; a cleaner frontend, starting with the filters; splitting the frontend into smaller modules.
 
 ---
 
