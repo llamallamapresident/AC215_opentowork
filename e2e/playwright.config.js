@@ -21,6 +21,6 @@ export default defineConfig({
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 } } },
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /user-flows/ },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /user-flows|onboarding/ },
   ],
 })

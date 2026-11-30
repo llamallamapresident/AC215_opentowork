@@ -6,9 +6,9 @@
 |---|---|
 | **What it is** | System tests: the whole stack driven through its API and a real browser (Playwright) |
 | **Run it** | `docker compose up -d --build --wait postgres backend llm-service frontend`, then `npx playwright test` |
-| **Code** | `tests/api.spec.js`, `tests/user-flows.spec.js`, `tests/helpers.js`, `playwright.config.js` |
+| **Code** | `tests/api.spec.js`, `tests/user-flows.spec.js`, `tests/onboarding.spec.js`, `tests/helpers.js`, `playwright.config.js` |
 | **Configuration** | `FRONTEND_URL`, `API_URL`, `PW_CHANNEL` |
-| **Tests** | This folder is the tests: 10 (4 API, 3 flows × desktop and phone), in [`e2e.yml`](../.github/workflows/e2e.yml) |
+| **Tests** | This folder is the tests: 14 (4 API, 5 flows × desktop and phone), in [`e2e.yml`](../.github/workflows/e2e.yml) |
 | **Container** | None of its own: it tests the others' containers |
 
 System tests: the whole stack started the way a developer starts it (`docker compose up`),
@@ -19,7 +19,8 @@ in a real browser. They are the "system" level of the test plan in
 ```
 docker compose up  ──▶  postgres + backend + llm-service + frontend
                               ▲                        ▲
-            tests/api.spec.js (HTTP)        tests/user-flows.spec.js (Chromium, desktop + phone)
+            tests/api.spec.js (HTTP)        tests/user-flows.spec.js, tests/onboarding.spec.js
+                                                (Chromium, desktop + phone)
 ```
 
 ## Running it
@@ -42,6 +43,7 @@ run again and again.
 |---|---|
 | `tests/api.spec.js` | The API over HTTP: health and the auth guard; ingest → feed → RSVP → plans; the assistant answering with the asked-about event; bad input refused with a 4xx |
 | `tests/user-flows.spec.js` | The browser: sign up → skip the quiz → Discover → Catalog search → I'll go → Saved; Chat answering with event cards; a wrong password showing an error |
+| `tests/onboarding.spec.js` | The quiz at `/welcome`: answer all four steps, then check the answers in `GET /me/profile`, the account onboarded for good, the feed explaining a card with "You asked for", and `/profile` showing the picks; a reload half-way keeps the answers, and Skip saves what was picked |
 | `tests/helpers.js` | Unique words, events posted through ingest, accounts registered through the API |
 | `playwright.config.js` | Two projects (Desktop Chrome, Pixel 7), reporters (list, HTML, JUnit), traces on failure |
 | `screenshots.mjs` | Not a test: takes the screenshots in `docs/milestone4/screenshots/` (`node screenshots.mjs`, needs Google Chrome) |
@@ -61,7 +63,7 @@ among the picks.
 
 ## Tests
 
-This folder is the tests: 10 in all (4 API tests, 3 user flows × 2 screen sizes). CI runs
+This folder is the tests: 14 in all (4 API tests, 5 browser flows × 2 screen sizes). CI runs
 them on every push and pull request in [`e2e.yml`](../.github/workflows/e2e.yml), which
 starts the stack with compose, puts the counts in the run summary and uploads the HTML
 report, traces and, on a failure, the services' logs.

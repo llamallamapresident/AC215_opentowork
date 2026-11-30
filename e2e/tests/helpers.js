@@ -10,8 +10,10 @@ export function tag() {
   return s
 }
 
-/** POST events through the extractor's ingest route; returns their titles. */
-export async function seedEvents(request, word, { count = 2 } = {}) {
+/** POST events through the extractor's ingest route; returns their titles. `category` is
+ *  the extractor's hint (event.schema.json: career, social, academic or other), which the
+ *  backend's rule tags turn into the taxonomy category of the same name. */
+export async function seedEvents(request, word, { count = 2, category = 'social' } = {}) {
   const now = Date.now()
   const events = Array.from({ length: count }, (_, i) => {
     const start = new Date(now + (i + 1) * 26 * 3600_000)
@@ -22,7 +24,7 @@ export async function seedEvents(request, word, { count = 2 } = {}) {
       source_url: `https://example.edu/events/${word}-${i}`,
       title: `${word[0].toUpperCase()}${word.slice(1)} origami workshop ${i + 1}`,
       description: `Fold paper cranes with the ${word} club. Paper and snacks provided.`,
-      category: 'social',
+      category,
       start_time: start.toISOString(),
       end_time: new Date(start.getTime() + 2 * 3600_000).toISOString(),
       location: { name: 'Science Center Hall C', address: '1 Oxford St, Cambridge, MA 02138' },
