@@ -43,8 +43,8 @@ longer reads it.
 | `POSTGRES_PASSWORD` | postgres, backend | The backend's `DATABASE_URL` is assembled from this, so there is one copy rather than two that can drift |
 | `JWT_SECRET` | backend | Signs login tokens. Changing it invalidates every existing login, which is correct |
 | `GATEWAY_API_KEY` | llm-service, and its callers | What callers present *to* the gateway. Unset in docker-compose because nothing else can reach it there |
-| `SMTP_PASSWORD` | backend's `digest` CronJob | **Optional.** The email provider's password (Resend: its API key). Without it no daily email is sent. Added with `kubectl patch`, see below |
-| `WHATSAPP_TOKEN` | backend, `reminders` CronJob | **Optional.** Meta's permanent system-user token. With the next two, turns WhatsApp on |
+| `SMTP_PASSWORD` | backend's `digest` CronJob | **Optional.** The email provider's password (Gmail: an app password; Resend: its API key). Without it no daily email is sent. Added with `kubectl patch`, see below |
+| `WHATSAPP_TOKEN` | backend, `reminders` CronJob | **Optional.** Meta's access token (the 24-hour one from API Setup, or a system user's that does not expire). With the next two, turns WhatsApp on |
 | `WHATSAPP_APP_SECRET` | backend, `reminders` CronJob | **Optional.** The Meta app's secret; checks every webhook's signature |
 | `WHATSAPP_VERIFY_TOKEN` | backend | **Optional.** Any string; Meta echoes it once when the webhook is registered |
 | `GEOCODING_API_KEY` | extractor | **Optional.** Turns each event's place into coordinates before posting (`extractor/geocode.py`), so the frontend can pin it on the map. A *server* key with the Geocoding API enabled: a key restricted to HTTP referrers is refused by Google, and the extractor then falls back to OpenStreetMap. Absent means OpenStreetMap, not a failure |
@@ -52,10 +52,11 @@ longer reads it.
 ## Notifications: the optional keys and the ConfigMap
 
 The daily email and WhatsApp (decision 0010) are off until their keys exist. Add them to the
-existing Secret without retyping the others, and put the non-secret settings (the domain, the
-sender, the WhatsApp number) in a ConfigMap made the same way, by command, so `kubectl apply -f
-k8s/` never blanks it. The full walk-through, with where each value comes from, is
-`docs/notifications-setup.md` step 7:
+existing Secret without retyping the others, and put the non-secret settings (the sender, the
+WhatsApp number, the app's address) in a ConfigMap made the same way, by command, so `kubectl
+apply -f k8s/` never blanks it. The full walk-through, with where each value comes from, is
+`docs/notifications-setup.md`: step 5 for the free demo (a Gmail sender, `deploy-gke.sh tunnel`
+writes `APP_URL` and `PUBLIC_API_URL`), step 8 with a domain, as below:
 
 ```bash
 read -rs SMTP_PASSWORD; read -rs WHATSAPP_TOKEN; read -rs WHATSAPP_APP_SECRET; read -rs WHATSAPP_VERIFY_TOKEN
