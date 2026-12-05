@@ -186,6 +186,33 @@ def set_profile(conn, user_id: int, profile: dict, now: datetime) -> None:
     )
 
 
+# -- notifications: the daily email and WhatsApp (migration 0024) ------------------------
+
+NOTIFY_COLUMNS = "email, email_digest, whatsapp_number, whatsapp_reminders, whatsapp_linked_at"
+
+
+def notification_settings(conn, user_id: int) -> dict | None:
+    """The account's notification settings and WhatsApp link, or None for no such account."""
+    return conn.execute(f"SELECT {NOTIFY_COLUMNS} FROM users WHERE id = %s", (user_id,)).fetchone()
+
+
+def set_notification_settings(conn, user_id: int, now: datetime, *, email_digest: bool | None = None,
+                              whatsapp_reminders: bool | None = None) -> dict | None:
+    """Change the settings given (None leaves one as it is). Turning the daily email on
+    records when (`email_digest_at`)."""
+    return conn.execute(
+        f"""
+        UPDATE users SET
+            email_digest = COALESCE(%(digest)s, email_digest),
+            email_digest_at = CASE WHEN %(digest)s AND NOT email_digest THEN %(now)s ELSE email_digest_at END,
+            whatsapp_reminders = COALESCE(%(reminders)s, whatsapp_reminders)
+        WHERE id = %(user_id)s
+        RETURNING {NOTIFY_COLUMNS}
+        """,
+        {"digest": email_digest, "reminders": whatsapp_reminders, "now": now, "user_id": user_id},
+    ).fetchone()
+
+
 # -- events as users see them ------------------------------------------------
 
 def event_exists(conn, event_id: int) -> bool:

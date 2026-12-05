@@ -40,6 +40,17 @@ Routes:
     POST /me/picks                  make (or return) today's picks: one composer call, or the Pecking
                                     Order top as mode fallback; 429 past 3 refreshes a day
     POST /me/picks/seen             the daily pop-up was shown today (204, idempotent)
+    GET  /me/notifications          the daily email and WhatsApp settings, and whether WhatsApp is linked
+    PUT  /me/notifications          turn the daily email or the WhatsApp reminders on or off
+    POST /me/whatsapp/link          a code to send from the phone being linked (app/whatsapp.py)
+    DELETE /me/whatsapp             unlink the phone
+    GET  /whatsapp/webhook          Meta's verification handshake (app/whatsapp.py)
+    POST /whatsapp/webhook          messages from WhatsApp, signed by Meta: the chatbot and its buttons
+    GET  /email/action              the daily email's buttons: a page asking to confirm (app/emails.py)
+    POST /email/action              ... and the decision, written as the website writes it
+    GET  /email/unsubscribe         the email's unsubscribe link: a page asking to confirm
+    POST /email/unsubscribe         ... and the unsubscribe itself (also the mail client's one-click POST)
+    GET  /email/art/{name}          the email's pictures (category posters, the wordmark)
     GET  /admin/events              every stored event, searchable, with moderation state and counts
     POST /admin/events              add an event by hand (source_id "manual")
     GET  /admin/events/{id}         one event as the admin sees it
@@ -55,8 +66,9 @@ Routes:
     GET  /admin/sources             per-source counts and the newest extracted_at
     GET  /admin/users               every account
     PATCH /admin/users/{id}         change an account's role
-Auth is real: every route above except /health and /auth/* acts as whoever the
-bearer token identifies. /admin/* additionally needs role "admin" and answers
+Auth is real: every route above except /health, /auth/*, /whatsapp/* (signed by Meta) and
+/email/* (a signed token in the link, app/notify.py) acts as whoever the bearer token
+identifies. /admin/* additionally needs role "admin" and answers
 403 otherwise. Ingest is public because the spec marks it `security: []`.
 Still to do: paging over the ranked order (a score has no stable cursor, see
 recommender/PLAN.md v3), and a service credential on ingest.
@@ -76,6 +88,7 @@ import httpx
 import psycopg
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -84,7 +97,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 load_dotenv()
 
-from . import assistant, db, enrich, keywords, persona, ranking, security, signals, tagging, taxonomy  # noqa: E402  (they read env vars; .env first)
+from . import actions, assistant, db, emails, enrich, keywords, notify, persona, ranking, security, signals, tagging, taxonomy, whatsapp  # noqa: E402  (they read env vars; .env first)
 from . import cursor as cursor_codec  # noqa: E402
 from . import requestlog  # noqa: E402
 
@@ -170,6 +183,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(whatsapp.router)  # /whatsapp/webhook: the chatbot (app/whatsapp.py)
 
 
 class Interaction(BaseModel):
@@ -340,6 +354,13 @@ class DailyPicksRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     count: int = Field(assistant.PICKS_MAX, ge=1, le=assistant.PICKS_MAX)
     refresh: bool = False
+
+
+class NotificationSettingsUpdate(BaseModel):
+    """PUT /me/notifications: only the settings sent change."""
+    model_config = ConfigDict(extra="forbid")
+    email_digest: bool | None = None
+    whatsapp_reminders: bool | None = None
 
 
 class ManualEvent(BaseModel):
@@ -730,38 +751,18 @@ def get_my_taste(user: dict = Depends(get_current_user)):
         return persona.taste_profile(conn, user["id"])
 
 
-def _totals_follow(conn, user_id: int, event_id: int, before) -> None:
-    """Pecking Order's totals follow the write just made (app/ranking.py). Inside a
-    savepoint, so a failure here is logged and never loses the user's action: the
-    totals are a cache, and `python -m app.ranking --rebuild` repairs them."""
-    try:
-        with conn.transaction():
-            ranking.record_change(conn, user_id, event_id, before)
-    except Exception:
-        logger.exception("ranking totals not updated for user %s, event %s; run python -m app.ranking --rebuild",
-                         user_id, event_id)
-
-
 @app.post("/events/{event_id}/interaction", status_code=204)
 def record_interaction(event_id: int, body: Interaction, user: dict = Depends(get_current_user)):
     with db.connect() as conn:
-        # Checked inside the same transaction as the insert, so the event
-        # cannot vanish between the two statements.
-        if not db.event_exists(conn, event_id):
+        if not actions.interact(conn, user["id"], event_id, body.action):
             raise HTTPException(status_code=404, detail="No event with this id")
-        before = ranking.current_outcome(conn, user["id"], event_id)
-        conn.execute(
-            "INSERT INTO interactions (user_id, event_id, action) VALUES (%s, %s, %s)",
-            (user["id"], event_id, body.action),
-        )
-        _totals_follow(conn, user["id"], event_id, before)
     return Response(status_code=204)
 
 
 @app.post("/signals", status_code=204)
 def record_signals(body: SignalBatch, user: dict = Depends(get_current_user)):
     # The raw log and the aggregates always land; moving the totals runs in a
-    # savepoint like _totals_follow, so a ranking bug can never lose the signals.
+    # savepoint like actions._totals_follow, so a ranking bug can never lose the signals.
     with db.connect() as conn:
         summary = signals.record_batch(conn, user["id"], [s.model_dump() for s in body.signals], apply=False)
         if summary["pair_ids"]:
@@ -776,24 +777,17 @@ def record_signals(body: SignalBatch, user: dict = Depends(get_current_user)):
 
 @app.post("/events/{event_id}/rsvp", status_code=204)
 def create_rsvp(event_id: int, body: RsvpRequest | None = None, user: dict = Depends(get_current_user)):
-    status = body.status if body else "going"
     with db.connect() as conn:
-        if not db.event_exists(conn, event_id):
+        if not actions.rsvp(conn, user["id"], event_id, body.status if body else "going"):
             raise HTTPException(status_code=404, detail="No event with this id")
-        before = ranking.current_outcome(conn, user["id"], event_id)
-        db.set_rsvp(conn, user["id"], event_id, status)
-        _totals_follow(conn, user["id"], event_id, before)
     return Response(status_code=204)
 
 
 @app.delete("/events/{event_id}/rsvp", status_code=204)
 def cancel_rsvp(event_id: int, user: dict = Depends(get_current_user)):
     with db.connect() as conn:
-        if not db.event_exists(conn, event_id):
+        if not actions.cancel_rsvp(conn, user["id"], event_id):
             raise HTTPException(status_code=404, detail="No event with this id")
-        before = ranking.current_outcome(conn, user["id"], event_id)
-        db.delete_rsvp(conn, user["id"], event_id)
-        _totals_follow(conn, user["id"], event_id, before)
     return Response(status_code=204)
 
 
@@ -812,7 +806,7 @@ def get_my_profile(user: dict = Depends(get_current_user)):
 
 def _profile_follow(conn, user_id: int, now: datetime) -> None:
     """The ranking hears about a profile save (app/ranking.py profile_changed), inside a
-    savepoint like _totals_follow: the profile is stored whatever the ranking does."""
+    savepoint like actions._totals_follow: the profile is stored whatever the ranking does."""
     try:
         with conn.transaction():
             ranking.profile_changed(conn, user_id, now)
@@ -1049,6 +1043,161 @@ def daily_picks_seen(user: dict = Depends(get_current_user)):
     with db.connect() as conn:
         assistant.mark_seen(conn, user["id"])
     return Response(status_code=204)
+
+
+# -- notifications: the daily email and WhatsApp (decision 0010) ------------------
+
+def _mask_number(number: str | None) -> str | None:
+    """'+16175551234' -> '•••• 1234': enough to recognise one's own phone, no more."""
+    return f"•••• {number[-4:]}" if number else None
+
+
+def to_notification_settings(row: dict) -> dict:
+    """users row (db.NOTIFY_COLUMNS) -> NotificationSettings from contracts/openapi.yaml."""
+    linked = bool(row["whatsapp_number"])
+    return {
+        "email": row["email"],
+        "email_digest": bool(row["email_digest"]),
+        "email_available": True,
+        "whatsapp": {
+            "available": whatsapp.link_available(),
+            "linked": linked,
+            "number": _mask_number(row["whatsapp_number"]),
+            "reminders": bool(row["whatsapp_reminders"]) if linked else False,
+            "linked_at": _iso(row["whatsapp_linked_at"]),
+            # The number to message, for "Open chat" once linked; null without WhatsApp.
+            "business_number": f"+{whatsapp.WHATSAPP_BUSINESS_NUMBER}" if whatsapp.link_available() else None,
+        },
+    }
+
+
+@app.get("/me/notifications")
+def get_notifications(user: dict = Depends(get_current_user)):
+    """The daily email's setting (off until the user turns it on) and the WhatsApp link:
+    whether this deployment offers it, whether a phone is linked (its last four digits),
+    and the reminders' setting."""
+    with db.connect() as conn:
+        return to_notification_settings(db.notification_settings(conn, user["id"]))
+
+
+@app.put("/me/notifications")
+def put_notifications(body: NotificationSettingsUpdate, user: dict = Depends(get_current_user)):
+    """Turn the daily email or the WhatsApp reminders on or off; what is not sent stays."""
+    with db.connect() as conn:
+        row = db.set_notification_settings(conn, user["id"], datetime.now(timezone.utc),
+                                           email_digest=body.email_digest, whatsapp_reminders=body.whatsapp_reminders)
+    return to_notification_settings(row)
+
+
+@app.post("/me/whatsapp/link")
+def make_whatsapp_link(user: dict = Depends(get_current_user)):
+    """A code for linking a phone, good for ten minutes: the student sends "LINK <code>"
+    from WhatsApp (`link` opens it typed in). 503 when this deployment has no WhatsApp."""
+    if not whatsapp.link_available():
+        raise HTTPException(status_code=503, detail="WhatsApp isn't set up on this Yardbird yet.")
+    with db.connect() as conn:
+        code, expires = whatsapp.new_link_code(conn, user["id"], datetime.now(timezone.utc))
+    return {"code": code, "link": whatsapp.wa_link(code), "expires_at": expires.isoformat(),
+            "business_number": f"+{whatsapp.WHATSAPP_BUSINESS_NUMBER}"}
+
+
+@app.delete("/me/whatsapp", status_code=204)
+def unlink_whatsapp(user: dict = Depends(get_current_user)):
+    """Disconnect the phone: no more reminders or chat, and the conversation is deleted."""
+    with db.connect() as conn:
+        whatsapp.unlink(conn, user["id"])
+    return Response(status_code=204)
+
+
+# The pages the email's links open carry a signed token in their URL: never cached, never
+# sent on as a Referer to whatever they link to, and never framed by another site (a framed
+# confirm button could be clicked by a trick).
+PAGE_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex",
+                "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'"}
+
+
+def _page(content: str, status: int = 200) -> HTMLResponse:
+    return HTMLResponse(content, status_code=status, headers=PAGE_HEADERS)
+
+
+EXPIRED_LINK = ("This link has expired", "Buttons in the daily email work for a week. Open Yardbird to find the event.")
+GONE_EVENT = ("This event isn't listed any more", "It may be over, or its organizers took it down.")
+
+
+def _email_action(t: str, *, confirm: bool):
+    info = notify.read_link_token(t)
+    if info is None or info["action"] == "unsubscribe":
+        return _page(emails.problem_page(*EXPIRED_LINK), 400)
+    now = datetime.now(timezone.utc)
+    with db.connect() as conn:
+        if db.get_user_by_id(conn, info["user_id"]) is None:
+            return _page(emails.problem_page(*EXPIRED_LINK), 400)
+        rows = db.cards_for(conn, info["user_id"], [info["event_id"]])
+        if not rows:
+            return _page(emails.problem_page(*GONE_EVENT), 410)
+        row = rows[0]
+        if not confirm:
+            return _page(emails.action_confirm_page(info["action"], row, now))
+        if info["action"] == "going":
+            actions.rsvp(conn, info["user_id"], row["id"], "going")
+        else:
+            actions.interact(conn, info["user_id"], row["id"], info["action"])
+    logger.info("email action user=%s action=%s event=%s", info["user_id"], info["action"], row["id"])
+    return _page(emails.action_done_page(info["action"], row, now))
+
+
+@app.get("/email/action", response_class=HTMLResponse)
+def email_action_page(t: str = ""):
+    """A button in the daily email: a page naming the event with one button to confirm.
+    Only a page, because mail scanners open every link in an email; nothing is written
+    until the button is pressed."""
+    return _email_action(t, confirm=False)
+
+
+@app.post("/email/action", response_class=HTMLResponse)
+def email_action(t: str = ""):
+    """The confirm button: the decision, written through app/actions.py like the website's."""
+    return _email_action(t, confirm=True)
+
+
+def _unsubscribe(t: str, *, confirm: bool):
+    info = notify.read_link_token(t)
+    if info is None or info["action"] != "unsubscribe":
+        return _page(emails.problem_page("This link doesn't work", "Turn the daily email off in your profile instead."),
+                     400)
+    with db.connect() as conn:
+        row = db.notification_settings(conn, info["user_id"])
+        if row is None:
+            return _page(emails.problem_page("This link doesn't work", "That account no longer exists."), 400)
+        if not confirm:
+            return _page(emails.unsubscribe_confirm_page(row["email"]))
+        db.set_notification_settings(conn, info["user_id"], datetime.now(timezone.utc), email_digest=False)
+    logger.info("email unsubscribe user=%s", info["user_id"])
+    return _page(emails.unsubscribe_done_page())
+
+
+@app.get("/email/unsubscribe", response_class=HTMLResponse)
+def email_unsubscribe_page(t: str = ""):
+    return _unsubscribe(t, confirm=False)
+
+
+@app.post("/email/unsubscribe", response_class=HTMLResponse)
+def email_unsubscribe(t: str = ""):
+    """Also what a mail client's own Unsubscribe button POSTs (RFC 8058, List-Unsubscribe-Post):
+    the body says List-Unsubscribe=One-Click, and the token in the URL is all that counts."""
+    return _unsubscribe(t, confirm=True)
+
+
+EMAIL_ASSETS = Path(__file__).resolve().parent / "email_assets"
+
+
+@app.get("/email/art/{name}")
+def email_art(name: str):
+    """The email's pictures, cached by clients and Gmail's image proxy for a day."""
+    path = EMAIL_ASSETS / name
+    if not re.fullmatch(r"[a-z0-9-]+\.png", name) or not path.is_file():
+        raise HTTPException(status_code=404, detail="No such picture")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
 
 # -- admin --------------------------------------------------------------------

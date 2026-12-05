@@ -152,8 +152,11 @@ RATE_WINDOW_S = 600.0
 _asks: dict[int, deque] = defaultdict(deque)
 _asks_lock = threading.Lock()
 
-# Daily picks (DailyPicks in contracts/openapi.yaml).
+# Daily picks (DailyPicks in contracts/openapi.yaml). The pop-up shows at most PICKS_MAX;
+# the daily email (app/digest.py) asks for up to PICKS_STORED_MAX, and the day's one stored
+# set serves both, the pop-up its first PICKS_MAX, so the two never disagree.
 PICKS_MAX = 3
+PICKS_STORED_MAX = 5
 PICKS_WINDOW_DAYS = 7
 PICKS_LEAD = timedelta(hours=1)      # nothing that starts within the hour
 PICKS_RECENT_DAYS = 2                # nothing picked on the days before
@@ -2587,7 +2590,7 @@ def get_daily_picks(conn, user_id: int, *, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     day = today_for(now)
     row = _picks_row(conn, user_id, day)
-    picks = _refiltered(conn, user_id, stored_picks(row), now) if row and row["mode"] == "ai" else []
+    picks = _refiltered(conn, user_id, stored_picks(row), now)[:PICKS_MAX] if row and row["mode"] == "ai" else []
     return _stored_daily(day, row, picks, ranking.personalized(conn, user_id))
 
 
@@ -2685,10 +2688,12 @@ def daily_picks(conn, client, user_id: int, *, count: int = PICKS_MAX, refresh: 
     """POST /me/picks: today's AI set, re-checked against the student's state, or a new one
     when there is none (or only a seen mark), when it was made by an older prompt, or when
     `refresh` asks for more (at most MAX_REFRESHES a day, else RefreshLimit). Without a
-    model: the Pecking Order top, mode "fallback", not stored."""
+    model: the Pecking Order top, mode "fallback", not stored. `count` is at most
+    PICKS_STORED_MAX: the route lets the pop-up ask for PICKS_MAX, the daily email asks for
+    more, and a set already stored is returned as it is, cut to `count`."""
     now = now or datetime.now(timezone.utc)
     day = today_for(now)
-    count = max(1, min(PICKS_MAX, _int(count, PICKS_MAX)))
+    count = max(1, min(PICKS_STORED_MAX, _int(count, PICKS_MAX)))
     # One generation per user at a time: a second request waits here, then finds the set
     # the first one stored instead of paying for another.
     conn.execute("SELECT pg_advisory_xact_lock(%s::int, %s::int)", (_PICKS_LOCK, user_id))
