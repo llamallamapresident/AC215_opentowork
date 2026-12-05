@@ -6,7 +6,7 @@
 |---|---|
 | **What it is** | Kubernetes manifests: one per service, the CronJobs, one Ingress, and the GKE deploy script |
 | **Run it** | `./k8s/deploy-gke.sh build && ./k8s/deploy-gke.sh apply`, then `./k8s/deploy-gke.sh url` |
-| **Code** | `NN-<service>.yaml` (applied in order), `deploy-gke.sh`, [`SECRETS.md`](SECRETS.md) |
+| **Code** | `NN-<service>.yaml` (applied in order), `deploy-gke.sh`, [`SECRETS.md`](SECRETS.md), `optional/tunnel.yaml` |
 | **Configuration** | The `yardbird-secrets` Secret, made by command ([`SECRETS.md`](SECRETS.md)); nothing secret in git |
 | **Tests** | None automated; deployed and checked on GKE (Milestone 3). Deploy on merge is Milestone 5 |
 | **Container** | Runs the images the other folders build, from Artifact Registry |
@@ -26,8 +26,11 @@ someone remembering to run it.
 | `50-extractor.yaml` | CronJob at 07:00 UTC + a persistent cache |
 | `55-enricher.yaml` | CronJob at 07:30 UTC: the classifier (backend image, `python -m app.enrich`) |
 | `57-embedder.yaml` | CronJob at 07:45 UTC: the RAG index for `POST /ask` (backend image, `python -m app.rag`) |
+| `58-ranker.yaml` | CronJob at 07:55 UTC: the nightly ranking pass (backend image, `python -m app.ranking --offline`) |
+| `59-notify.yaml` | CronJobs for notifications: the daily email at 7:30 New York time, WhatsApp reminders every 15 minutes. Off until configured ([`docs/notifications-setup.md`](../docs/notifications-setup.md)) |
 | `60-ingress.yaml` | One public address. Does nothing locally — see below |
 | `deploy-gke.sh` | Build, push, apply, and tear down on GKE |
+| `optional/tunnel.yaml` | Not applied by default: a free `https://` address for the app (a Cloudflare quick tunnel), which Meta's WhatsApp webhook needs. `./k8s/deploy-gke.sh tunnel` starts it |
 
 Not here yet: the Phase 2 vLLM deployment — only needed if we
 ever self-host the chat model, see `docs/decisions/0001-llm-serving.md`.
@@ -251,6 +254,7 @@ kubectl apply -f k8s/00-namespace.yaml
 kubectl -n yardbird get pods -w
 
 ./k8s/deploy-gke.sh url            # the public address, once the load balancer exists
+./k8s/deploy-gke.sh tunnel         # optional: an https:// address too, for WhatsApp (notifications-setup.md step 5)
 ```
 
 The load balancer takes a few minutes to get an address. Until then `url`

@@ -35,7 +35,7 @@ Email has none of those limits and every account already has an address.
 | Five picks, one set | The email asks `assistant.daily_picks` for up to `PICKS_STORED_MAX` (5); the pop-up still shows at most `PICKS_MAX` (3) of the **same stored set**, so the two never disagree. A student who opened the pop-up before 7:30 already has that day's set of three, and the email sends those three rather than a different five. Without a model: Pecking Order's top, as the pop-up's fallback. |
 | The email's buttons | I'll go, Interested and Not for me are signed links (`notify.make_link_token`: a JWT with `aud` "yardbird-email", so it is never a login and a login is never a link; a week for actions, a year for unsubscribe). **A GET only shows a page**; the decision needs its button pressed (a POST), because mail scanners (Outlook Safe Links, campus filters) open every link in an email. The write goes through `app/actions.py`, shared with the website's routes and the WhatsApp buttons, so the ranking totals move exactly as for a click in the app. |
 | Unsubscribe | A link in the footer and the `List-Unsubscribe` / `List-Unsubscribe-Post` headers (RFC 8058 one-click), as Gmail and Yahoo require of bulk senders. |
-| Email transport | SMTP only (`SMTP_URL`, `SMTP_PASSWORD`): Mailpit in compose, Resend (or any provider's SMTP relay) in production. The provider is a URL, like the model behind `LLM_BASE_URL`. |
+| Email transport | SMTP only (`SMTP_URL`, `SMTP_PASSWORD`): Mailpit in compose, a Gmail account with an app password for the demo (free, no domain; 2026-12-04), Resend (or any provider's SMTP relay) with a domain in production. The provider is a URL, like the model behind `LLM_BASE_URL`. |
 | Email HTML | Hand-built tables with inline styles (`app/emails.py`), in the brand colours, light with a dark version for clients that honour `prefers-color-scheme`. Events without an https photo show their category's poster, rendered once to PNG from the app's own art (`dev/make_email_art.py`). |
 | Not ranking signals | Email clicks are decisions, recorded like any other, and nothing else: no open pixel, no click redirect, no new `POST /signals` surface. Revisit with data. |
 | The chatbot | `POST /whatsapp/webhook` (signature checked against the app secret; answered 200 at once; handled after the response) calls **the same `assistant.ask`** Chat calls. Each pick is its own message with three reply buttons (I'll go, Interested, Not for me); "more" sends what the composer left. Commands: help, more, stop / start (reminders), unlink. |
@@ -52,7 +52,10 @@ Email has none of those limits and every account already has an address.
 - A WhatsApp digest for US numbers stays impossible while Meta's pause lasts; if it lifts, a
   digest adapter could reuse `digest.build` and the chatbot's pick messages.
 - A domain is needed before either goes beyond a test: DKIM/SPF for email deliverability, and
-  HTTPS for Meta's webhook (the Ingress is plain HTTP on an IP today).
+  HTTPS for Meta's webhook (the Ingress is plain HTTP on an IP today). Until then (2026-12-04,
+  for the final demo, so nothing is paid for): the email goes from a Gmail account, and a
+  Cloudflare quick tunnel gives the app an `https://….trycloudflare.com` address
+  (`deploy-gke.sh tunnel`, `k8s/optional/tunnel.yaml`), new each time it starts.
 - Meta sees the chat: end-to-end encryption ends at the Cloud API. The opt-in text on `/profile`
   and this record say so.
 - The 24-hour conversation table is new personal data; deleting an account cascades it.

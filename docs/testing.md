@@ -8,15 +8,15 @@ machine. CI runs all of it on every push and pull request (`.github/workflows/`)
 | Level | What it checks | Where |
 |---|---|---|
 | **Unit** | One function or component on its own, no network, no database | `recommender/tests` (the ranking math), `frontend/src/*.test.js` (formatters, filters, the deck's, Chat's and the pop-up's rules, components in jsdom), `llm-service/tests` (schema tools, the cache), `extractor/tests` (each parser on saved pages), `crawler/tests` (link scoring on saved pages), `synthetic/tests` and `pipelines/tests` |
-| **Integration** | Several pieces together, with only the outside world faked | `backend/tests`: every route through FastAPI's `TestClient` against a **real Postgres** (migrations, SQL, ranking totals, the RAG index), with the LLM gateway replaced by a fake that answers by schema name. `llm-service/tests`: the gateway against a fake Gemini. `extractor/tests`: the whole pipeline (fetch → parse → normalize → validate → post) against fake services. `frontend/src/mock.test.js`: the mock backend checked against `contracts/openapi.yaml`. `contracts/validate_fixtures.py`: every fixture against its schema |
+| **Integration** | Several pieces together, with only the outside world faked | `backend/tests`: every route through FastAPI's `TestClient` against a **real Postgres** (migrations, SQL, ranking totals, the RAG index), with the LLM gateway replaced by a fake that answers by schema name, and email and WhatsApp by a fake mailer and a fake Graph API (`test_digest.py`, `test_email_links.py`, `test_whatsapp.py`, `test_reminders.py`). `llm-service/tests`: the gateway against a fake Gemini. `extractor/tests`: the whole pipeline (fetch → parse → normalize → validate → post) against fake services. `frontend/src/mock.test.js`: the mock backend checked against `contracts/openapi.yaml`. `contracts/validate_fixtures.py`: every fixture against its schema |
 | **System** (end to end) | The whole stack as a developer starts it, through its public interfaces | `e2e/`: Playwright against `docker compose up` (Postgres, backend, llm-service, the nginx-served website). `api.spec.js` drives the HTTP API; `user-flows.spec.js` drives a real browser at desktop and phone sizes: sign up → skip the quiz → Discover → Catalog search → I'll go → Saved; ask Chat a question and get event cards; a wrong password shows an error; `onboarding.spec.js` answers the four-step quiz and follows the answers to `GET /me/profile`, the ranked feed's "You asked for" reason and `/profile`, and checks that a reload mid-quiz keeps the picks. Also `synthetic/`: simulated students using the real ranking code for 30 days, which the CI quick run checks end to end |
 
-## Numbers (milestone4 branch, 2026-11-28)
+## Numbers (2026-12-04, with notifications)
 
 | Suite | Tests | Coverage |
 |---|---|---|
-| backend (API and backend code) | 454 passed, 1 skipped | **96%** of `backend/app` (CI fails under 50%) |
-| frontend (Vitest) | 526 | 77% of statements, 78% of lines in `frontend/src` |
+| backend (API and backend code) | 518 passed, 1 skipped | **94%** of `backend/app` (CI fails under 50%) |
+| frontend (Vitest) | 542 | 78% of statements, 79% of lines in `frontend/src` |
 | e2e (Playwright) | 14 (4 API, 5 browser flows × desktop and phone) | — |
 | extractor | 150 passed, 2 skipped | — |
 | llm-service | 101 | — |

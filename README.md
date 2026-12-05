@@ -211,6 +211,12 @@ docker compose down -v                        # stop everything and wipe the dat
 | backend | http://localhost:8000 | FastAPI, docs at `/docs` |
 | llm-service | http://localhost:8001 | OpenAI-compatible gateway (stub mode without a key); the extractor, the enricher, the embedder and the assistant (`/ask`, `/me/picks`) call it |
 | postgres | `localhost:5432` | user, password, and database are all `yardbird`; the `pgvector/pgvector:pg17` image |
+| mailpit | http://localhost:8025 | Catches the daily email in development (SMTP on 1025); nothing leaves your machine |
+
+Notifications (the daily email, the WhatsApp chatbot and RSVP reminders) are off until configured.
+Try them with no accounts (`docker compose --profile notify run --rm digest`, then Mailpit; a pretend
+WhatsApp phone with `--profile whatsapp-dev`), or set them up for real, free for a demo:
+[`docs/notifications-setup.md`](docs/notifications-setup.md).
 
 ## How it fits together
 
@@ -276,7 +282,7 @@ is, how to run it, where the code is, configuration, tests, and its container.
 | Component | What it is | Container | README | Tests |
 |---|---|---|---|---|
 | **frontend** | The React website: Discover, Catalog (list and map), Social, Chat, Saved, the quiz, Profile, admin | `frontend/Dockerfile` (nginx), :5173 | [`frontend/README.md`](frontend/README.md) | Vitest (`npm test`) |
-| **backend** | The FastAPI API: accounts, the ranked feed, decisions and signals, the assistant, daily picks, friends, admin; also runs the classify, embed and re-rank jobs | `backend/Dockerfile`, :8000 (same image for `enricher`, `embedder`, `ranker`) | [`backend/README.md`](backend/README.md) | pytest against Postgres |
+| **backend** | The FastAPI API: accounts, the ranked feed, decisions and signals, the assistant, daily picks, friends, admin, notifications (the daily email, WhatsApp); also runs the classify, embed, re-rank, digest and reminder jobs | `backend/Dockerfile`, :8000 (same image for `enricher`, `embedder`, `ranker`, `digest`, `reminders`) | [`backend/README.md`](backend/README.md) | pytest against Postgres |
 | **llm-service** | The model gateway: OpenAI-compatible in, Gemini (Vertex AI or AI Studio) out; schemas, retries, cache, stub mode | `llm-service/Dockerfile`, :8001 | [`llm-service/README.md`](llm-service/README.md) | pytest |
 | **extractor** | Reads every source (APIs, feeds, pages through the LLM), normalizes, validates, geocodes, posts to the backend | `extractor/Dockerfile` (one-shot) | [`extractor/README.md`](extractor/README.md) | pytest on saved pages |
 | **crawler** | Finds new event listings every two weeks and proposes them as sources | `crawler/Dockerfile` (`--profile crawl`) | [`crawler/README.md`](crawler/README.md) | pytest |
@@ -330,7 +336,8 @@ cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 3. **Recommender (done, measured on synthetic users).** `/feed` is ranked from hearts, RSVPs, passes and reading time, with a reason on every card. Next: real users, so the engagement model's nightly refit has data, and paging over the ranked order.
 4. **Deployment and operations (done, Milestone 3).** The engagement model trained and gated in a Vertex AI pipeline and tracked in W&B; the app on GKE; structured request logs; a crawler that proposes new sources every two weeks.
 5. **Design and development (done, Milestone 4).** The design document, CI that builds, lints and tests every push, system tests in a real browser, 96% backend coverage, consistent READMEs.
-6. **Next.** Deploy on merge and scaling (Milestone 5); crawling beyond Harvard, weighted by location and by how often a source fails; daily picks by email and a WhatsApp chatbot with RSVP reminders (built on a branch, going live after account setup); a recommender that adapts faster and explains itself more clearly; a cleaner frontend, starting with the filters; splitting the frontend into smaller modules.
+6. **Notifications (built).** The daily picks by email (opt-in, 7:30 AM New York time, with I'll go, Interested and Not for me buttons) and WhatsApp: the assistant as a chatbot and reminders before events you're going to ([`docs/decisions/0010-notifications.md`](docs/decisions/0010-notifications.md), setup in [`docs/notifications-setup.md`](docs/notifications-setup.md)).
+7. **Next.** Deploy on merge and scaling (Milestone 5); crawling beyond Harvard, weighted by location and by how often a source fails; a recommender that adapts faster and explains itself more clearly; a cleaner frontend, starting with the filters; splitting the frontend into smaller modules.
 
 ---
 

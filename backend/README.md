@@ -4,16 +4,17 @@
 
 | | |
 |---|---|
-| **What it is** | The FastAPI API: accounts, the ranked feed, decisions and signals, the assistant, daily picks, friends, admin; also the classify, embed and re-rank jobs |
+| **What it is** | The FastAPI API: accounts, the ranked feed, decisions and signals, the assistant, daily picks, friends, admin, notifications (the daily email, WhatsApp); also the classify, embed, re-rank, digest and reminder jobs |
 | **Run it** | `docker compose up --build` → http://localhost:8000 (docs at `/docs`) · alone: `uv run uvicorn app.main:app --reload` |
-| **Code** | `app/main.py` (routes), `app/db.py` (SQL), `app/ranking.py`, `app/assistant.py`, `alembic/versions/` |
+| **Code** | `app/main.py` (routes), `app/db.py` (SQL), `app/ranking.py`, `app/assistant.py`, `app/digest.py`, `app/whatsapp.py`, `alembic/versions/` |
 | **Configuration** | [`.env.example`](.env.example): `DATABASE_URL`, `JWT_SECRET`, `LLM_BASE_URL`, `FRONTEND_ORIGIN` |
-| **Tests** | `uv run pytest` against Postgres (454 tests) · `uv run pytest --cov` (96%; fails under 50%) |
-| **Container** | [`Dockerfile`](Dockerfile), :8000; the same image runs the `enricher`, `embedder` and `ranker` jobs |
+| **Tests** | `uv run pytest` against Postgres (518 tests) · `uv run pytest --cov` (94%; fails under 50%) |
+| **Container** | [`Dockerfile`](Dockerfile), :8000; the same image runs the `enricher`, `embedder`, `ranker`, `digest` and `reminders` jobs |
 
 Yardbird's API: a FastAPI service that owns the database. It takes events from the
 extractor, keeps accounts, decisions and signals, ranks each student's feed (Pecking Order),
-answers Chat (the assistant), makes the daily picks, and runs the admin area. Every route
+answers Chat (the assistant), makes the daily picks, sends them by email and runs the
+WhatsApp chatbot and reminders, and runs the admin area. Every route
 follows [`contracts/openapi.yaml`](../contracts/openapi.yaml). The same image also runs the
 batch jobs that classify, embed and re-rank events after each ingest.
 
@@ -48,7 +49,12 @@ uv run python -m app.enrich               # classify new or changed events into 
 uv run python -m app.rag                  # chunk and embed events into pgvector (the RAG index)
 uv run python -m app.ranking --offline    # nightly: refit the engagement model, rebuild taste totals
 uv run python -m app.tagging --all        # recompute the rule tags (time of day, weekend, ...)
+uv run python -m app.digest --dry-run --out /tmp/digests   # render the daily email, send nothing
+uv run python -m app.reminders            # WhatsApp reminders due now (only purges without WHATSAPP_*)
 ```
+
+Notifications are off until configured; [`docs/notifications-setup.md`](../docs/notifications-setup.md)
+is the step-by-step setup (free for a demo: a Gmail sender and Meta's test number).
 
 ## How it's organized
 
@@ -65,6 +71,10 @@ uv run python -m app.tagging --all        # recompute the rule tags (time of day
 | `app/enrich.py`, `app/keywords.py`, `app/tagging.py`, `app/taxonomy.py` | Classification: rules, the model's taxonomy slugs and keywords, admin overrides |
 | `app/llm.py` | The client for llm-service (OpenAI-compatible) |
 | `app/requestlog.py` | One structured JSON log line per request (`docs/monitoring.md`) |
+| `app/digest.py`, `app/emails.py`, `app/mailer.py` | The daily email: who gets what, the HTML, sending over SMTP |
+| `app/whatsapp.py`, `app/reminders.py` | WhatsApp: the webhook, linking a phone, the chatbot (the same assistant as Chat), RSVP reminders |
+| `app/notify.py`, `app/actions.py` | Signed email links and the send log; decisions shared by the website, the email and WhatsApp |
+| `dev/fake_whatsapp.py` | A pretend phone and Meta API at http://localhost:8003, for trying WhatsApp with no account |
 | `alembic/versions/` | One migration per schema change, applied when the container starts |
 | `tests/` | Unit and integration tests (below) |
 | `eval/` | Measured quality: the classifier, retrieval (`RETRIEVAL_REPORT.md`) and the assistant's live check |
@@ -83,6 +93,9 @@ Compose sets them itself.
 | `ADMIN_EMAILS` | no | Accounts that get the admin role when they sign in |
 | `RAG_RETRIEVAL` | no | `vector` (default), `fts` or `hybrid` |
 | `ASK_RATE_LIMIT` | no | Questions per user per 10 minutes (default 20) |
+| `SMTP_URL`, `SMTP_PASSWORD`, `EMAIL_FROM` | no | Where the daily email goes out (Mailpit in compose); without them it does not send |
+| `APP_URL`, `PUBLIC_API_URL` | no | The addresses the email's links point at |
+| `WHATSAPP_*` | no | Meta's token, app secret, verify token, number id and number; without them WhatsApp is off |
 
 Without a model (llm-service in stub mode) nothing breaks: classification uses rules only,
 the embedder writes nothing, and `/ask` answers by word match with `status: no_model`.
@@ -92,13 +105,14 @@ the embedder writes nothing, and `/ask` answers by word match with `status: no_m
 ```bash
 docker compose up -d postgres             # the tests need a real Postgres with pgvector
 cd backend && uv sync && uv run alembic upgrade head
-uv run pytest                             # 454 tests
-uv run pytest --cov                       # with coverage of app/ (96%); fails under 50%
+uv run pytest                             # 518 tests
+uv run pytest --cov                       # with coverage of app/ (94%); fails under 50%
 uv run pytest tests/test_assistant.py -q  # one area
 ```
 
 Routes are exercised through FastAPI's `TestClient` against that database; the LLM gateway
-is replaced by a fake that answers by schema name, so no model or network is needed. Each
+is replaced by a fake that answers by schema name, and email and WhatsApp by a fake mailer and
+a fake Graph API, so no model, account or network is needed. Each
 test makes its own users and events. CI runs the same suite with coverage
 ([`backend.yml`](../.github/workflows/backend.yml)); the whole stack is tested from the
 outside by [`../e2e`](../e2e). More in [`docs/testing.md`](../docs/testing.md).
@@ -107,12 +121,12 @@ outside by [`../e2e`](../e2e). More in [`docs/testing.md`](../docs/testing.md).
 
 [`Dockerfile`](Dockerfile), built from the repo root (it copies `contracts/` and
 `recommender/`): `uv sync --frozen --no-dev`, then at start `alembic upgrade head` and
-uvicorn on port 8000. The same image runs the `enricher`, `embedder` and `ranker` one-shots
-in compose and the CronJobs in [`../k8s`](../k8s).
+uvicorn on port 8000. The same image runs the `enricher`, `embedder` and `ranker` one-shots,
+the `digest` and `reminders` jobs (compose profile `notify`) and the CronJobs in [`../k8s`](../k8s).
 
 ## More
 
 - Decisions behind it: [`docs/decisions/`](../docs/decisions) (0002 tagging, 0003 RAG,
-  0006–0008 ranking, 0009 the assistant)
+  0006–0008 ranking, 0009 the assistant, 0010 notifications)
 - The ranking's design: [`recommender/DESIGN.md`](../recommender/DESIGN.md)
 - What the frontend expects: [`frontend/BACKEND_NEEDS.md`](../frontend/BACKEND_NEEDS.md)
