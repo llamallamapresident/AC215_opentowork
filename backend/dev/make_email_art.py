@@ -3,11 +3,14 @@
 Email clients draw no SVG and no CSS gradients worth the name, so an event without a photo
 gets a PNG poster instead of the app's live one (frontend/src/styles.css .art, art.js
 CATEGORY_ICONS): the same colors, pattern and icon, one per category, 1120x560 (twice the
-email's 560px width, for sharp screens). Also the wordmarks, scaled down from assets/logo.
+email's 560px width, for sharp screens) as a JPEG, and a 208px square from its middle for
+the compact rows' thumbnails. JPEG because the posters travel inside every email
+(app/mailer.py, inline images): 40-85 KB each against 330-430 KB as PNG. Also the
+wordmarks, scaled down from assets/logo.
 
     cd backend && uv run python dev/make_email_art.py
 
-Needs Google Chrome (headless screenshots). Rerun after changing the art's look; the
+Needs Google Chrome (headless screenshots) and macOS's sips (JPEG and the crop). Rerun after changing the art's look; the
 output is deterministic enough that an unchanged look gives the same pictures.
 """
 import json
@@ -77,6 +80,10 @@ def shoot(html: str, target: Path, width: int, height: int) -> None:
                        check=True, capture_output=True, timeout=60)
 
 
+def sips(*args: str) -> None:
+    subprocess.run(["sips", *args], check=True, capture_output=True, timeout=60)
+
+
 def main() -> int:
     if not Path(CHROME).exists():
         print("Google Chrome is needed for the screenshots", file=sys.stderr)
@@ -84,8 +91,14 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     found = icons()
     for category in COLORS:
-        shoot(page(category, found[category]), OUT / f"poster-{category}.png", WIDTH, HEIGHT)
-        print("wrote", (OUT / f"poster-{category}.png").relative_to(ROOT))
+        with tempfile.TemporaryDirectory() as tmp:
+            png, square = Path(tmp) / "poster.png", Path(tmp) / "square.png"
+            shoot(page(category, found[category]), png, WIDTH, HEIGHT)
+            wide, small = OUT / f"poster-{category}.jpg", OUT / f"poster-{category}-square.jpg"
+            sips("-s", "format", "jpeg", "-s", "formatOptions", "80", str(png), "--out", str(wide))
+            sips("-c", str(HEIGHT), str(HEIGHT), str(png), "--out", str(square))
+            sips("-Z", "208", "-s", "format", "jpeg", "-s", "formatOptions", "85", str(square), "--out", str(small))
+        print("wrote", wide.relative_to(ROOT), "and", small.name)
     # The wordmarks, at twice the header's 132x34, drawn on the email's own background
     # (cream, and the dark version's near-black): assets/logo's PNGs have a white ground,
     # which shows as a box on cream.
@@ -97,10 +110,11 @@ def main() -> int:
         shoot(html, OUT / name, 264, 68)
         print("wrote", (OUT / name).relative_to(ROOT))
     (OUT / "README.md").write_text(
-        "Pictures for the daily email (app/emails.py), served at /email/art/<name> by the backend.\n"
+        "Pictures for the daily email (app/emails.py), sent inside each email as inline images\n"
+        "(app/mailer.py); the wordmarks are also served at /email/art/<name> for the pages its links open.\n"
         "Made by `backend/dev/make_email_art.py` from frontend/src/styles.css and assets/logo; rerun it\n"
         "rather than editing these by hand.\n", encoding="utf-8")
-    print(json.dumps(sorted(p.name for p in OUT.glob("*.png"))))
+    print(json.dumps(sorted(p.name for p in OUT.glob("*.*") if p.suffix in (".png", ".jpg"))))
     return 0
 
 

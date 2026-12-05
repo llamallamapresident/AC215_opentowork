@@ -7,7 +7,11 @@ for the clients that honour prefers-color-scheme (Apple Mail, iOS, Outlook for M
 Gmail draws the light one, or its own inversion of it. 600px wide, one column, and the
 picks' thumbnails shrink on a phone. Pictures are the event's own photo when it has an
 https one, else its category's poster (app/email_assets/, made by
-dev/make_email_art.py from the app's own art), served by the backend at /email/art/.
+dev/make_email_art.py from the app's own art). The posters and the wordmark travel inside
+the email as inline images (`cid:` references, attached by app/mailer.py), not as links to
+the backend: Gmail fetches linked pictures from its own servers, which cannot reach a
+laptop, and a tunnel's address changes, which would break the pictures of every email
+already sent.
 
 Layout: the first pick as a large card, the rest as compact rows, each with I'll go,
 Interested and Not for me; then "You're going" for the week; then the footer with the
@@ -20,8 +24,10 @@ what happened after, the unsubscribe step, and a bad or expired link.
 from __future__ import annotations
 
 import html
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import quote
 
 from . import notify
@@ -52,23 +58,43 @@ class Rendered:
     preheader: str
     html: str
     text: str
+    images: dict[str, bytes] = field(default_factory=dict)  # inline pictures by file name
+
+
+ASSETS = Path(__file__).resolve().parent / "email_assets"
+INLINE_DOMAIN = "yardbird"
+INLINE_RE = re.compile(r"cid:([a-z0-9.-]+)@" + INLINE_DOMAIN)
 
 
 def art_url(name: str) -> str:
+    """A picture served by the backend, for the pages the links open (a browser loads it)."""
     return f"{notify.PUBLIC_API_URL}/email/art/{quote(name)}"
+
+
+def inline(name: str) -> str:
+    """An email_assets picture sent inside the email; render_digest attaches each one used."""
+    return f"cid:{name}@{INLINE_DOMAIN}"
+
+
+def inline_images(markup: str) -> dict[str, bytes]:
+    """The email_assets pictures `markup` refers to, by file name, each once."""
+    return {name: (ASSETS / name).read_bytes() for name in dict.fromkeys(INLINE_RE.findall(markup))}
 
 
 def _category(card: dict) -> str:
     return card.get("category") if card.get("category") in CATEGORY_COLORS else "other"
 
 
-def picture_url(card: dict) -> str:
+def photo_url(card: dict) -> str | None:
     """The event's photo when it is served over https (an http one is blocked or warned
-    about by most clients), else its category's poster."""
+    about by most clients)."""
     image = (card.get("image_url") or "").strip()
-    if image.startswith("https://") and len(image) < 2000:
-        return image
-    return art_url(f"poster-{_category(card)}.png")
+    return image if image.startswith("https://") and len(image) < 2000 else None
+
+
+def picture_url(card: dict, square: bool = False) -> str:
+    """The event's photo, else its category's poster (wide, or the square thumbnail)."""
+    return photo_url(card) or inline(f"poster-{_category(card)}{'-square' if square else ''}.jpg")
 
 
 def _start(card: dict) -> datetime:
@@ -263,6 +289,18 @@ def _hero(user_id: int, pick: dict, now: datetime) -> str:
 </td></tr>"""
 
 
+def _thumb(card: dict, color: str) -> str:
+    """A photo is cropped to the square as a CSS background (clients without background
+    images show the category color); a poster is its own square, an <img>, because no
+    client draws an inline (cid:) picture as a CSS background."""
+    photo = photo_url(card)
+    if photo:
+        return (f'<div class="yb-thumb" style="width:104px;height:104px;border-radius:12px;background-color:{color};'
+                f"background-image:url('{esc(photo)}');background-size:cover;background-position:center;\">&nbsp;</div>")
+    return (f'<img class="yb-thumb" src="{esc(picture_url(card, square=True))}" width="104" height="104" alt=""'
+            f' style="display:block;width:104px;height:104px;border-radius:12px;background:{color};">')
+
+
 def _compact(user_id: int, pick: dict, now: datetime) -> str:
     card = pick["event"]
     link = notify.event_url(card["id"])
@@ -275,8 +313,7 @@ def _compact(user_id: int, pick: dict, now: datetime) -> str:
          style="background:{CARD};border:1px solid {LINE};border-radius:16px;border-collapse:separate;">
     <tr>
       <td class="yb-thumb-cell" width="120" valign="top" style="width:120px;padding:14px 0 14px 14px;">
-        <a href="{esc(link)}" style="text-decoration:none;"><div class="yb-thumb"
-           style="width:104px;height:104px;border-radius:12px;background-color:{color};background-image:url('{esc(picture_url(card))}');background-size:cover;background-position:center;">&nbsp;</div></a>
+        <a href="{esc(link)}" style="text-decoration:none;">{_thumb(card, color)}</a>
       </td>
       <td valign="top" style="padding:14px 16px 8px 14px;">
         <div class="yb-cat-{_category(card)}" style="font-family:{FONT};font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:{color};">{esc(CATEGORY_LABELS[_category(card)])}</div>
@@ -377,8 +414,8 @@ def digest_html(digest, subject: str, pre: str) -> str:
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
       <td valign="middle">
         <a href="{esc(notify.APP_URL)}" style="text-decoration:none;">
-          <img class="yb-light" src="{esc(art_url('yardbird-wordmark.png'))}" width="132" height="34" alt="Yardbird" style="display:block;width:132px;height:34px;">
-          <!--[if !mso]><!--><img class="yb-dark" src="{esc(art_url('yardbird-wordmark-dark.png'))}" width="132" height="34" alt="Yardbird" style="width:132px;height:34px;"><!--<![endif]-->
+          <img class="yb-light" src="{esc(inline('yardbird-wordmark.png'))}" width="132" height="34" alt="Yardbird" style="display:block;width:132px;height:34px;">
+          <!--[if !mso]><!--><img class="yb-dark" src="{esc(inline('yardbird-wordmark-dark.png'))}" width="132" height="34" alt="Yardbird" style="width:132px;height:34px;"><!--<![endif]-->
         </a>
       </td>
       <td valign="middle" align="right" class="yb-muted yb-date" style="font-family:{FONT};font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:{MUTED};">{esc(notify.long_day(day))}</td>
@@ -443,7 +480,8 @@ def digest_text(digest) -> str:
 def render_digest(digest) -> Rendered:
     subject = subject_line(digest)
     pre = preheader(digest)
-    return Rendered(subject=subject, preheader=pre, html=digest_html(digest, subject, pre), text=digest_text(digest))
+    markup = digest_html(digest, subject, pre)
+    return Rendered(subject=subject, preheader=pre, html=markup, text=digest_text(digest), images=inline_images(markup))
 
 
 # -- the pages the links open --------------------------------------------------------------

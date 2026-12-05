@@ -2,6 +2,7 @@
 shares the day's picks with the pop-up. Against a fake gateway and a fake mailer, with the
 daily picks' fixtures from test_daily_picks (Pecking Order and the written profile faked,
 only this run's events in the feed)."""
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -82,6 +83,31 @@ def test_the_digest_holds_five_picks_and_the_weeks_going_events(client, auth, in
     assert len(fake.calls["DailyPicksAnswer"]) == 1, "the pop-up reused the email's set"
 
 
+def test_the_pictures_travel_inside_the_email(client, auth, ingest, opted_in):
+    """Gmail fetches linked pictures from its own servers, which cannot reach a laptop and lose a
+    tunnel when its address changes: the posters and the wordmark are parts of the message."""
+    five_events(ingest)
+    mail = FakeMailer()
+    digest.run(user_id=opted_in, client=Gateway(pick=5).client(), mail=mail)
+    message = mail.sent[0]
+    html, _ = html_and_text(message)
+    assert "/email/art/" not in html
+    referenced = set(re.findall(r"cid:([a-z0-9.-]+@yardbird)", html))
+    parts = {part["Content-ID"].strip("<>"): part for part in message.walk() if part["Content-ID"]}
+    assert referenced == set(parts), "every picture the HTML names is attached, and nothing else"
+    assert {"yardbird-wordmark.png@yardbird", "yardbird-wordmark-dark.png@yardbird"} <= referenced
+    assert any(cid.endswith(".jpg@yardbird") and "-square" not in cid for cid in referenced), "the first pick's poster"
+    assert any("-square.jpg@yardbird" in cid for cid in referenced), "the compact rows' thumbnails"
+    for cid, part in parts.items():
+        assert part.get_content_disposition() == "inline"
+        assert part.get_content_type() == ("image/png" if cid.endswith(".png@yardbird") else "image/jpeg")
+    html_part = message.get_body(("html",))
+    assert message.get_content_type() == "multipart/alternative"
+    assert any(p.get_content_type() == "multipart/related" for p in message.iter_parts())
+    assert html_part.get_content_type() == "text/html"
+    assert len(message.as_bytes()) < 600_000, "five posters and the wordmark stay small"
+
+
 def test_a_rerun_the_same_day_sends_nothing_and_force_sends_again(client, auth, ingest, opted_in):
     five_events(ingest)
     mail = FakeMailer()
@@ -112,7 +138,9 @@ def test_a_dry_run_writes_files_and_leaves_no_trace(client, auth, ingest, opted_
     five_events(ingest)
     summary = digest.run(user_id=opted_in, client=Gateway().client(), dry_run=True, out=tmp_path)
     assert summary["sent"] == 1
-    assert (tmp_path / f"digest-{opted_in}.html").read_text().startswith("<!doctype html>")
+    preview = (tmp_path / f"digest-{opted_in}.html").read_text()
+    assert preview.startswith("<!doctype html>") and "cid:" not in preview
+    assert (tmp_path / "yardbird-wordmark.png").is_file() and 'src="yardbird-wordmark.png"' in preview
     assert (tmp_path / f"digest-{opted_in}.txt").read_text().startswith("Subject: ")
     with db.connect() as conn:
         assert conn.execute("SELECT 1 FROM scout_picks WHERE user_id = %s", (opted_in,)).fetchone() is None

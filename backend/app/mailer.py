@@ -70,10 +70,13 @@ def configured() -> bool:
 
 
 def build_message(*, to: str, subject: str, text: str, html: str, unsubscribe: str | None = None,
+                  images: dict[str, bytes] | None = None, inline_domain: str = "yardbird",
                   sender: str = EMAIL_FROM, reply_to: str = EMAIL_REPLY_TO) -> EmailMessage:
     """A multipart/alternative message (plain text first, then HTML). With `unsubscribe`
     (an https URL), the List-Unsubscribe headers that Gmail and Yahoo ask bulk senders
-    for: the mail client's own Unsubscribe button POSTs to it (RFC 8058)."""
+    for: the mail client's own Unsubscribe button POSTs to it (RFC 8058). `images` (file
+    name: bytes) go inside the message next to the HTML (multipart/related), each with
+    Content-ID <name@inline_domain>, which the HTML refers to as cid:name@inline_domain."""
     # Lines up to RFC 5322's 998 characters: the default 78 folds the long, space-free
     # List-Unsubscribe URL into encoded words, which mail clients then fail to recognise.
     message = EmailMessage(policy=policy.default.clone(max_line_length=998))
@@ -90,6 +93,12 @@ def build_message(*, to: str, subject: str, text: str, html: str, unsubscribe: s
         message["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     message.set_content(text)
     message.add_alternative(html, subtype="html")
+    if images:
+        html_part = message.get_body(("html",))
+        for name, data in images.items():
+            subtype = "jpeg" if name.endswith((".jpg", ".jpeg")) else "png"
+            html_part.add_related(data, "image", subtype, cid=f"<{name}@{inline_domain}>", filename=name,
+                                  disposition="inline")
     return message
 
 

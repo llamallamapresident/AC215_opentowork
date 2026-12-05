@@ -150,20 +150,24 @@ def test_an_action_token_cannot_unsubscribe(client, auth, make_events):
 
 # -- pictures ---------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("name", ["poster-arts.png", "poster-other.png", "yardbird-wordmark.png",
-                                  "yardbird-wordmark-dark.png"])
-def test_the_emails_pictures(client, name):
+@pytest.mark.parametrize("name,kind,magic", [
+    ("yardbird-wordmark.png", "image/png", b"\x89PNG\r\n\x1a\n"),
+    ("yardbird-wordmark-dark.png", "image/png", b"\x89PNG\r\n\x1a\n"),
+    ("poster-arts.jpg", "image/jpeg", b"\xff\xd8\xff"),
+])
+def test_the_emails_pictures(client, name, kind, magic):
     response = client.get(f"/email/art/{name}")
-    assert response.status_code == 200 and response.headers["content-type"] == "image/png"
-    assert response.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert response.status_code == 200 and response.headers["content-type"] == kind
+    assert response.content.startswith(magic)
 
 
-@pytest.mark.parametrize("name", ["poster-nope.png", "..%2Fmain.py", "README.md", "POSTER-ARTS.png"])
+@pytest.mark.parametrize("name", ["poster-nope.jpg", "..%2Fmain.py", "README.md", "POSTER-ARTS.jpg", "poster-arts.png"])
 def test_nothing_else_is_served(client, name):
     assert client.get(f"/email/art/{name}").status_code == 404
 
 
 def test_every_poster_the_email_can_name_exists():
-    from app import emails, main
+    from app import emails
     for category in emails.CATEGORY_COLORS:
-        assert (main.EMAIL_ASSETS / f"poster-{category}.png").is_file(), category
+        for name in (f"poster-{category}.jpg", f"poster-{category}-square.jpg"):
+            assert (emails.ASSETS / name).is_file(), name

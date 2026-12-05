@@ -89,7 +89,8 @@ def compose(digest: Digest):
     """The digest as an email message, with its unsubscribe header."""
     rendered = emails.render_digest(digest)
     return mailer.build_message(to=digest.email, subject=rendered.subject, text=rendered.text,
-                                html=rendered.html, unsubscribe=notify.unsubscribe_url(digest.user_id, now=digest.now))
+                                html=rendered.html, images=rendered.images, inline_domain=emails.INLINE_DOMAIN,
+                                unsubscribe=notify.unsubscribe_url(digest.user_id, now=digest.now))
 
 
 DIGEST_USERS_SQL = """
@@ -166,7 +167,11 @@ def _one(user: dict, *, now, day, dry_run, force, out, client, mail, summary) ->
         if dry_run:
             if out:
                 rendered = emails.render_digest(digest)
-                (out / f"digest-{user['id']}.html").write_text(rendered.html, encoding="utf-8")
+                # A browser cannot resolve cid: pictures, so the preview links the copies beside it.
+                for name, data in rendered.images.items():
+                    (out / name).write_bytes(data)
+                preview = emails.INLINE_RE.sub(lambda m: m.group(1), rendered.html)
+                (out / f"digest-{user['id']}.html").write_text(preview, encoding="utf-8")
                 (out / f"digest-{user['id']}.txt").write_text(f"Subject: {rendered.subject}\n\n{rendered.text}",
                                                               encoding="utf-8")
             summary["sent"] += 1

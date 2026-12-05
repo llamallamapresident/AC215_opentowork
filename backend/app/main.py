@@ -1193,11 +1193,13 @@ EMAIL_ASSETS = Path(__file__).resolve().parent / "email_assets"
 
 @app.get("/email/art/{name}")
 def email_art(name: str):
-    """The email's pictures, cached by clients and Gmail's image proxy for a day."""
+    """The email's pictures (the wordmark for the pages its links open; the email itself
+    carries its pictures inline), cached by browsers for a day."""
     path = EMAIL_ASSETS / name
-    if not re.fullmatch(r"[a-z0-9-]+\.png", name) or not path.is_file():
+    if not re.fullmatch(r"[a-z0-9-]+\.(png|jpg)", name) or not path.is_file():
         raise HTTPException(status_code=404, detail="No such picture")
-    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+    media = "image/jpeg" if name.endswith(".jpg") else "image/png"
+    return FileResponse(path, media_type=media, headers={"Cache-Control": "public, max-age=86400"})
 
 
 # -- admin --------------------------------------------------------------------
