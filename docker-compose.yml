@@ -33,6 +33,27 @@
 # and the enricher's caches off.
 #   frontend     static bundle served by nginx on :5173
 
+# The daily email and WhatsApp (decision 0010), shared by the backend and the two jobs that
+# send: digest (the morning email) and reminders (WhatsApp before Going events). Locally the
+# email goes to Mailpit (below; open http://localhost:8025 to read it) and WhatsApp is off
+# until WHATSAPP_* are set in the root .env (docs/notifications-setup.md; the fake-whatsapp
+# service tries it without Meta).
+x-notify-env: &notify-env
+  APP_URL: ${APP_URL:-http://localhost:5173}
+  PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+  SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  EMAIL_FROM: ${EMAIL_FROM:-Yardbird <picks@yardbird.localhost>}
+  EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
+  WHATSAPP_API_BASE: ${WHATSAPP_API_BASE:-https://graph.facebook.com/v23.0}
+  WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+  WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+  WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+  WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+  WHATSAPP_BUSINESS_NUMBER: ${WHATSAPP_BUSINESS_NUMBER:-}
+  WHATSAPP_REMINDER_TEMPLATE: ${WHATSAPP_REMINDER_TEMPLATE:-event_reminder}
+  WHATSAPP_TEMPLATE_LANG: ${WHATSAPP_TEMPLATE_LANG:-en_US}
+
 services:
   postgres:
     # pgvector image so the post-MVP `CREATE EXTENSION vector` needs no image change.
@@ -75,6 +96,7 @@ services:
       # Comma-separated emails that get the admin role when they register or log in.
       # Set it in the repo-root .env (see .env.example) to reach the admin pages locally.
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      <<: *notify-env
     ports:
       - "8000:8000"
     depends_on:
@@ -292,6 +314,80 @@ services:
       embedder:
         condition: service_completed_successfully
     restart: "no"
+
+  mailpit:
+    # Catches every email the stack sends (SMTP on 1025) and shows it at
+    # http://localhost:8025, so the daily email can be read without sending real mail.
+    image: axllent/mailpit:v1.27
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  digest:
+    # The daily email (backend/app/digest.py): up to five picks and the week's Going
+    # events, to everyone who turned it on in their profile. The cluster sends it every
+    # morning at 7:30 New York time; here, by hand:
+    #   docker compose --profile notify run --rm digest            (to Mailpit)
+    #   DIGEST_ARGS="--user 3 --force" docker compose --profile notify run --rm digest
+    #   DIGEST_ARGS="--dry-run --out /tmp/out" ...                 (render only)
+    profiles: ["notify"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    command: ["sh", "-c", "python -m app.digest $${DIGEST_ARGS}"]
+    environment:
+      <<: *notify-env
+      DATABASE_URL: postgresql://yardbird:yardbird@postgres:5432/yardbird
+      LLM_BASE_URL: http://llm-service:8001/v1
+      LLM_API_KEY: ${GATEWAY_API_KEY:-}
+      JWT_SECRET: dev-only-not-a-secret
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
+      DIGEST_ARGS: ${DIGEST_ARGS:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    restart: "no"
+
+  reminders:
+    # RSVP reminders over WhatsApp (backend/app/reminders.py), every 15 minutes on the
+    # cluster. Here: docker compose --profile notify run --rm reminders [--dry-run].
+    # Without WHATSAPP_* it only forgets old chatbot conversations.
+    profiles: ["notify"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    command: ["python", "-m", "app.reminders"]
+    environment:
+      <<: *notify-env
+      DATABASE_URL: postgresql://yardbird:yardbird@postgres:5432/yardbird
+      JWT_SECRET: dev-only-not-a-secret
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  fake-whatsapp:
+    # DEV ONLY (backend/dev/fake_whatsapp.py): Meta's API and a phone in the browser at
+    # http://localhost:8003, to try the chatbot with no Meta account. Point the backend at it
+    # in the root .env (docs/notifications-setup.md, "Try it locally"), then
+    #   docker compose --profile whatsapp-dev up -d fake-whatsapp backend
+    profiles: ["whatsapp-dev"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "dev/fake_whatsapp.py"]
+    environment:
+      BACKEND_URL: http://backend:8000
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-dev-secret}
+    ports:
+      - "8003:8003"
 
   frontend:
     build:

@@ -1,6 +1,6 @@
 # Secrets
 
-Four values the cluster needs (three, without geocoding). **There is deliberately no manifest for these.**
+Four values the cluster needs (three, without geocoding), and four optional ones for the daily email and WhatsApp. **There is deliberately no manifest for these.**
 
 An earlier version of this folder had `01-secrets.example.yaml` — a real
 `kind: Secret` with `REPLACE_ME` in every field, and a comment at the top
@@ -43,7 +43,34 @@ longer reads it.
 | `POSTGRES_PASSWORD` | postgres, backend | The backend's `DATABASE_URL` is assembled from this, so there is one copy rather than two that can drift |
 | `JWT_SECRET` | backend | Signs login tokens. Changing it invalidates every existing login, which is correct |
 | `GATEWAY_API_KEY` | llm-service, and its callers | What callers present *to* the gateway. Unset in docker-compose because nothing else can reach it there |
+| `SMTP_PASSWORD` | backend's `digest` CronJob | **Optional.** The email provider's password (Resend: its API key). Without it no daily email is sent. Added with `kubectl patch`, see below |
+| `WHATSAPP_TOKEN` | backend, `reminders` CronJob | **Optional.** Meta's permanent system-user token. With the next two, turns WhatsApp on |
+| `WHATSAPP_APP_SECRET` | backend, `reminders` CronJob | **Optional.** The Meta app's secret; checks every webhook's signature |
+| `WHATSAPP_VERIFY_TOKEN` | backend | **Optional.** Any string; Meta echoes it once when the webhook is registered |
 | `GEOCODING_API_KEY` | extractor | **Optional.** Turns each event's place into coordinates before posting (`extractor/geocode.py`), so the frontend can pin it on the map. A *server* key with the Geocoding API enabled: a key restricted to HTTP referrers is refused by Google, and the extractor then falls back to OpenStreetMap. Absent means OpenStreetMap, not a failure |
+
+## Notifications: the optional keys and the ConfigMap
+
+The daily email and WhatsApp (decision 0010) are off until their keys exist. Add them to the
+existing Secret without retyping the others, and put the non-secret settings (the domain, the
+sender, the WhatsApp number) in a ConfigMap made the same way, by command, so `kubectl apply -f
+k8s/` never blanks it. The full walk-through, with where each value comes from, is
+`docs/notifications-setup.md` step 7:
+
+```bash
+read -rs SMTP_PASSWORD; read -rs WHATSAPP_TOKEN; read -rs WHATSAPP_APP_SECRET; read -rs WHATSAPP_VERIFY_TOKEN
+kubectl -n yardbird patch secret yardbird-secrets --type merge -p "$(jq -n \
+  --arg a "$SMTP_PASSWORD" --arg b "$WHATSAPP_TOKEN" --arg c "$WHATSAPP_APP_SECRET" --arg d "$WHATSAPP_VERIFY_TOKEN" \
+  '{stringData: {SMTP_PASSWORD: $a, WHATSAPP_TOKEN: $b, WHATSAPP_APP_SECRET: $c, WHATSAPP_VERIFY_TOKEN: $d}}')"
+
+kubectl -n yardbird create configmap yardbird-notify \
+  --from-literal=APP_URL=https://<domain> --from-literal=PUBLIC_API_URL=https://<domain> \
+  --from-literal=SMTP_URL=smtps://resend@smtp.resend.com:465 \
+  --from-literal="EMAIL_FROM=Yardbird <picks@<domain>>" \
+  --from-literal=WHATSAPP_PHONE_NUMBER_ID=<id> --from-literal=WHATSAPP_BUSINESS_NUMBER=<digits> \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n yardbird rollout restart deploy/backend
+```
 
 ## Checking without revealing anything
 

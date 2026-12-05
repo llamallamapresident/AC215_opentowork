@@ -150,6 +150,25 @@ spec:
             # someone through the API. Not a secret, so a plain value is fine.
             - name: ADMIN_EMAILS
               value: ""
+            # The daily email and WhatsApp (decision 0010). Both are off until their
+            # secrets exist: every key here is optional, so a cluster without them starts
+            # normally and /profile simply offers no WhatsApp. See k8s/SECRETS.md.
+            - name: SMTP_PASSWORD
+              valueFrom: {secretKeyRef: {name: yardbird-secrets, key: SMTP_PASSWORD, optional: true}}
+            - name: WHATSAPP_TOKEN
+              valueFrom: {secretKeyRef: {name: yardbird-secrets, key: WHATSAPP_TOKEN, optional: true}}
+            - name: WHATSAPP_APP_SECRET
+              valueFrom: {secretKeyRef: {name: yardbird-secrets, key: WHATSAPP_APP_SECRET, optional: true}}
+            - name: WHATSAPP_VERIFY_TOKEN
+              valueFrom: {secretKeyRef: {name: yardbird-secrets, key: WHATSAPP_VERIFY_TOKEN, optional: true}}
+          # Everything about notifications that is not a secret but differs per deployment
+          # (APP_URL, PUBLIC_API_URL, SMTP_URL, EMAIL_FROM, the WhatsApp number and its id):
+          # a ConfigMap made by command, like the Secret, so `kubectl apply -f k8s/` can never
+          # blank it. Optional: absent means email links point at localhost and WhatsApp is off.
+          envFrom:
+            - configMapRef:
+                name: yardbird-notify
+                optional: true
           # /health checks the database since PR #9, so this is a real
           # readiness signal: the pod is only sent traffic once it can
           # actually reach Postgres.

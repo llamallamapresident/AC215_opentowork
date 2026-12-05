@@ -56,6 +56,16 @@ services:
       - /app/backend/.venv
       - ./contracts:/app/contracts:ro
 
+  digest:
+    volumes:
+      - ./backend:/app/backend
+      - /app/backend/.venv
+      - ./contracts:/app/contracts:ro
+  reminders:
+    volumes:
+      - ./backend:/app/backend
+      - /app/backend/.venv
+      - ./contracts:/app/contracts:ro
   extractor:
     volumes:
       - ./extractor:/app/extractor
