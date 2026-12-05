@@ -120,6 +120,17 @@ def test_meta_verifies_the_webhook_with_the_verify_token(client, meta):
     bad = client.get("/whatsapp/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "nope",
                                                   "hub.challenge": "1"})
     assert bad.status_code == 403
+    # Pasted into Meta's form with a stray space: still the token.
+    spaced = client.get("/whatsapp/webhook", params={"hub.mode": "subscribe", "hub.verify_token": " verify-me ",
+                                                     "hub.challenge": "2"})
+    assert spaced.status_code == 200 and spaced.text == "2"
+
+
+def test_a_refused_verification_logs_why_but_never_the_token(client, meta, caplog):
+    caplog.set_level("WARNING", logger="yardbird.whatsapp")
+    client.get("/whatsapp/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "verify-mx", "hub.challenge": "1"})
+    line = next(r.getMessage() for r in caplog.records if "verification refused" in r.getMessage())
+    assert "token_length=9 (expected 9)" in line and "verify-mx" not in line and "verify-me" not in line
 
 
 def test_unsigned_or_wrongly_signed_posts_are_refused(client, meta, number):

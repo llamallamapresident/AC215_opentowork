@@ -252,10 +252,14 @@ router = APIRouter()
 def verify_webhook(mode: str = Query("", alias="hub.mode"), token: str = Query("", alias="hub.verify_token"),
                    challenge: str = Query("", alias="hub.challenge")):
     """Meta's one-time check when the webhook URL is registered: echo the challenge when the
-    verify token matches."""
-    if (not WHATSAPP_VERIFY_TOKEN or mode != "subscribe"
-            or not hmac.compare_digest(token.encode(), WHATSAPP_VERIFY_TOKEN.encode())):
+    verify token matches. Spaces around the token are ignored (a copy and paste into Meta's
+    form picks them up). A refusal logs why, with lengths only, never the token."""
+    expected, given = WHATSAPP_VERIFY_TOKEN.strip(), token.strip()
+    if not expected or mode != "subscribe" or not hmac.compare_digest(given.encode(), expected.encode()):
+        log.warning("whatsapp webhook verification refused: configured=%s mode=%r token_length=%d (expected %d)",
+                    bool(expected), mode[:20], len(given), len(expected))
         raise HTTPException(status_code=403, detail="Verification failed")
+    log.info("whatsapp webhook verified")
     return challenge
 
 

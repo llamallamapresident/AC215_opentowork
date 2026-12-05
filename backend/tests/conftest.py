@@ -51,6 +51,14 @@ def _use_test_database() -> None:
 
 
 _use_test_database()
+
+# Never real email or WhatsApp from a test: app.main loads the nearest .env, which on a
+# developer's machine is the root one with the real Gmail password and Meta token. An empty
+# value set here wins (load_dotenv does not override what is already set); the tests that
+# send use a fake mailer and a fake Graph API (test_digest.py, test_whatsapp.py).
+for _key in ("SMTP_URL", "SMTP_PASSWORD", "WHATSAPP_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN",
+             "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_BUSINESS_NUMBER"):
+    os.environ[_key] = ""
 # At least 32 bytes, matching what HMAC-SHA256 wants, so the suite runs clean.
 os.environ.setdefault("JWT_SECRET", "test-only-secret-at-least-32-bytes-long")
 # Keep the suite fast: Argon2 is deliberately slow, and these tests hash a lot.
