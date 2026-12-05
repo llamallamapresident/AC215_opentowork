@@ -211,7 +211,7 @@ tunnel inside the cluster (`k8s/optional/tunnel.yaml`), so the whole app is also
      --from-literal="EMAIL_FROM=Yardbird <yardbird.picks@gmail.com>" \
      --from-literal=WHATSAPP_PHONE_NUMBER_ID=1234567890123 \
      --from-literal=WHATSAPP_BUSINESS_NUMBER=15551234567 \
-     --from-literal=WHATSAPP_BUSINESS_ACCOUNT_ID=1040840869061449 \
+     --from-literal=WHATSAPP_BUSINESS_ACCOUNT_ID=1234567890123456 \
      --dry-run=client -o yaml | kubectl apply -f -
    ```
 
