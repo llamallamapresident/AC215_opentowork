@@ -5,6 +5,8 @@
   "type": "module",
   "description": "System tests: the whole stack (docker compose) driven through its API and a real browser",
   "scripts": {
+    "stack:up": "docker compose -p yardbird-e2e -f ../docker-compose.yml -f compose.e2e.yml up -d --build --wait postgres backend llm-service frontend",
+    "stack:down": "docker compose -p yardbird-e2e -f ../docker-compose.yml -f compose.e2e.yml down -v",
     "test": "playwright test",
     "report": "playwright show-report"
   },

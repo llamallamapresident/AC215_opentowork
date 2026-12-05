@@ -2,8 +2,11 @@
 // Google Chrome installed): a demo account with a few picks and decisions, then each screen.
 import { chromium, request as pwRequest } from '@playwright/test'
 
-const FE = process.env.FRONTEND_URL ?? 'http://localhost:5173'
-const API = process.env.API_URL ?? 'http://localhost:8000'
+import { API_URL, FRONTEND_URL, assertDisposable } from './stack.js'
+
+const FE = FRONTEND_URL
+const API = API_URL
+assertDisposable(FE, API)  // it signs up an account: the e2e stack only (stack.js)
 const OUT = process.env.OUT ?? '../docs/milestone4/screenshots'
 const api = await pwRequest.newContext()
 const word = Math.random().toString(36).slice(2, 7)

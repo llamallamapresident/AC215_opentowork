@@ -33,8 +33,8 @@ documented in [`docs/testing.md`](docs/testing.md).
 | Coverage of at least 50% | Backend 96%, enforced in CI and reported in each run's summary; frontend 77% | `backend.yml`, `frontend.yml` |
 
 ```bash
-docker compose up -d --build --wait postgres backend llm-service frontend
-cd e2e && npm ci && npx playwright install chromium && npx playwright test   # the system tests
+cd e2e && npm ci && npx playwright install chromium
+npm run stack:up && npx playwright test && npm run stack:down   # the system tests, on a throwaway stack
 ```
 
 ---

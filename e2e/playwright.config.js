@@ -1,12 +1,15 @@
-// System tests against a running stack (docker compose up): the API on API_URL and the
-// website on FRONTEND_URL, in Chromium. See docs/testing.md; CI runs them in e2e.yml.
+// System tests against the throwaway e2e stack (compose.e2e.yml, `npm run stack:up`): the
+// API on API_URL and the website on FRONTEND_URL, in Chromium. global-setup.js refuses any
+// other stack (stack.js). See docs/testing.md; CI runs them in e2e.yml.
 import { defineConfig, devices } from '@playwright/test'
 
-export const FRONTEND_URL = process.env.FRONTEND_URL ?? 'http://localhost:5173'
-export const API_URL = process.env.API_URL ?? 'http://localhost:8000'
+import { API_URL, FRONTEND_URL } from './stack.js'
+
+export { API_URL, FRONTEND_URL }
 
 export default defineConfig({
   testDir: './tests',
+  globalSetup: './global-setup.js',
   timeout: 60_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,

@@ -5,20 +5,52 @@ network. Auth is almost entirely about what the database enforces -- the
 UNIQUE constraint on email, the foreign key on interactions -- and mocking
 psycopg would test the mock rather than the behaviour we care about.
 
-Point DATABASE_URL at a throwaway database. `docker compose up -d postgres`
-provides one on localhost:5432.
+The tests never touch the database DATABASE_URL names: they run in a sibling database
+with `_test` on its name (yardbird -> yardbird_test), on the same server, created and
+migrated here before anything else. The suite makes hundreds of accounts and events, and
+before 2026-12-04 they piled up in the dev database, where the crowd's tastes and
+"Popular on campus" read them as real students. `docker compose up -d postgres` provides
+the server on localhost:5432; its user may create databases.
 """
 import os
+import subprocess
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
+import psycopg
 import pytest
+from psycopg import sql
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+BACKEND = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND))
 
-os.environ.setdefault("DATABASE_URL", "postgresql://yardbird:yardbird@localhost:5432/yardbird")
+
+def _test_database(url: str) -> tuple[str, str]:
+    """The `_test` sibling of the database `url` names: (its URL, its name)."""
+    parts = urlsplit(url)
+    name = parts.path.lstrip("/") or "yardbird"
+    if not name.endswith("_test"):
+        name += "_test"
+    return urlunsplit(parts._replace(path="/" + name)), name
+
+
+def _use_test_database() -> None:
+    """Point DATABASE_URL at the `_test` database, creating and migrating it first."""
+    url, name = _test_database(os.environ.get("DATABASE_URL", "postgresql://yardbird:yardbird@localhost:5432/yardbird"))
+    server = urlunsplit(urlsplit(url)._replace(path="/postgres"))
+    with psycopg.connect(server, autocommit=True) as conn:
+        if conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (name,)).fetchone() is None:
+            conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    os.environ["DATABASE_URL"] = url
+    # A subprocess, so alembic's logging setup cannot reconfigure the suite's loggers.
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True,
+                   capture_output=True, env={**os.environ, "DATABASE_URL": url})
+
+
+_use_test_database()
 # At least 32 bytes, matching what HMAC-SHA256 wants, so the suite runs clean.
 os.environ.setdefault("JWT_SECRET", "test-only-secret-at-least-32-bytes-long")
 # Keep the suite fast: Argon2 is deliberately slow, and these tests hash a lot.

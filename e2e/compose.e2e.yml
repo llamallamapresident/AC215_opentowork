@@ -1,0 +1,35 @@
+# The system tests' own stack: the same services as `docker compose up`, as a separate
+# Compose project with its own database volume and its own ports, so the accounts and events
+# the tests make never reach the database you develop against (or any deployment).
+#
+#   npm run stack:up     # docker compose -p yardbird-e2e -f ../docker-compose.yml -f compose.e2e.yml up ...
+#   npm test             # Playwright against http://localhost:5273 and http://localhost:8100
+#   npm run stack:down   # stops it and deletes its database
+#
+# It can run beside the dev stack: only the website and the API are published, on ports
+# the dev stack does not use. Postgres, llm-service and Mailpit stay inside the project.
+services:
+  postgres:
+    ports: !reset []
+  llm-service:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+  backend:
+    ports: !override
+      - "8100:8000"
+    environment:
+      FRONTEND_ORIGIN: http://localhost:5273
+      APP_URL: http://localhost:5273
+      PUBLIC_API_URL: http://localhost:8100
+      # Whatever the root .env says, the tests never send real email or WhatsApp messages.
+      SMTP_URL: smtp://mailpit:1025
+      SMTP_PASSWORD: ""
+      WHATSAPP_TOKEN: ""
+      WHATSAPP_APP_SECRET: ""
+  frontend:
+    build:
+      args:
+        VITE_API_BASE_URL: http://localhost:8100
+    ports: !override
+      - "5273:80"

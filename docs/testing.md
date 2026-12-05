@@ -15,7 +15,7 @@ machine. CI runs all of it on every push and pull request (`.github/workflows/`)
 
 | Suite | Tests | Coverage |
 |---|---|---|
-| backend (API and backend code) | 518 passed, 1 skipped | **94%** of `backend/app` (CI fails under 50%) |
+| backend (API and backend code) | 519 passed, 1 skipped | **94%** of `backend/app` (CI fails under 50%) |
 | frontend (Vitest) | 542 | 78% of statements, 79% of lines in `frontend/src` |
 | e2e (Playwright) | 14 (4 API, 5 browser flows × desktop and phone) | — |
 | extractor | 150 passed, 2 skipped | — |
@@ -47,8 +47,8 @@ Every Python service is a uv project: `uv sync` once in its folder, then `uv run
 ```bash
 # Backend: needs a Postgres with pgvector (the compose one is fine)
 docker compose up -d postgres
-cd backend && uv sync && uv run alembic upgrade head
-uv run pytest                          # all of it
+cd backend && uv sync
+uv run pytest                          # all of it, in yardbird_test (made and migrated for you)
 uv run pytest --cov                    # with coverage; fails under 50%
 uv run pytest --cov --cov-report=html  # then open htmlcov/index.html
 
@@ -76,16 +76,19 @@ uvx ruff@0.17.6 check .                           # from the repo root
 ### System tests
 
 ```bash
-docker compose up -d --build --wait postgres backend llm-service frontend
 cd e2e && npm ci && npx playwright install chromium
+npm run stack:up                    # a throwaway stack: website :5273, API :8100, its own database
 npx playwright test                 # both sizes; add --project=desktop for one
 npx playwright show-report          # the HTML report, with a trace for any failure
+npm run stack:down                  # stop it and delete its database
 ```
 
 They post their own events through the ingest route and make their own accounts, so they
-run against a database that already has data, and can run again. `FRONTEND_URL` and
-`API_URL` point them at another address (defaults `http://localhost:5173` and
-`http://localhost:8000`); `PW_CHANNEL=chrome` uses an installed Google Chrome instead of
+run on their own stack (`e2e/compose.e2e.yml`, Compose project `yardbird-e2e`), never the one
+you develop against: `e2e/global-setup.js` refuses the dev stack's ports (5173, 8000) and any
+address not on this machine (`e2e/stack.js`; `E2E_STACK_IS_DISPOSABLE=1` overrides it).
+`FRONTEND_URL` and `API_URL` point them at another address (defaults `http://localhost:5273`
+and `http://localhost:8100`); `PW_CHANNEL=chrome` uses an installed Google Chrome instead of
 downloading Playwright's Chromium. Without Google credentials llm-service runs in stub mode
 and the assistant answers `no_model` (a word match), which the tests accept; with a model the
 answer must still include the asked-about event.
@@ -97,14 +100,16 @@ answer must still include the asked-about event.
 | `lint.yml` | ruff over every Python service; findings show as annotations on the pull request |
 | `backend.yml` | migrations, then the backend tests with coverage against a pgvector Postgres service; the coverage table in the run summary; `htmlcov/`, `coverage.xml` and JUnit results as an artifact; fails under 50% |
 | `frontend.yml` | ESLint, Vitest with coverage (table in the run summary, report as an artifact), the production build |
-| `e2e.yml` | builds and starts the stack with compose, runs the Playwright system tests (counts in the run summary, HTML report and traces as an artifact, service logs on failure); a second job builds every service's image |
+| `e2e.yml` | builds and starts the throwaway stack (`e2e/compose.e2e.yml`), runs the Playwright system tests (counts in the run summary, HTML report and traces as an artifact, service logs on failure); a second job builds every service's image |
 | `contracts.yml` | fixtures against their schemas, the OpenAPI lint |
 | `extractor.yml`, `llm-service.yml`, `recommender.yml`, `crawler.yml`, `synthetic.yml`, `pipelines.yml` | each service's tests from its lockfile (`synthetic.yml` also runs the quick simulation) |
 
 ## Writing a test
 
 - A backend test makes its own users and events (`conftest.py` fixtures) and never assumes
-  an empty database. Fake the gateway (`tests/test_assistant.py`'s `gateway` fixture), never
+  an empty database. The suite runs in the `_test` sibling of the database `DATABASE_URL`
+  names (`yardbird` -> `yardbird_test`), which `conftest.py` creates and migrates, so its
+  accounts never reach the dev database. Fake the gateway (`tests/test_assistant.py`'s `gateway` fixture), never
   call a real model.
 - A test that depends on the time of day pins it: "today" is New York time, and CI runs at
   every hour.

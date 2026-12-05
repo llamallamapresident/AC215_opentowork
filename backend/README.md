@@ -8,7 +8,7 @@
 | **Run it** | `docker compose up --build` → http://localhost:8000 (docs at `/docs`) · alone: `uv run uvicorn app.main:app --reload` |
 | **Code** | `app/main.py` (routes), `app/db.py` (SQL), `app/ranking.py`, `app/assistant.py`, `app/digest.py`, `app/whatsapp.py`, `alembic/versions/` |
 | **Configuration** | [`.env.example`](.env.example): `DATABASE_URL`, `JWT_SECRET`, `LLM_BASE_URL`, `FRONTEND_ORIGIN` |
-| **Tests** | `uv run pytest` against Postgres (518 tests) · `uv run pytest --cov` (94%; fails under 50%) |
+| **Tests** | `uv run pytest` against Postgres, in `yardbird_test` (519 tests) · `uv run pytest --cov` (94%; fails under 50%) |
 | **Container** | [`Dockerfile`](Dockerfile), :8000; the same image runs the `enricher`, `embedder`, `ranker`, `digest` and `reminders` jobs |
 
 Yardbird's API: a FastAPI service that owns the database. It takes events from the
@@ -104,13 +104,15 @@ the embedder writes nothing, and `/ask` answers by word match with `status: no_m
 
 ```bash
 docker compose up -d postgres             # the tests need a real Postgres with pgvector
-cd backend && uv sync && uv run alembic upgrade head
-uv run pytest                             # 518 tests
+cd backend && uv sync
+uv run pytest                             # 519 tests, in yardbird_test (made and migrated for you)
 uv run pytest --cov                       # with coverage of app/ (94%); fails under 50%
 uv run pytest tests/test_assistant.py -q  # one area
 ```
 
-Routes are exercised through FastAPI's `TestClient` against that database; the LLM gateway
+Routes are exercised through FastAPI's `TestClient` against a real database: not the one
+`DATABASE_URL` names but its `_test` sibling (`yardbird_test`), which `tests/conftest.py`
+creates and migrates, so the accounts and events the tests make never reach the dev data; the LLM gateway
 is replaced by a fake that answers by schema name, and email and WhatsApp by a fake mailer and
 a fake Graph API, so no model, account or network is needed. Each
 test makes its own users and events. CI runs the same suite with coverage
