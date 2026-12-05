@@ -199,3 +199,9 @@ def test_smtp_urls():
     assert (resend.host, resend.port, resend.mode, resend.username, resend.password) == (
         "smtp.resend.com", 465, "tls", "resend", "re_key")
     assert mailer.parse_smtp_url("smtp+starttls://u@h").port == 587
+    # Gmail's user name is the whole address: escaped, or not (the host is after the last @).
+    for url in ("smtps://yardbird.picks%40gmail.com@smtp.gmail.com:465",
+                "smtps://yardbird.picks@gmail.com@smtp.gmail.com:465"):
+        gmail = mailer.parse_smtp_url(url, "app-password")
+        assert (gmail.host, gmail.port, gmail.mode, gmail.username) == (
+            "smtp.gmail.com", 465, "tls", "yardbird.picks@gmail.com")

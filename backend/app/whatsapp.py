@@ -127,11 +127,16 @@ def _post(client: httpx.Client, payload: dict) -> dict:
     except httpx.HTTPError:
         raise WhatsAppError("network") from None
     if response.status_code >= 400:
-        code = None
+        code, reason = None, ""
         try:
-            code = int(response.json().get("error", {}).get("code"))
+            error = response.json().get("error", {})
+            reason = str(error.get("message") or "")[:200]
+            code = int(error.get("code"))
         except (ValueError, TypeError, AttributeError):
             pass
+        # Meta's own words ("Recipient phone number not in allowed list", "Error validating
+        # access token"): never a student's text, and what the setup guide's table is keyed on.
+        log.warning("graph api http %s code=%s: %s", response.status_code, code, reason)
         raise WhatsAppError(f"http {response.status_code}", code)
     try:
         return response.json()

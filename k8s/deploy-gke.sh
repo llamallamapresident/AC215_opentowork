@@ -7,6 +7,7 @@
 #     ./k8s/deploy-gke.sh build          # build and push
 #     ./k8s/deploy-gke.sh apply          # apply manifests with registry paths
 #     ./k8s/deploy-gke.sh url            # the public address, once assigned
+#     ./k8s/deploy-gke.sh tunnel         # optional: a free https:// address (WhatsApp)
 #     ./k8s/deploy-gke.sh frontend <url> # rebuild the frontend for that address
 #     ./k8s/deploy-gke.sh destroy        # tear the cluster down
 #
@@ -126,6 +127,43 @@ url)
   fi
   ;;
 
+tunnel)
+  # Meta calls the WhatsApp webhook only over HTTPS, and the Ingress is plain
+  # http://<ip>. A Cloudflare quick tunnel (k8s/optional/tunnel.yaml: free, no
+  # account, no domain) gives the whole app an https:// address. It is new
+  # every time the pod starts, so this also points the email links at it.
+  ip=$(kubectl -n yardbird get ingress yardbird -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)
+  [ -n "$ip" ] || { echo "No Ingress address yet: wait for ./k8s/deploy-gke.sh url"; exit 1; }
+  say "Starting a tunnel to http://${ip}"
+  sed "s|ORIGIN_URL|http://${ip}|" k8s/optional/tunnel.yaml | kubectl apply -f -
+  kubectl -n yardbird rollout status deploy/tunnel --timeout=180s
+  url=""
+  for _ in $(seq 1 30); do
+    url=$(kubectl -n yardbird logs deploy/tunnel 2>/dev/null | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1 || true)
+    [ -n "$url" ] && break
+    sleep 2
+  done
+  [ -n "$url" ] || { echo "No address in the tunnel's log yet: kubectl -n yardbird logs deploy/tunnel"; exit 1; }
+
+  # The email's links and pictures use APP_URL and PUBLIC_API_URL. Merge them
+  # into the ConfigMap (creating it if needed), keeping its other keys.
+  if kubectl -n yardbird get configmap yardbird-notify >/dev/null 2>&1; then
+    kubectl -n yardbird patch configmap yardbird-notify --type merge \
+      -p "{\"data\":{\"APP_URL\":\"${url}\",\"PUBLIC_API_URL\":\"${url}\"}}"
+  else
+    kubectl -n yardbird create configmap yardbird-notify \
+      --from-literal="APP_URL=${url}" --from-literal="PUBLIC_API_URL=${url}"
+  fi
+  kubectl -n yardbird rollout restart deploy/backend
+
+  say "Tunnel up: ${url}"
+  echo "  In Meta (WhatsApp > Configuration > Webhook), callback URL:"
+  echo "    ${url}/whatsapp/webhook"
+  echo "  and the verify token you put in the Secret. The address changes if the"
+  echo "  tunnel pod restarts: run this command again and re-register it."
+  echo "  Stop it: kubectl -n yardbird delete deploy/tunnel"
+  ;;
+
 frontend)
   # Only needed if the same-origin build does not suit and the frontend has
   # to know an absolute address after all.
@@ -149,7 +187,7 @@ destroy)
   ;;
 
 *)
-  sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'
   exit 1
   ;;
 esac

@@ -1,0 +1,36 @@
+# A free HTTPS address for the whole app, for a demo without a domain.
+#
+# Meta calls the WhatsApp webhook only over HTTPS, and the Ingress's address is plain
+# http://<ip>. This runs a Cloudflare quick tunnel (no Cloudflare account, no domain) from
+# inside the cluster to the Ingress, so https://<random>.trycloudflare.com serves exactly
+# what http://<ip> does: the website, the API, /email and /whatsapp.
+#
+# Not in k8s/ itself, so `deploy-gke.sh apply` never starts it: run
+#   ./k8s/deploy-gke.sh tunnel
+# which fills in the Ingress address, applies this, waits for the tunnel's address, and
+# points the email links (the yardbird-notify ConfigMap) at it.
+#
+# A quick tunnel is for trying things out: the address is new every time the pod starts
+# (re-register the webhook in Meta then), and Cloudflare promises no uptime. For anything
+# longer-lived, a domain and the managed certificate in docs/notifications-setup.md step 7.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tunnel
+  namespace: yardbird
+  labels: {app: tunnel}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: tunnel}
+  template:
+    metadata:
+      labels: {app: tunnel}
+    spec:
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:2026.11.0
+          args: ["tunnel", "--no-autoupdate", "--url", "ORIGIN_URL"]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}

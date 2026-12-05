@@ -2,8 +2,10 @@
 
 SMTP rather than a provider's HTTP API, so the provider is a URL, like the model behind
 LLM_BASE_URL: Mailpit in compose (smtp://mailpit:1025, every message caught and shown at
-http://localhost:8025), Resend in production (smtps://resend@smtp.resend.com:465, the
-password its API key), or any other provider's SMTP relay. Config:
+http://localhost:8025), a Gmail account for a free demo (smtps://you%40gmail.com@smtp.gmail.com:465,
+the password a Google app password), Resend with a domain in production
+(smtps://resend@smtp.resend.com:465, the password its API key), or any other provider's
+SMTP relay. Config:
 
     SMTP_URL        smtp://host:port (plain, as Mailpit wants), smtp+starttls://host:587,
                     or smtps://host:465 (TLS from the start). A user name goes before the
@@ -11,6 +13,7 @@ password its API key), or any other provider's SMTP relay. Config:
     SMTP_PASSWORD   the password (a provider's API key). A secret, so not in the URL.
     EMAIL_FROM      "Yardbird <picks@your-domain>": the domain must be one the provider
                     has verified (SPF and DKIM), or the mail lands in spam or bounces.
+                    With Gmail, the account's own address ("Yardbird <you@gmail.com>").
     EMAIL_REPLY_TO  optional: where a reply goes (a team inbox). Without it, the From.
 """
 from __future__ import annotations
