@@ -157,7 +157,7 @@ async function copyText(text) {
     area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
     document.body.appendChild(area)
     area.select()
-    let ok = false
+    let ok
     try {
       ok = document.execCommand('copy')
     } catch {

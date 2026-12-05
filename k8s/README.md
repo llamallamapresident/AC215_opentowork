@@ -1,5 +1,16 @@
 # k8s/
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | Kubernetes manifests: one per service, the CronJobs, one Ingress, and the GKE deploy script |
+| **Run it** | `./k8s/deploy-gke.sh build && ./k8s/deploy-gke.sh apply`, then `./k8s/deploy-gke.sh url` |
+| **Code** | `NN-<service>.yaml` (applied in order), `deploy-gke.sh`, [`SECRETS.md`](SECRETS.md) |
+| **Configuration** | The `yardbird-secrets` Secret, made by command ([`SECRETS.md`](SECRETS.md)); nothing secret in git |
+| **Tests** | None automated; deployed and checked on GKE (Milestone 3). Deploy on merge is Milestone 5 |
+| **Container** | Runs the images the other folders build, from Artifact Registry |
+
 Kubernetes manifests for Yardbird. **Additive** — `docker compose up` is
 unchanged and remains the way to develop. These exist so the app can run
 somewhere other than a laptop, with the scraper on a schedule instead of

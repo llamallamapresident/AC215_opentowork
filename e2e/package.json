@@ -1,0 +1,14 @@
+{
+  "name": "yardbird-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "System tests: the whole stack (docker compose) driven through its API and a real browser",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

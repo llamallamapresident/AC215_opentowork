@@ -223,6 +223,14 @@ bindings to `allUsers`, which is exactly what a public Cloud Run service require
 Console greys the option out. The policy is inherited from the organisation, so it
 cannot be changed or even listed from inside the project.
 
+> **Update 2026-11-09:** no longer in effect. The project's effective
+> `iam.allowedPolicyMemberDomains` now resolves to allow all values, and no other
+> organisation policy is set on it (`gcloud resource-manager org-policies describe
+> iam.allowedPolicyMemberDomains --project yardbird-ac215 --effective`), so a public
+> Cloud Run service should now be possible. The deployment stayed on GKE for its own
+> reasons (one cluster for the database, the API, the gateway and the nightly jobs);
+> what follows records why the decision was made in October.
+
 Two consequences:
 
 **Teammates run the gateway locally**, each with their own restricted Gemini API key,
@@ -238,7 +246,7 @@ against the live project on 2026-10-12:
 
 | Constraint | Result |
 |---|---|
-| Public Cloud Run (`allUsers`) | **Blocked** |
+| Public Cloud Run (`allUsers`) | **Blocked** (no longer, as of 2026-11-09: see the update above) |
 | `compute.vmExternalIpAccess` | Allowed |
 | `compute.trustedImageProjects` | Allowed — Deep Learning VM images usable |
 | `compute.requireShieldedVm` | Not enforced |
@@ -291,8 +299,8 @@ about 30 seconds' notice.
   project's billing account as each credit is exhausted
 
 Resolved since this was first written: GPU quota is granted, the credit permits GPU
-SKUs and expires 2027-09-02, and public Cloud Run is blocked by org policy (see
-*Deployment*).
+SKUs and expires 2027-09-02, and public Cloud Run was blocked by org policy in October
+(no longer as of 2026-11-09; see *Deployment*).
 
 ## Superseded
 

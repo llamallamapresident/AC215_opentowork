@@ -1,5 +1,16 @@
 # synthetic, the recommender's wind tunnel
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | Simulated students with known tastes that measure the ranking, and the Vertex AI pipeline's training step |
+| **Run it** | `uv run python -m synth simulate` (`--quick` for the CI size) · `uv run python -m synth evaluate --results results` |
+| **Code** | `synth/users.py`, `events.py`, `behave.py`, `simulate.py`, `metrics.py`, `report.py`, `evaluate.py` (the gate), `tracking.py` (W&B) |
+| **Configuration** | Command-line flags; `WANDB_API_KEY` (optional) turns on tracking |
+| **Tests** | `uv run pytest -q` (about 5 minutes: it simulates) |
+| **Container** | [`Dockerfile`](Dockerfile): the image every step of the recommender pipeline runs |
+
 This package measures the recommender before any real user exists. It simulates
 users whose tastes we chose, so the truth is always known. The simulated users
 browse a made-up event calendar for thirty days. The real recommender code learns
@@ -16,9 +27,30 @@ uv run python -m synth simulate --quick         # CI size, 2 small campuses, sec
 uv run python -m synth report                   # rewrite report.md and the charts from results.json
 uv run pytest -q                                # seeded regression tests (simulates all 8 campuses)
 SYNTH_RESULTS=results/results.json uv run pytest -q   # the same tests on the saved run, seconds
+uv run python -m synth evaluate --results results     # the pipeline's gate; exit 1 on a fail
 ```
 
+The Vertex AI pipeline in `pipelines/` runs `simulate`, `evaluate` and `publish`
+in this package's image (`Dockerfile`); see `pipelines/README.md`.
+
 On Windows keep the venv short, for example `UV_PROJECT_ENVIRONMENT=C:\venvs\yb-synthetic uv sync`.
+
+### Tracking runs in Weights & Biases
+
+```bash
+uv sync --extra tracking                                  # adds wandb; CI never installs it
+uv run --env-file ../.env python -m synth simulate        # WANDB_API_KEY from the repo-root .env
+```
+
+With a key set, each `simulate` logs one run to the `yardbird` project
+(`WANDB_PROJECT` and `WANDB_ENTITY` override; the team's entity is
+`dwang22-harvard-university`): the size, seeds, priors and git commit as config,
+one row per simulated day with every ranking method's top-ten hit rate and
+engagement, a summary with the lift over the crowd and chronological feeds, the
+engagement fit (n, AUC next to the priors' AUC, weights) and the adaptation days,
+and `results.json`, `report.md` and the charts as a versioned artifact. The run's
+URL is printed with the headline. Without a key, or with `WANDB_MODE=disabled`,
+nothing is logged and nothing else changes (`synth/tracking.py`).
 
 ## What is deliberately modeled, and why
 

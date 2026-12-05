@@ -1,5 +1,16 @@
 # crawler/
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | Finds new event listings and proposes them as sources for a person to review |
+| **Run it** | `uv run python main.py` · `docker compose --profile crawl run --rm crawler` · every two weeks in [`crawl.yml`](../.github/workflows/crawl.yml) |
+| **Code** | `main.py`, `crawl.py` (the frontier), `classify.py` (is it a listing?), `fetch.py`, `seeds.json` |
+| **Configuration** | [`.env.example`](.env.example): `MAX_PAGES`, `MAX_SECONDS`, `MIN_HOST_DELAY_S` and the files it reads and writes |
+| **Tests** | `uv run pytest -q` (two saved pages and a fake site; no network) |
+| **Container** | [`Dockerfile`](Dockerfile), compose profile `crawl` |
+
 Finds web pages that list events and hands them to the extractor as targets. It runs every two weeks, and nothing it finds goes live without a person's review.
 
 ```

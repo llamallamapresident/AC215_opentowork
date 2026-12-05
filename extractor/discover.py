@@ -408,7 +408,8 @@ _HOST_NOISE = {"www", "events", "event", "calendar", "calendars", "cal", "edu", 
 def suggest_source_id(url: str) -> str:
     """harvard_seas from events.seas.harvard.edu: the host's meaningful labels, reversed."""
     host = urlsplit(url).hostname or ""
-    labels = [re.sub(r"[^a-z0-9]+", "_", l) for l in host.lower().split(".") if l and l not in _HOST_NOISE]
+    labels = [re.sub(r"[^a-z0-9]+", "_", label) for label in host.lower().split(".")
+              if label and label not in _HOST_NOISE]
     sid = "_".join(reversed(labels)).strip("_") or "source"
     if not sid[0].isalpha():
         sid = "s_" + sid

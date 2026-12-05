@@ -1,5 +1,16 @@
 # frontend/
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | The React website (Vite, JavaScript, plain CSS): Discover, Catalog with a map, Social, Chat, Saved, the quiz, Profile, admin |
+| **Run it** | `docker compose up --build` → http://localhost:5173 · alone: `npm install && npm run dev` · no backend: `VITE_USE_MOCK=true npm run dev` |
+| **Code** | `src/pages/` (one file per destination), `src/components/`, `src/*.js` (display rules as plain functions), `src/api.js` (every backend call), `src/mock.js` |
+| **Configuration** | [`.env.example`](.env.example): `VITE_API_BASE_URL`, `VITE_USE_MOCK`, `VITE_MOCK_MODEL` |
+| **Tests** | `npm test` (Vitest), `npm run coverage`, `npm run lint` (ESLint) · the whole stack: [`../e2e`](../e2e) |
+| **Container** | [`Dockerfile`](Dockerfile): Vite build, served by nginx on :80 (:5173 outside) |
+
 The Yardbird web app: five destinations behind a sign-in. **Discover** (`/`), a swipe deck
 of upcoming events in Pecking Order's order; **Catalog** (`/catalog`), every upcoming
 event as a list or a map, with filters; **Social** (`/social`), where the user's friends

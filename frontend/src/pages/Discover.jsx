@@ -1013,7 +1013,6 @@ function DeckCard({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [why])
 
   // The box takes focus as it opens, so a screen reader reads it and Tab walks it.

@@ -1,5 +1,16 @@
 # contracts/
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | The agreements between services: event, target and profile JSON Schemas, the taxonomy, `openapi.yaml`, fixtures |
+| **Run it** | Nothing runs; every service reads these files |
+| **Code** | `event.schema.json`, `openapi.yaml`, `taxonomy.json`, `profile.schema.json`, `target.schema.json`, `fixtures/` |
+| **Configuration** | None |
+| **Tests** | `python contracts/validate_fixtures.py` and `npx --yes @redocly/cli@latest lint contracts/openapi.yaml` (both in [`contracts.yml`](../.github/workflows/contracts.yml)) |
+| **Container** | None: copied into the backend, extractor and frontend images |
+
 The agreements between services. Every service is built against these files, so a change here is a change to someone else's code. **Discuss changes with the team before making them**, and update every consumer in the same pull request.
 
 | File | What it defines | Who depends on it |

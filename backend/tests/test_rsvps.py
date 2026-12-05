@@ -1,7 +1,6 @@
 """RSVPs (each user's private list) and the per-user feed."""
 import uuid
 
-from app import db
 
 
 def feed_status(client, auth, event_id):

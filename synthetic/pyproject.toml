@@ -5,13 +5,16 @@
 #   uv run python -m synth simulate --quick the small CI-sized run
 #   uv run pytest -q                        the seeded regression tests
 #   uv lock                                 after editing the lists below; commit uv.lock
+#   uv sync --extra tracking                also install wandb, so a run with WANDB_API_KEY
+#                                           set logs to Weights & Biases (synth/tracking.py)
 #
 # TRIPOD-style validation (1.205): simulate users with KNOWN tastes using the
 # site, run the REAL recommender code on their behaviour, and measure the gain
 # from personalization against random, chronological and population baselines
 # before a single real user exists. Pure stdlib + the recommender package on
 # purpose: no numpy, no plotting library, so CI installs nothing heavy and the
-# report's chart is a hand-written SVG.
+# report's chart is a hand-written SVG. wandb is an optional extra for the same
+# reason: CI's plain `uv sync --frozen` never installs it.
 [project]
 name = "synthetic"
 version = "0.1.0"
@@ -19,6 +22,11 @@ description = "Synthetic users with known tastes exercise the real recommender a
 requires-python = ">=3.12"
 dependencies = [
     "recommender",
+]
+
+[project.optional-dependencies]
+tracking = [
+    "wandb>=0.19",
 ]
 
 [tool.uv.sources]

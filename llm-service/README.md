@@ -1,5 +1,16 @@
 # llm-service
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | The model gateway: OpenAI-compatible requests in, Gemini (Vertex AI or AI Studio) out; schemas, retries, the reply cache, stub mode |
+| **Run it** | `docker compose up` → http://localhost:8001 · alone: `uv run uvicorn main:app --port 8001 --env-file .env` |
+| **Code** | `main.py` (routes), `upstream.py` (Gemini), `schema_tools.py` (JSON-schema checks), `cache.py`, `config.py` |
+| **Configuration** | [`.env.example`](.env.example): `UPSTREAM_BASE_URL`, `UPSTREAM_API_KEY`, `CHAT_MODEL`, `GATEWAY_API_KEY`, `RATE_LIMIT_PER_MIN` |
+| **Tests** | `uv run pytest tests -q` (no key, no network) |
+| **Container** | [`Dockerfile`](Dockerfile), :8001 |
+
 An OpenAI-compatible gateway in front of Gemini. Call it the way you would call
 OpenAI; everything provider-specific happens inside.
 

@@ -1003,7 +1003,6 @@ def spread(events: list[Mapping], facet: Callable[[Mapping], str | None],
         shares = {f: math.exp((weight(f) - hi) / temperature) for f in queues}  # the top share is 1
         weights = {f: max(floor, s) for f, s in shares.items()}
     credit = {f: 0.0 for f in queues}
-    total = sum(weights.values())
     out: list[Mapping] = []
     unfaceted = [e for e in events if facet(e) is None]
     u = 0

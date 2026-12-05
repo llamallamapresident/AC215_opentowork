@@ -38,6 +38,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.0",
+    # Coverage: `uv run pytest --cov` (settings in [tool.coverage] below; CI fails under 50%).
+    "pytest-cov>=6.0",
 ]
 
 [tool.uv]
@@ -52,3 +54,13 @@ recommender = { path = "../recommender", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+# What `pytest --cov` measures: the app's own code, not the tests or migrations.
+source = ["app"]
+
+[tool.coverage.report]
+# Milestone 4 asks for at least 50% on the API and backend code; CI fails below it.
+fail_under = 50
+show_missing = false
+skip_covered = false
