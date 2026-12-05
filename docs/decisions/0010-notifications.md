@@ -56,6 +56,16 @@ Email has none of those limits and every account already has an address.
   for the final demo, so nothing is paid for): the email goes from a Gmail account, and a
   Cloudflare quick tunnel gives the app an `https://….trycloudflare.com` address
   (`deploy-gke.sh tunnel`, `k8s/optional/tunnel.yaml`), new each time it starts.
+  Amended 2026-12-05, after the first run against Meta (WhatsApp on the test number: linking,
+  questions, buttons and a reminder all worked; a quick tunnel died within a day): the backend
+  follows the tunnel's address itself (`app/tunnel.py`, from cloudflared's `/quicktunnel`),
+  moving Meta's webhook with a phone-number override (`python -m app.whatsapp --set-webhook`)
+  only once the address Meta has stops answering, so a laptop and the cluster sharing the test
+  number never take it from each other; on GKE the email links follow it too and a liveness
+  probe restarts a dropped tunnel. Compose runs the tunnel as a service (`--profile tunnel`),
+  so no one installs cloudflared. Meta's dashboard is needed once per app (the webhook, the
+  `messages` field, and subscribing the app to the business account, which the test account
+  lacked); `python -m app.whatsapp --check` reports each of these.
 - Meta sees the chat: end-to-end encryption ends at the Cloud API. The opt-in text on `/profile`
   and this record say so.
 - The 24-hour conversation table is new personal data; deleting an account cascades it.

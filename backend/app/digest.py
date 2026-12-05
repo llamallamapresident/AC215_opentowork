@@ -36,7 +36,7 @@ from pathlib import Path
 
 import httpx
 
-from . import assistant, db, emails, mailer, notify, ranking
+from . import assistant, db, emails, mailer, notify, ranking, tunnel
 
 log = logging.getLogger("yardbird.digest")
 
@@ -210,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
                   "sent. Use --dry-run --out DIR to preview.")
         return 2
     ranking.source_label("manual")  # warm the label cache before the first email, not inside it
+    tunnel.refresh_public_url()      # behind a quick tunnel on GKE, its address as of now
     summary = run(user_id=args.user, dry_run=args.dry_run, force=args.force, out=args.out)
     print(json.dumps(summary, indent=2))
     # Non-zero only when every attempted send failed, so one bad address does not fail a scheduled run.

@@ -7,12 +7,16 @@
 #
 # Not in k8s/ itself, so `deploy-gke.sh apply` never starts it: run
 #   ./k8s/deploy-gke.sh tunnel
-# which fills in the Ingress address, applies this, waits for the tunnel's address, and
-# points the email links (the yardbird-notify ConfigMap) at it.
+# which fills in the Ingress address, applies this, waits for the tunnel's address, points
+# the backend at the metrics Service below (TUNNEL_METRICS_URL in the yardbird-notify
+# ConfigMap) and registers the webhook with Meta.
 #
-# A quick tunnel is for trying things out: the address is new every time the pod starts
-# (re-register the webhook in Meta then), and Cloudflare promises no uptime. For anything
-# longer-lived, a domain and the managed certificate in docs/notifications-setup.md step 7.
+# The address is new every time the pod starts, and Cloudflare promises no uptime: it can drop
+# a quick tunnel while cloudflared keeps running. So the liveness probe restarts the pod when
+# cloudflared has no connection to Cloudflare (/ready), and the backend reads the new address
+# from /quicktunnel and follows it: the email links, and Meta's webhook (backend/app/tunnel.py).
+# For anything longer-lived, a domain and the managed certificate in
+# docs/notifications-setup.md step 7.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -30,7 +34,27 @@ spec:
       containers:
         - name: cloudflared
           image: cloudflare/cloudflared:2026.11.0
-          args: ["tunnel", "--no-autoupdate", "--url", "ORIGIN_URL"]
+          args: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "--url", "ORIGIN_URL"]
+          ports:
+            - {name: metrics, containerPort: 2000}
+          livenessProbe:
+            httpGet: {path: /ready, port: metrics}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 4
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {memory: 256Mi}
+---
+# The metrics server, where the backend and the notification jobs read the current address
+# (GET /quicktunnel). Inside the cluster only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: tunnel
+  namespace: yardbird
+  labels: {app: tunnel}
+spec:
+  selector: {app: tunnel}
+  ports:
+    - {name: metrics, port: 2000, targetPort: metrics}

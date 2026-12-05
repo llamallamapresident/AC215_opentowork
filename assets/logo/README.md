@@ -11,7 +11,8 @@ The mark is a crimson bird perched on a forked branch. The branch is the Y of "Y
 | `yardbird-wordmark.svg` | Horizontal lockup (branch Y + "ardbird") on light backgrounds. |
 | `yardbird-wordmark-dark.svg` | Horizontal lockup on dark backgrounds. |
 | `yardbird-icon.svg` | App icon and profile picture (mark on an ink tile). |
-| `*.png` | Transparent 1024 px renders of each SVG, for slides, WhatsApp, and anywhere SVG isn't accepted. |
+| `*.png` | Transparent 1024 px renders of each SVG, for slides and anywhere SVG isn't accepted. |
+| `yardbird-whatsapp.jpg` | The WhatsApp bot's profile picture: the icon on a full ink square, 640 px, inside WhatsApp's circle crop. `backend/dev/set_whatsapp_profile.py` uploads it. |
 
 ## Colors
 

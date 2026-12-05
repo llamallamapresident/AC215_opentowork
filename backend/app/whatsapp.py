@@ -27,6 +27,7 @@ Config (environment):
     WHATSAPP_VERIFY_TOKEN     any string; Meta echoes it once when the webhook is registered
     WHATSAPP_PHONE_NUMBER_ID  the sending number's id (not the number) from the API setup page
     WHATSAPP_BUSINESS_NUMBER  the number itself, digits with country code, for the wa.me link
+    WHATSAPP_BUSINESS_ACCOUNT_ID  optional: the WhatsApp Business Account's id, for --check
     WHATSAPP_API_BASE         https://graph.facebook.com/v23.0 by default; a fake for tests and
                               dev/fake_whatsapp.py
     WHATSAPP_REMINDER_TEMPLATE, WHATSAPP_TEMPLATE_LANG
@@ -34,9 +35,16 @@ Config (environment):
 
 Without a token, phone number id and app secret the feature is off: the webhook answers
 503, /profile hides the WhatsApp card (GET /me/notifications: available false).
+
+Where Meta sends messages: `python -m app.whatsapp --set-webhook https://<address>` points
+this number's at a backend (a quick tunnel's address is new every time it starts) with the
+token above, no Meta dashboard needed; `--webhook` shows where they go now. Behind compose's
+or the cluster's tunnel the backend follows its address by itself (app/tunnel.py,
+follow_webhook). `--check` goes through everything Meta needs and says what to fix.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import hmac
 import json
@@ -44,6 +52,7 @@ import logging
 import os
 import re
 import secrets
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -64,6 +73,7 @@ WHATSAPP_APP_SECRET = os.environ.get("WHATSAPP_APP_SECRET", "")
 WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "")
 WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "")
 WHATSAPP_BUSINESS_NUMBER = re.sub(r"\D", "", os.environ.get("WHATSAPP_BUSINESS_NUMBER", ""))
+WHATSAPP_BUSINESS_ACCOUNT_ID = os.environ.get("WHATSAPP_BUSINESS_ACCOUNT_ID", "").strip()
 SEND_TIMEOUT_S = 15.0
 
 CONVERSATION_TTL = timedelta(hours=24)   # what students typed, kept this long after their last message
@@ -119,11 +129,19 @@ def graph_client() -> httpx.Client:
 # -- sending ------------------------------------------------------------------------------
 
 def _post(client: httpx.Client, payload: dict) -> dict:
+    return _graph(client, "POST", "/messages", payload)
+
+
+def _graph(client: httpx.Client, method: str, path: str, payload: dict | None = None,
+           params: dict | None = None, node: str | None = None) -> dict:
+    """One Graph API call on a node, the sending number unless `node` says otherwise (`path`
+    after its id: "/messages", or "")."""
     if not configured():
         raise WhatsAppError("not_configured")
     try:
-        response = client.post(f"{WHATSAPP_API_BASE}/{WHATSAPP_PHONE_NUMBER_ID}/messages", json=payload,
-                               headers={"Authorization": f"Bearer {WHATSAPP_TOKEN}"}, timeout=SEND_TIMEOUT_S)
+        response = client.request(method, f"{WHATSAPP_API_BASE}/{node or WHATSAPP_PHONE_NUMBER_ID}{path}",
+                                  json=payload, params=params,
+                                  headers={"Authorization": f"Bearer {WHATSAPP_TOKEN}"}, timeout=SEND_TIMEOUT_S)
     except httpx.HTTPError:
         raise WhatsAppError("network") from None
     if response.status_code >= 400:
@@ -191,6 +209,162 @@ def mark_read(client: httpx.Client, message_id: str) -> None:
                        "typing_indicator": {"type": "text"}})
     except WhatsAppError:
         pass
+
+
+# -- the webhook's address --------------------------------------------------------------------
+
+WEBHOOK_PATH = "/whatsapp/webhook"
+
+
+def webhook_url(address: str) -> str:
+    """The webhook URL for a backend address: 'https://x.trycloudflare.com' gets /whatsapp/webhook."""
+    address = address.strip().rstrip("/")
+    if not address.startswith("https://"):
+        raise ValueError("Meta calls webhooks over https only")
+    return address if address.endswith(WEBHOOK_PATH) else address + WEBHOOK_PATH
+
+
+def webhook_address(client: httpx.Client) -> dict:
+    """Where Meta sends this number's messages: {"application": the app's callback URL,
+    "phone_number": this number's own, which wins when set}."""
+    data = _graph(client, "GET", "", params={"fields": "webhook_configuration"})
+    return data.get("webhook_configuration") or {}
+
+
+def set_webhook(client: httpx.Client, address: str) -> dict:
+    """Send this number's messages to `address` (a phone-number override of the app's callback
+    URL), so a new tunnel needs no one with access to Meta's dashboard: a quick tunnel's
+    address changes every time it starts. The app's webhook must already be set up and
+    subscribed to `messages` once (docs/notifications-setup.md). Meta checks the address at
+    once with the verify handshake, so the backend must be answering there. Returns
+    webhook_address."""
+    if not WHATSAPP_VERIFY_TOKEN.strip():
+        raise WhatsAppError("not_configured")
+    _graph(client, "POST", "", {"webhook_configuration": {"override_callback_uri": webhook_url(address),
+                                                          "verify_token": WHATSAPP_VERIFY_TOKEN.strip()}})
+    return webhook_address(client)
+
+
+def answers(client: httpx.Client, url: str) -> bool:
+    """Whether a backend is up behind a webhook URL: its /health answers 2xx. A closed quick
+    tunnel's address fails to resolve or gets Cloudflare's 530."""
+    base = url.removesuffix(WEBHOOK_PATH).rstrip("/")
+    try:
+        return client.get(f"{base}/health", timeout=SEND_TIMEOUT_S).is_success
+    except httpx.HTTPError:
+        return False
+
+
+MISSES_BEFORE_MOVING = 2       # checks in a row the address Meta has must fail before taking it
+_misses: dict[str, int] = {}
+_warned: set[str] = set()
+
+
+def follow_webhook(address: str) -> str:
+    """Keep Meta pointed at this backend's tunnel `address` (app/tunnel.py calls this every
+    few minutes). Meta's address is left alone while a backend answers there: a teammate's
+    stack or a deployment sharing the test number keeps it, and --set-webhook takes it over
+    on purpose. Taken only once it has failed MISSES_BEFORE_MOVING checks in a row, so a
+    blip never moves it. Returns "ok", "moved", "elsewhere" or "waiting"."""
+    ours = webhook_url(address)
+    with graph_client() as client:
+        config = webhook_address(client)
+        current = config.get("phone_number") or config.get("application") or ""
+        if current == ours:
+            _misses.clear()
+            return "ok"
+        if current and answers(client, current):
+            _misses.pop(current, None)
+            if current not in _warned:
+                _warned.add(current)
+                log.warning("whatsapp webhook stays at %s, where another backend answers; "
+                            "python -m app.whatsapp --set-webhook takes it over", current)
+            return "elsewhere"
+        _misses[current] = _misses.get(current, 0) + 1
+        if current and _misses[current] < MISSES_BEFORE_MOVING:
+            return "waiting"
+        set_webhook(client, address)
+    _misses.clear()
+    log.info("whatsapp webhook moved to %s", ours)
+    return "moved"
+
+
+# -- --check: is everything Meta needs in place? --------------------------------------------------
+
+TOKEN_WARN_DAYS = 14
+
+
+def check(client: httpx.Client, tunnel_address: str | None = None, now: datetime | None = None) -> list[tuple[bool, str]]:
+    """(fine, what) for each thing the bot needs, in the order to fix them."""
+    now = now or datetime.now(timezone.utc)
+    lines: list[tuple[bool, str]] = []
+    names = ("WHATSAPP_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_PHONE_NUMBER_ID",
+             "WHATSAPP_BUSINESS_NUMBER")
+    missing = [name for name in names if not str(globals()[name]).strip()]
+    lines.append((not missing, f"settings: {'missing ' + ', '.join(missing) if missing else 'all five set'}"))
+    if not configured():
+        return lines
+
+    def graph(*args, **kwargs) -> dict | None:
+        try:
+            return _graph(client, *args, **kwargs)
+        except WhatsAppError:
+            return None  # _graph logged Meta's words
+
+    token = (graph("GET", "", params={"input_token": WHATSAPP_TOKEN}, node="debug_token") or {}).get("data") or {}
+    app_id = str(token.get("app_id") or "")
+    if not token.get("is_valid"):
+        lines.append((False, "token: Meta does not accept WHATSAPP_TOKEN (expired or revoked?)"))
+        return lines
+    expires = int(token.get("expires_at") or 0)
+    if expires:
+        left = datetime.fromtimestamp(expires, tz=timezone.utc) - now
+        lines.append((left > timedelta(days=TOKEN_WARN_DAYS),
+                      f"token: valid, expires {datetime.fromtimestamp(expires, tz=timezone.utc):%Y-%m-%d} "
+                      f"({left.days} days)"))
+    else:
+        lines.append((True, "token: valid, never expires"))
+    if "whatsapp_business_messaging" not in (token.get("scopes") or []):
+        lines.append((False, "token: lacks the whatsapp_business_messaging permission"))
+
+    phone = graph("GET", "", params={"fields": "display_phone_number,verified_name,status"}) or {}
+    shown = _digits(str(phone.get("display_phone_number") or ""))
+    lines.append((bool(shown) and shown == WHATSAPP_BUSINESS_NUMBER,
+                  f"number: {phone.get('display_phone_number') or 'unknown to Meta'} ({phone.get('status', '?')})"
+                  + ("" if shown == WHATSAPP_BUSINESS_NUMBER else
+                     f"; WHATSAPP_BUSINESS_NUMBER says {WHATSAPP_BUSINESS_NUMBER or 'nothing'}")))
+
+    config = (graph("GET", "", params={"fields": "webhook_configuration"}) or {}).get("webhook_configuration") or {}
+    current = config.get("phone_number") or config.get("application") or ""
+    if not current:
+        lines.append((False, "webhook: not set (Meta dashboard once, then --set-webhook)"))
+    else:
+        live = answers(client, current)
+        mine = bool(tunnel_address) and current == webhook_url(tunnel_address)
+        lines.append((live, f"webhook: {current} " + ("answers" if live else "DOES NOT ANSWER: --set-webhook <address>")
+                      + (" (this backend's tunnel)" if mine else "")))
+        if tunnel_address and not mine:
+            lines.append((True, f"tunnel: this backend is at {tunnel_address}; it takes the webhook "
+                                "once the address above stops answering"))
+
+    waba = WHATSAPP_BUSINESS_ACCOUNT_ID
+    if not waba:
+        lines.append((True, "business account: WHATSAPP_BUSINESS_ACCOUNT_ID not set, so its app subscription "
+                            "and the reminder template are not checked"))
+        return lines
+    apps = (graph("GET", "/subscribed_apps", node=waba) or {}).get("data") or []
+    subscribed = any(str((a.get("whatsapp_business_api_data") or {}).get("id")) == app_id for a in apps)
+    lines.append((subscribed, "business account: " + ("the app is subscribed" if subscribed else
+                  "the app is NOT subscribed, so no message reaches the webhook "
+                  f"(POST /{waba}/subscribed_apps, docs/notifications-setup.md)")))
+    template = os.environ.get("WHATSAPP_REMINDER_TEMPLATE", "event_reminder")
+    found = (graph("GET", "/message_templates", params={"name": template, "fields": "name,status,category"},
+                   node=waba) or {}).get("data") or []
+    status = next((t.get("status") for t in found if t.get("name") == template), None)
+    lines.append((status == "APPROVED", f"reminder template {template}: " + (status or "missing") +
+                  ("" if status == "APPROVED" else " (reminders reach only students who messaged the bot in the "
+                                                   "last 24 hours)")))
+    return lines
 
 
 # -- the webhook ------------------------------------------------------------------------------
@@ -646,3 +820,48 @@ def send_answer(client: httpx.Client, number: str, result: dict, now: datetime, 
         send_pick(client, number, pick, now, footer=footer)
     if not text and not picks:
         send_text(client, number, NO_MORE)
+
+
+# -- the command line ---------------------------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> int:
+    """python -m app.whatsapp --check               everything Meta needs, and what to fix
+       python -m app.whatsapp --webhook             where Meta sends this number's messages
+       python -m app.whatsapp --set-webhook URL     send them to URL (a backend's https address)"""
+    parser = argparse.ArgumentParser(description=main.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--check", action="store_true", help="check the settings, token, number, webhook and more")
+    group.add_argument("--webhook", action="store_true", help="show where Meta sends this number's messages")
+    group.add_argument("--set-webhook", metavar="URL",
+                       help="send them to URL, e.g. https://x.trycloudflare.com (/whatsapp/webhook is added)")
+    args = parser.parse_args(argv)
+    notify.cli_logging("whatsapp")
+    if args.check:
+        from . import tunnel
+        with graph_client() as client:
+            lines = check(client, tunnel.current_address(client))
+        for fine, what in lines:
+            print(("ok  " if fine else "!!  ") + what)
+        return 0 if all(fine for fine, _ in lines) else 1
+    if not configured():
+        print("WhatsApp is not configured: WHATSAPP_TOKEN, WHATSAPP_APP_SECRET and WHATSAPP_PHONE_NUMBER_ID",
+              file=sys.stderr)
+        return 2
+    try:
+        with graph_client() as client:
+            address = set_webhook(client, args.set_webhook) if args.set_webhook else webhook_address(client)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    except WhatsAppError as exc:
+        # Meta refusing the new address usually means its handshake could not reach this backend
+        # there (the tunnel is down or points elsewhere), or WHATSAPP_VERIFY_TOKEN is empty.
+        print(f"Meta refused: {exc.kind} (code {exc.code}); the log line above has Meta's words", file=sys.stderr)
+        return 1
+    print(json.dumps({"phone_number": address.get("phone_number"), "application": address.get("application")},
+                     indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

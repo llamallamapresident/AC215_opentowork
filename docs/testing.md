@@ -15,7 +15,7 @@ machine. CI runs all of it on every push and pull request (`.github/workflows/`)
 
 | Suite | Tests | Coverage |
 |---|---|---|
-| backend (API and backend code) | 519 passed, 1 skipped | **94%** of `backend/app` (CI fails under 50%) |
+| backend (API and backend code) | 536 passed, 1 skipped | **94%** of `backend/app` (CI fails under 50%) |
 | frontend (Vitest) | 542 | 78% of statements, 79% of lines in `frontend/src` |
 | e2e (Playwright) | 14 (4 API, 5 browser flows × desktop and phone) | — |
 | extractor | 150 passed, 2 skipped | — |

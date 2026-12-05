@@ -359,3 +359,66 @@ def test_parse_ignores_what_it_cannot_read():
         "messages": [{"id": "x"}, "junk", {"from": "1555", "id": "y", "type": "text", "text": {"body": " hi "}}]}}]}]})
     assert [(m.message_id, m.number, m.kind, m.text) for m in messages] == [("y", "+1555", "text", "hi")]
     assert statuses == [] and whatsapp.parse_webhook({}) == ([], [])
+
+
+# -- the webhook's address ------------------------------------------------------------------------
+
+class FakeNumber:
+    """The phone number node: its webhook_configuration, and what --set-webhook asked for."""
+
+    def __init__(self, refuse: bool = False):
+        self.config = {"application": "https://old.trycloudflare.com/whatsapp/webhook"}
+        self.posted: list[dict] = []
+        self.refuse = refuse
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        assert request.headers["Authorization"] == "Bearer test-token"
+        assert request.url.path == "/v23.0/123456", "the number itself, not /messages"
+        if request.method == "GET":
+            assert request.url.params["fields"] == "webhook_configuration"
+            return httpx.Response(200, json={"webhook_configuration": self.config, "id": "123456"})
+        if self.refuse:  # Meta's handshake could not reach the backend at that address
+            return httpx.Response(400, json={"error": {"code": 2200, "message": "Callback verification failed"}})
+        body = json.loads(request.content)
+        self.posted.append(body)
+        self.config = {**self.config, "phone_number": body["webhook_configuration"]["override_callback_uri"]}
+        return httpx.Response(200, json={"success": True})
+
+
+@pytest.fixture
+def number_node(meta, monkeypatch):
+    fake = FakeNumber()
+    monkeypatch.setattr(whatsapp, "graph_client", lambda: httpx.Client(transport=httpx.MockTransport(fake.handler)))
+    return fake
+
+
+def test_set_webhook_points_this_number_at_the_new_address(number_node):
+    with whatsapp.graph_client() as client:
+        address = whatsapp.set_webhook(client, "https://new-name.trycloudflare.com/")
+    assert number_node.posted == [{"webhook_configuration": {
+        "override_callback_uri": "https://new-name.trycloudflare.com/whatsapp/webhook", "verify_token": "verify-me"}}]
+    assert address["phone_number"] == "https://new-name.trycloudflare.com/whatsapp/webhook"
+    assert whatsapp.webhook_url("https://x.example/whatsapp/webhook") == "https://x.example/whatsapp/webhook"
+
+
+def test_set_webhook_refuses_plain_http_without_calling_meta(number_node):
+    with pytest.raises(ValueError), whatsapp.graph_client() as client:
+        whatsapp.set_webhook(client, "http://34.1.2.3")
+    assert number_node.posted == []
+
+
+def test_the_command_line_shows_and_sets_the_address(number_node, capsys):
+    assert whatsapp.main(["--webhook"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"phone_number": None,
+                                                   "application": "https://old.trycloudflare.com/whatsapp/webhook"}
+    assert whatsapp.main(["--set-webhook", "https://new-name.trycloudflare.com"]) == 0
+    assert json.loads(capsys.readouterr().out)["phone_number"] == "https://new-name.trycloudflare.com/whatsapp/webhook"
+    number_node.refuse = True
+    assert whatsapp.main(["--set-webhook", "https://dead.trycloudflare.com"]) == 1
+    assert "Meta refused" in capsys.readouterr().err
+
+
+def test_the_command_line_needs_the_configuration(monkeypatch, capsys):
+    monkeypatch.setattr(whatsapp, "WHATSAPP_TOKEN", "")
+    assert whatsapp.main(["--webhook"]) == 2
+    assert "not configured" in capsys.readouterr().err

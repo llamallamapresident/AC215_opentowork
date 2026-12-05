@@ -13,7 +13,7 @@ phones. Steps 7 to 9 are for real users and cost a little.
 | 1. The email, from Gmail | a Google account, a phone for 2-Step Verification | 10 min |
 | 2. Meta app and test number | a Facebook account, a phone | 30 min |
 | 3. Teammates' phones | up to 5 people with WhatsApp | 2 min each |
-| 4. The webhook, from your laptop | step 2, `cloudflared` | 10 min |
+| 4. The webhook, from your laptop | step 2, Docker | 10 min |
 | 5. On GKE, with a free tunnel | steps 1–3, the cluster up | 20 min |
 | 6. The reminder template (optional) | step 2 | 10 min + Meta's review |
 | 7. A domain and Resend | a card (~$10–15 a year) | 1 hour + DNS |
@@ -105,7 +105,12 @@ spaces, or 2-Step Verification is off.
    WHATSAPP_VERIFY_TOKEN=<the hex you made>
    WHATSAPP_PHONE_NUMBER_ID=1234567890123
    WHATSAPP_BUSINESS_NUMBER=15551234567    # the test number, digits with country code
+   WHATSAPP_BUSINESS_ACCOUNT_ID=1040...    # optional: API Setup's WhatsApp Business Account ID, for --check
    ```
+
+   Teammates running the stack on their own machines need the same lines in their root
+   `.env`: share them privately (a password manager or a direct message), never in git or a
+   group chat.
 
 The code calls Graph API v23.0. If Meta's dashboard shows a newer version and v23.0 is ever
 retired, set `WHATSAPP_API_BASE=https://graph.facebook.com/vXX.0`; nothing else changes.
@@ -119,20 +124,55 @@ use the bot: anyone else who links gets no reply.
 
 ## 4. The webhook, from your laptop
 
-Meta only calls HTTPS. A Cloudflare quick tunnel (free, no account) gives your laptop's
-backend an https address:
+Meta only calls HTTPS. Compose's `tunnel` service is a Cloudflare quick tunnel (free, no
+account, nothing to install) that gives the backend an https address, and the backend
+points Meta at it by itself (`backend/app/tunnel.py`):
 
 ```bash
-brew install cloudflared
 docker compose up -d backend
-cloudflared tunnel --url http://localhost:8000       # prints https://<random>.trycloudflare.com
+docker compose --profile tunnel up -d tunnel
+docker compose logs tunnel | grep trycloudflare        # https://<random>.trycloudflare.com
 ```
 
-The address can take a minute to resolve. Then Meta app → **WhatsApp → Configuration →
-Webhook → Edit**: callback URL `https://<random>.trycloudflare.com/whatsapp/webhook`, verify
-token = `WHATSAPP_VERIFY_TOKEN`. **Verify and save**, then under **Webhook fields** subscribe
-to **messages**. The address changes every time `cloudflared` starts: paste the new one each
-time. Keep the laptop awake while you use it.
+**Once per Meta app** (whoever has the dashboard; it stays done, whatever the address):
+
+1. Meta app → **WhatsApp → Configuration → Webhook → Edit**: callback URL
+   `https://<random>.trycloudflare.com/whatsapp/webhook` (wait a minute after the tunnel
+   starts, for the address to resolve), verify token = `WHATSAPP_VERIFY_TOKEN`. **Verify and
+   save**, then under **Webhook fields** subscribe to **messages**.
+2. Subscribe the app to the WhatsApp Business Account. Meta's test account comes subscribed
+   only to Meta's own "WA DevX Webhook Events 1P App": the webhook verifies, and no message
+   ever arrives, with no error anywhere. With the token (the account id is on API Setup):
+
+   ```bash
+   curl -X POST -H "Authorization: Bearer $WHATSAPP_TOKEN" \
+     https://graph.facebook.com/v23.0/<WHATSAPP_BUSINESS_ACCOUNT_ID>/subscribed_apps   # {"success":true}
+   ```
+
+Optional, once per number: the bot's profile picture and About text
+(`cd backend && uv run python dev/set_whatsapp_profile.py`). Its name stays "Test Number" on
+the test number; save it in your contacts as Yardbird.
+
+Then check everything from the backend:
+
+```bash
+docker compose exec backend python -m app.whatsapp --check
+```
+
+which prints `ok` or `!!` for the settings, the token (and when it expires), the number, where
+the webhook points and whether it answers, the app's subscription and the reminder template.
+
+**After that the address looks after itself.** Every minute the backend reads the tunnel's
+address; when Meta's webhook points at an address that has stopped answering (two checks in a
+row), it moves it to its own, with no dashboard. It never takes the webhook from a backend that
+still answers, so a teammate's stack, or the cluster, keeps it while it is up: everyone shares
+the one test number, and messages go to whichever backend has it. To take it on purpose:
+`docker compose exec backend python -m app.whatsapp --set-webhook https://<address>`
+(`--webhook` shows where it points). If Cloudflare drops the tunnel while it runs, the
+backend's log says "does not reach this backend": `docker compose --profile tunnel restart
+tunnel`, and the webhook follows within about two minutes. Keep the laptop awake while you use
+it. (A `cloudflared tunnel --url http://localhost:8000` started by hand works too, without the
+following: `--set-webhook` its address.)
 
 **Check** from a teammate's phone: Profile → WhatsApp → Connect → Open WhatsApp → send the
 `LINK` message → the page shows Connected and the phone gets "You're connected"; ask "free food
@@ -171,19 +211,28 @@ tunnel inside the cluster (`k8s/optional/tunnel.yaml`), so the whole app is also
      --from-literal="EMAIL_FROM=Yardbird <yardbird.picks@gmail.com>" \
      --from-literal=WHATSAPP_PHONE_NUMBER_ID=1234567890123 \
      --from-literal=WHATSAPP_BUSINESS_NUMBER=15551234567 \
+     --from-literal=WHATSAPP_BUSINESS_ACCOUNT_ID=1040840869061449 \
      --dry-run=client -o yaml | kubectl apply -f -
    ```
 
 4. `./k8s/deploy-gke.sh tunnel`: starts the tunnel, waits for its address, writes it to the
-   ConfigMap as `APP_URL` and `PUBLIC_API_URL`, restarts the backend, and prints the webhook
-   URL. Put that URL in Meta (step 4's screen) and verify. If the tunnel pod ever restarts,
-   its address changes: run the command again and re-register the webhook.
-5. **Check**: open the https address; link a phone and chat; send yourself a digest now with
+   ConfigMap (`APP_URL`, `PUBLIC_API_URL`, and `TUNNEL_METRICS_URL`/`TUNNEL_IS_PUBLIC_URL` so
+   the backend follows it), restarts the backend, points Meta's webhook at it (taking it from
+   a laptop that has it) and runs `--check`. Step 4's once-per-app setup must be done; nothing
+   else in Meta's dashboard. If the tunnel pod restarts (its liveness probe restarts it when
+   Cloudflare drops the tunnel), the address changes and the backend follows within a few
+   minutes: the email links, the event links in WhatsApp, and Meta's webhook. Emails sent
+   before then keep the old address in their buttons.
+5. **Check**: `kubectl -n yardbird exec deploy/backend -- python -m app.whatsapp --check`.
+   The cluster has its own database, so sign up on the https address, turn on the email and
+   link a phone there (a phone linked to a laptop's stack is not linked here); chat, and
+   press I'll go on a pick. Send yourself a digest now with
    `kubectl -n yardbird create job --from=cronjob/digest digest-now` and
    `kubectl -n yardbird logs -f job/digest-now`, and tap a button in it (it opens the tunnel's
    `/email/action?...`). The digest then runs every morning at 7:30 New York time, the
    reminders every 15 minutes (`kubectl -n yardbird logs job/<a reminders job>`).
-6. When the demo is over: `kubectl -n yardbird delete deploy/tunnel` (or destroy the cluster).
+6. When the demo is over: `kubectl -n yardbird delete deploy/tunnel service/tunnel` (or destroy
+   the cluster). A laptop's stack with its tunnel up then takes the webhook back by itself.
 
 ## 6. The reminder template (optional)
 
@@ -309,7 +358,12 @@ For real users the bot needs a real number:
 | Email buttons open `localhost` | `APP_URL`/`PUBLIC_API_URL` not set for that deployment (on GKE, run `deploy-gke.sh tunnel`) |
 | "This link has expired" | the email is over a week old, or `JWT_SECRET` differs between the digest job and the backend |
 | Profile says WhatsApp isn't set up | one of `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_NUMBER` is missing on the backend |
+| Anything WhatsApp | `docker compose exec backend python -m app.whatsapp --check` (or `kubectl -n yardbird exec deploy/backend -- ...`) names what is wrong |
 | Meta can't verify the webhook | wrong `WHATSAPP_VERIFY_TOKEN`, the URL is not HTTPS, the tunnel's address is new or not resolving yet (wait a minute), or `/whatsapp` is not routed (k8s Ingress) |
+| Webhook verified, but no `POST /whatsapp/webhook` in the backend's log when you message the bot | the app is not subscribed to the WhatsApp Business Account (step 4, once per app) |
+| Backend's log: "webhook stays at ..., where another backend answers" | a teammate's stack or the cluster has the test number; `--set-webhook` takes it |
+| Backend's log: "the tunnel's address ... does not reach this backend" | Cloudflare dropped the quick tunnel: `docker compose --profile tunnel restart tunnel` (GKE restarts it by itself) |
+| "This number isn't connected" though you linked it | the webhook points at another stack (each has its own database): `--webhook` shows which, `--set-webhook` moves it |
 | Webhook 401 in the backend's log | `WHATSAPP_APP_SECRET` is not the app's secret |
 | Graph error 190 in the backend's log | the token expired (the API Setup token lasts 24 hours): generate a new one |
 | No reply on the phone; Graph error 131030 | the number is not in the test number's allowed list (step 3) |

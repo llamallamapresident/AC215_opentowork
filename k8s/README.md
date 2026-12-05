@@ -30,7 +30,7 @@ someone remembering to run it.
 | `59-notify.yaml` | CronJobs for notifications: the daily email at 7:30 New York time, WhatsApp reminders every 15 minutes. Off until configured ([`docs/notifications-setup.md`](../docs/notifications-setup.md)) |
 | `60-ingress.yaml` | One public address. Does nothing locally — see below |
 | `deploy-gke.sh` | Build, push, apply, and tear down on GKE |
-| `optional/tunnel.yaml` | Not applied by default: a free `https://` address for the app (a Cloudflare quick tunnel), which Meta's WhatsApp webhook needs. `./k8s/deploy-gke.sh tunnel` starts it |
+| `optional/tunnel.yaml` | Not applied by default: a free `https://` address for the app (a Cloudflare quick tunnel), which Meta's WhatsApp webhook needs, and a `tunnel` Service for its metrics, where the backend reads the address and follows it when the pod restarts with a new one (the email links and Meta's webhook). A liveness probe on `/ready` restarts it when Cloudflare drops it. `./k8s/deploy-gke.sh tunnel` starts it and registers the webhook |
 
 Not here yet: the Phase 2 vLLM deployment — only needed if we
 ever self-host the chat model, see `docs/decisions/0001-llm-serving.md`.

@@ -51,8 +51,12 @@ x-notify-env: &notify-env
   WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
   WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
   WHATSAPP_BUSINESS_NUMBER: ${WHATSAPP_BUSINESS_NUMBER:-}
+  WHATSAPP_BUSINESS_ACCOUNT_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
   WHATSAPP_REMINDER_TEMPLATE: ${WHATSAPP_REMINDER_TEMPLATE:-event_reminder}
   WHATSAPP_TEMPLATE_LANG: ${WHATSAPP_TEMPLATE_LANG:-en_US}
+  # The `tunnel` service's metrics server, where the backend reads the tunnel's address to
+  # point Meta's webhook at it (backend/app/tunnel.py). Harmless while the tunnel is not running.
+  TUNNEL_METRICS_URL: ${TUNNEL_METRICS_URL-http://tunnel:2000}
 
 services:
   postgres:
@@ -372,6 +376,25 @@ services:
       postgres:
         condition: service_healthy
     restart: "no"
+
+  tunnel:
+    # A free https address for the backend (a Cloudflare quick tunnel: no account, no
+    # domain, nothing to install), which Meta needs to deliver WhatsApp messages. The backend
+    # reads the address here and points Meta's webhook at it by itself, again whenever the
+    # tunnel comes back with a new one, but never away from another backend that still
+    # answers (a teammate's or the cluster's; `python -m app.whatsapp --set-webhook` takes it
+    # on purpose). docs/notifications-setup.md step 4.
+    #   docker compose --profile tunnel up -d tunnel
+    #   docker compose exec backend python -m app.whatsapp --check
+    # If Cloudflare drops the tunnel (the backend's log says its address does not reach it):
+    #   docker compose --profile tunnel restart tunnel
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:2026.11.0
+    command: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "--url", "http://backend:8000"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
 
   fake-whatsapp:
     # DEV ONLY (backend/dev/fake_whatsapp.py): Meta's API and a phone in the browser at

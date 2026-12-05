@@ -38,7 +38,7 @@ from datetime import datetime, time as clock_time, timedelta, timezone
 
 import httpx
 
-from . import assistant, db, notify, whatsapp
+from . import assistant, db, notify, tunnel, whatsapp
 
 log = logging.getLogger("yardbird.reminders")
 
@@ -208,6 +208,7 @@ def main(argv: list[str] | None = None) -> int:
             purged = whatsapp.purge(conn, datetime.now(timezone.utc))
         print(json.dumps({"configured": False, "purged": purged}))
         return 0
+    tunnel.refresh_public_url()  # behind a quick tunnel on GKE, the event links' address as of now
     summary = run(dry_run=args.dry_run)
     print(json.dumps(summary, indent=2))
     attempted = summary["sent"] + summary["failed"]

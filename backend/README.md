@@ -8,7 +8,7 @@
 | **Run it** | `docker compose up --build` → http://localhost:8000 (docs at `/docs`) · alone: `uv run uvicorn app.main:app --reload` |
 | **Code** | `app/main.py` (routes), `app/db.py` (SQL), `app/ranking.py`, `app/assistant.py`, `app/digest.py`, `app/whatsapp.py`, `alembic/versions/` |
 | **Configuration** | [`.env.example`](.env.example): `DATABASE_URL`, `JWT_SECRET`, `LLM_BASE_URL`, `FRONTEND_ORIGIN` |
-| **Tests** | `uv run pytest` against Postgres, in `yardbird_test` (519 tests) · `uv run pytest --cov` (94%; fails under 50%) |
+| **Tests** | `uv run pytest` against Postgres, in `yardbird_test` (536 tests) · `uv run pytest --cov` (94%; fails under 50%) |
 | **Container** | [`Dockerfile`](Dockerfile), :8000; the same image runs the `enricher`, `embedder`, `ranker`, `digest` and `reminders` jobs |
 
 Yardbird's API: a FastAPI service that owns the database. It takes events from the
@@ -51,6 +51,7 @@ uv run python -m app.ranking --offline    # nightly: refit the engagement model,
 uv run python -m app.tagging --all        # recompute the rule tags (time of day, weekend, ...)
 uv run python -m app.digest --dry-run --out /tmp/digests   # render the daily email, send nothing
 uv run python -m app.reminders            # WhatsApp reminders due now (only purges without WHATSAPP_*)
+uv run python -m app.whatsapp --check     # what Meta still needs; --set-webhook https://<address> re-points the bot
 ```
 
 Notifications are off until configured; [`docs/notifications-setup.md`](../docs/notifications-setup.md)
@@ -96,6 +97,7 @@ Compose sets them itself.
 | `SMTP_URL`, `SMTP_PASSWORD`, `EMAIL_FROM` | no | Where the daily email goes out (Mailpit in compose); without them it does not send |
 | `APP_URL`, `PUBLIC_API_URL` | no | The addresses the email's links point at |
 | `WHATSAPP_*` | no | Meta's token, app secret, verify token, number id and number; without them WhatsApp is off |
+| `TUNNEL_METRICS_URL`, `TUNNEL_IS_PUBLIC_URL` | no | A quick tunnel's metrics server: the backend follows its address with Meta's webhook (and, on GKE, the links); `app/tunnel.py` |
 
 Without a model (llm-service in stub mode) nothing breaks: classification uses rules only,
 the embedder writes nothing, and `/ask` answers by word match with `status: no_model`.
@@ -105,7 +107,7 @@ the embedder writes nothing, and `/ask` answers by word match with `status: no_m
 ```bash
 docker compose up -d postgres             # the tests need a real Postgres with pgvector
 cd backend && uv sync
-uv run pytest                             # 519 tests, in yardbird_test (made and migrated for you)
+uv run pytest                             # 536 tests, in yardbird_test (made and migrated for you)
 uv run pytest --cov                       # with coverage of app/ (94%); fails under 50%
 uv run pytest tests/test_assistant.py -q  # one area
 ```

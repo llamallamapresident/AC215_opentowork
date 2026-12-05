@@ -69,9 +69,15 @@ kubectl -n yardbird create configmap yardbird-notify \
   --from-literal=SMTP_URL=smtps://resend@smtp.resend.com:465 \
   --from-literal="EMAIL_FROM=Yardbird <picks@<domain>>" \
   --from-literal=WHATSAPP_PHONE_NUMBER_ID=<id> --from-literal=WHATSAPP_BUSINESS_NUMBER=<digits> \
+  --from-literal=WHATSAPP_BUSINESS_ACCOUNT_ID=<id> \
   --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n yardbird rollout restart deploy/backend
 ```
+
+With the free tunnel instead of a domain, `./k8s/deploy-gke.sh tunnel` adds `APP_URL`,
+`PUBLIC_API_URL`, `TUNNEL_METRICS_URL` and `TUNNEL_IS_PUBLIC_URL` to this ConfigMap itself, so
+make the ConfigMap first, without the two URLs. Then
+`kubectl -n yardbird exec deploy/backend -- python -m app.whatsapp --check` checks Meta's side.
 
 ## Checking without revealing anything
 

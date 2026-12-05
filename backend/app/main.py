@@ -97,7 +97,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 load_dotenv()
 
-from . import actions, assistant, db, emails, enrich, keywords, notify, persona, ranking, security, signals, tagging, taxonomy, whatsapp  # noqa: E402  (they read env vars; .env first)
+from . import actions, assistant, db, emails, enrich, keywords, notify, persona, ranking, security, signals, tagging, taxonomy, tunnel, whatsapp  # noqa: E402  (they read env vars; .env first)
 from . import cursor as cursor_codec  # noqa: E402
 from . import requestlog  # noqa: E402
 
@@ -164,7 +164,11 @@ async def lifespan(_: FastAPI):
                     TAXONOMY.get("version"), EVENT_SCHEMA_SHA256[:12])
     except Exception:
         logger.exception("could not sync the taxonomy at startup; the tags table keeps its last contents")
+    # Behind a quick tunnel, follow its address: the links on GKE and Meta's webhook (app/tunnel.py).
+    stop_watch = tunnel.start_watch()
     yield
+    if stop_watch:
+        stop_watch.set()
 
 
 requestlog.configure()

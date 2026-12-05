@@ -57,7 +57,8 @@ _use_test_database()
 # value set here wins (load_dotenv does not override what is already set); the tests that
 # send use a fake mailer and a fake Graph API (test_digest.py, test_whatsapp.py).
 for _key in ("SMTP_URL", "SMTP_PASSWORD", "WHATSAPP_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN",
-             "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_BUSINESS_NUMBER"):
+             "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_BUSINESS_NUMBER", "WHATSAPP_BUSINESS_ACCOUNT_ID",
+             "TUNNEL_METRICS_URL", "TUNNEL_IS_PUBLIC_URL"):
     os.environ[_key] = ""
 # At least 32 bytes, matching what HMAC-SHA256 wants, so the suite runs clean.
 os.environ.setdefault("JWT_SECRET", "test-only-secret-at-least-32-bytes-long")
