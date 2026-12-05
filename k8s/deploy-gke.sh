@@ -7,6 +7,7 @@
 #     ./k8s/deploy-gke.sh build          # build and push
 #     ./k8s/deploy-gke.sh apply          # apply manifests with registry paths
 #     ./k8s/deploy-gke.sh url            # the public address, once assigned
+#     ./k8s/deploy-gke.sh tunnel         # optional: a free https:// address (WhatsApp)
 #     ./k8s/deploy-gke.sh frontend <url> # rebuild the frontend for that address
 #     ./k8s/deploy-gke.sh destroy        # tear the cluster down
 #
@@ -126,6 +127,67 @@ url)
   fi
   ;;
 
+tunnel)
+  # Meta calls the WhatsApp webhook only over HTTPS, and the Ingress is plain
+  # http://<ip>. A Cloudflare quick tunnel (k8s/optional/tunnel.yaml: free, no
+  # account, no domain) gives the whole app an https:// address. It is new
+  # every time the pod starts, so this also points the email links at it.
+  ip=$(kubectl -n yardbird get ingress yardbird -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)
+  [ -n "$ip" ] || { echo "No Ingress address yet: wait for ./k8s/deploy-gke.sh url"; exit 1; }
+  say "Starting a tunnel to http://${ip}"
+  sed "s|ORIGIN_URL|http://${ip}|" k8s/optional/tunnel.yaml | kubectl apply -f -
+  kubectl -n yardbird rollout status deploy/tunnel --timeout=180s
+  url=""
+  for _ in $(seq 1 30); do
+    url=$(kubectl -n yardbird logs deploy/tunnel 2>/dev/null | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1 || true)
+    [ -n "$url" ] && break
+    sleep 2
+  done
+  [ -n "$url" ] || { echo "No address in the tunnel's log yet: kubectl -n yardbird logs deploy/tunnel"; exit 1; }
+
+  # The email's links and pictures use APP_URL and PUBLIC_API_URL; the backend and
+  # the notification jobs follow the tunnel's address from its metrics Service
+  # after that (TUNNEL_METRICS_URL, backend/app/tunnel.py), so a tunnel restart
+  # needs nothing from anyone. Merge them into the ConfigMap (creating it if
+  # needed), keeping its other keys.
+  data="{\"APP_URL\":\"${url}\",\"PUBLIC_API_URL\":\"${url}\",\"TUNNEL_METRICS_URL\":\"http://tunnel:2000\",\"TUNNEL_IS_PUBLIC_URL\":\"true\"}"
+  if kubectl -n yardbird get configmap yardbird-notify >/dev/null 2>&1; then
+    kubectl -n yardbird patch configmap yardbird-notify --type merge -p "{\"data\":${data}}"
+  else
+    kubectl -n yardbird create configmap yardbird-notify \
+      --from-literal="APP_URL=${url}" --from-literal="PUBLIC_API_URL=${url}" \
+      --from-literal="TUNNEL_METRICS_URL=http://tunnel:2000" --from-literal="TUNNEL_IS_PUBLIC_URL=true"
+  fi
+  kubectl -n yardbird rollout restart deploy/backend
+  kubectl -n yardbird rollout status deploy/backend --timeout=300s
+
+  # Take Meta's webhook now, even from a laptop that still answers (the backend
+  # alone moves it only from an address that stopped answering). Meta checks
+  # the address at once, and a new hostname takes a minute to resolve, so retry.
+  say "Pointing Meta's WhatsApp webhook at ${url}"
+  set +e
+  for attempt in 1 2 3 4 5 6 7 8; do
+    kubectl -n yardbird exec deploy/backend -- python -m app.whatsapp --set-webhook "$url"
+    code=$?
+    [ "$code" -eq 0 ] || [ "$code" -eq 2 ] && break
+    echo "  Meta could not reach it yet (attempt ${attempt}); trying again in 15 s"
+    sleep 15
+  done
+  set -e
+  case "$code" in
+    0) kubectl -n yardbird exec deploy/backend -- python -m app.whatsapp --check || true ;;
+    2) echo "  WhatsApp is not set up in the Secret: skipped (k8s/SECRETS.md)" ;;
+    *) echo "  Not registered. The backend keeps trying once the old address stops answering;"
+       echo "  or later: kubectl -n yardbird exec deploy/backend -- python -m app.whatsapp --set-webhook ${url}" ;;
+  esac
+
+  say "Tunnel up: ${url}"
+  echo "  The website and API are there too. If the tunnel pod restarts it gets a new"
+  echo "  address, and the backend follows it within a few minutes (email links and Meta)."
+  echo "  Check: kubectl -n yardbird exec deploy/backend -- python -m app.whatsapp --check"
+  echo "  Stop it: kubectl -n yardbird delete deploy/tunnel service/tunnel"
+  ;;
+
 frontend)
   # Only needed if the same-origin build does not suit and the frontend has
   # to know an absolute address after all.
@@ -149,7 +211,7 @@ destroy)
   ;;
 
 *)
-  sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'
   exit 1
   ;;
 esac

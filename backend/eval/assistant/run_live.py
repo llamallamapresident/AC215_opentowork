@@ -44,6 +44,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -550,7 +551,16 @@ def main(argv=None) -> int:
     parser.add_argument("--notes", type=Path, help="a Markdown file to put under the summary")
     parser.add_argument("--from-json", type=Path,
                         help="rebuild the report from a saved run (its answers re-checked) instead of asking again")
+    parser.add_argument("--disposable", action="store_true",
+                        help="the backend at --api is on throwaway data even though it is not local or is on :8000")
     args = parser.parse_args(argv)
+    # It signs up accounts with hearts, a Going and a friend: never on the dev stack's
+    # database (the backend on :8000) or a deployment's, which would count them as students.
+    api = urlsplit(args.api)
+    if not args.from_json and not args.disposable and (
+            api.hostname not in ("127.0.0.1", "localhost", "::1") or api.port == 8000):
+        parser.error(f"{args.api} looks like the dev stack or a deployment; run a backend on a copy of the "
+                     "data (port 8010, above) or pass --disposable")
     if args.from_json:
         # Today's checks over a saved run's answers, e.g. after adding a check.
         results = json.loads(args.from_json.read_text(encoding="utf-8"))

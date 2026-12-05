@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app import db, ranking, signals
+from app import db, ranking
 
 PREFIX = f"s{uuid.uuid4().hex[:6]}-"
 

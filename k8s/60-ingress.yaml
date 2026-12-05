@@ -26,8 +26,9 @@
 # path. The extractor is unaffected: a CronJob in this namespace never goes
 # through an Ingress to reach a Service in the same namespace.
 #
-# Only the eight prefixes the browser actually uses are routed:
-#     /auth  /feed  /events  /me  /admin  /health  /tags  /ask
+# Only the prefixes the browser (and Meta) actually use are routed:
+#     /auth  /feed  /events  /me  /admin  /health  /tags  /ask  /signals  /friends  /users
+#     /email  /whatsapp
 # Everything else, including /api/v1/, falls through to the frontend, which
 # serves index.html and its router shows a not-found page.
 #
@@ -165,6 +166,26 @@ spec:
                 port:
                   number: 8000
           - path: /users
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          # The daily email's links (/email/action, /email/unsubscribe) and its pictures
+          # (/email/art): opened from a mail client, so on the public address. Each link
+          # carries a signed token; a page is all a GET returns (decision 0010).
+          - path: /email
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          # Meta's webhook for the WhatsApp chatbot. Every POST is checked against the
+          # app secret's signature (app/whatsapp.py); Meta only delivers to HTTPS, so this
+          # needs the domain and certificate in docs/notifications-setup.md.
+          - path: /whatsapp
             pathType: Prefix
             backend:
               service:

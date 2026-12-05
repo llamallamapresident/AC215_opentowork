@@ -1,0 +1,110 @@
+# The daily email and the WhatsApp reminders (decision 0010): two CronJobs on the backend's
+# image, beside the nightly ones.
+#
+#   digest     every morning at 7:30 New York time (timeZone below, so it follows daylight
+#              saving): `python -m app.digest`, one email to each user who turned it on, up to
+#              five picks (one model call each, through llm-service) and their Going events.
+#              Logged in `notifications`, so a rerun the same day sends nothing twice.
+#   reminders  every 15 minutes: `python -m app.reminders`, a WhatsApp message before each
+#              event a linked user said I'll go to; also forgets chatbot conversations 24
+#              hours after the last message. Without WhatsApp secrets it only does the latter.
+#
+# Both read the optional notification Secret keys and the yardbird-notify ConfigMap
+# (k8s/SECRETS.md, docs/notifications-setup.md); with neither, the digest exits 2 ("SMTP_URL
+# is not set") and sends nothing, and the reminder job only purges.
+#
+# Run one now:
+#   kubectl -n yardbird create job --from=cronjob/digest digest-manual
+#   kubectl -n yardbird logs -f job/digest-manual
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: digest
+  namespace: yardbird
+spec:
+  schedule: "30 7 * * *"
+  timeZone: America/New_York
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3000
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: digest
+              image: yardbird/backend:dev
+              imagePullPolicy: IfNotPresent
+              command: ["python", "-m", "app.digest"]
+              env:
+                - name: POSTGRES_PASSWORD
+                  valueFrom: {secretKeyRef: {name: yardbird-secrets, key: POSTGRES_PASSWORD}}
+                - name: DATABASE_URL
+                  value: postgresql://yardbird:$(POSTGRES_PASSWORD)@postgres:5432/yardbird
+                # Signs the email's links: must be the backend's, which checks them.
+                - name: JWT_SECRET
+                  valueFrom: {secretKeyRef: {name: yardbird-secrets, key: JWT_SECRET}}
+                - name: LLM_BASE_URL
+                  value: http://llm-service:8001/v1
+                - name: LLM_API_KEY
+                  valueFrom: {secretKeyRef: {name: yardbird-secrets, key: GATEWAY_API_KEY}}
+                - name: SMTP_PASSWORD
+                  valueFrom: {secretKeyRef: {name: yardbird-secrets, key: SMTP_PASSWORD, optional: true}}
+              envFrom:
+                - configMapRef:
+                    name: yardbird-notify
+                    optional: true
+              resources:
+                requests:
+                  memory: 256Mi
+                  cpu: 50m
+                limits:
+                  memory: 768Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: reminders
+  namespace: yardbird
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: reminders
+              image: yardbird/backend:dev
+              imagePullPolicy: IfNotPresent
+              command: ["python", "-m", "app.reminders"]
+              env:
+                - name: POSTGRES_PASSWORD
+                  valueFrom: {secretKeyRef: {name: yardbird-secrets, key: POSTGRES_PASSWORD}}
+                - name: DATABASE_URL
+                  value: postgresql://yardbird:$(POSTGRES_PASSWORD)@postgres:5432/yardbird
+                - name: JWT_SECRET
+                  valueFrom: {secretKeyRef: {name: yardbird-secrets, key: JWT_SECRET}}
+                - name: WHATSAPP_TOKEN
+                  valueFrom: {secretKeyRef: {name: yardbird-secrets, key: WHATSAPP_TOKEN, optional: true}}
+                - name: WHATSAPP_APP_SECRET
+                  valueFrom: {secretKeyRef: {name: yardbird-secrets, key: WHATSAPP_APP_SECRET, optional: true}}
+              envFrom:
+                - configMapRef:
+                    name: yardbird-notify
+                    optional: true
+              resources:
+                requests:
+                  memory: 128Mi
+                  cpu: 25m
+                limits:
+                  memory: 384Mi

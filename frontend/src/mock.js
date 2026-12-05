@@ -495,6 +495,7 @@ function load() {
   data.onboarded ??= {}
   data.signals ??= [] // implicit signals (POST /signals), newest last, capped
   data.picks ??= {}
+  data.notify ??= {} // per email: the daily email, and the mock's pretend WhatsApp link
   data.demo ??= {}
   data.admin ??= {}
   for (const [key, empty] of Object.entries({ overrides: {}, hidden: [], duplicates: {}, updated: {}, manual: [] })) {
@@ -2048,6 +2049,7 @@ function checkAskRequest(body) {
 /** Plain text: no control characters, no URLs, no Markdown marks, one space between words. */
 const plainText = (text) =>
   String(text ?? '')
+    // eslint-disable-next-line no-control-regex -- strips control characters on purpose
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/https?:\/\/\S+|www\.\S+/gi, '')
     .replace(/[*_`#>[\]]/g, '')
@@ -2924,6 +2926,94 @@ export async function markDailyPicksSeen() {
   db.picks[user.email] ??= {}
   db.picks[user.email][day] ??= { mode: null, picks: [], generated_at: null, seen_at: null, refreshes: 0 }
   db.picks[user.email][day].seen_at ??= new Date().toISOString()
+  persist()
+  return null
+}
+
+// -- notifications: the daily email and WhatsApp ----------------------------------------
+//
+// The mock offers WhatsApp so the whole card can be tried: a link code "arrives from the
+// phone" a few seconds after it is made (MOCK_LINK_MS), as if the user had sent it.
+
+const MOCK_BUSINESS_NUMBER = '+15550001111'
+const MOCK_LINK_MS = 4000
+
+function notifyRow(email) {
+  db.notify[email] ??= { email_digest: false, whatsapp: null, reminders: true, code: null }
+  const row = db.notify[email]
+  if (row.code && !row.whatsapp && Date.now() - row.code.at >= MOCK_LINK_MS && Date.now() < Date.parse(row.code.expires_at)) {
+    row.whatsapp = { number: '•••• 0123', linked_at: new Date().toISOString() }
+    row.reminders = true
+    row.code = null
+    persist()
+  }
+  return row
+}
+
+/** NotificationSettings, as GET /me/notifications answers. */
+function notificationSettings(email) {
+  const row = notifyRow(email)
+  const linked = Boolean(row.whatsapp)
+  return {
+    email,
+    email_digest: row.email_digest,
+    email_available: true,
+    whatsapp: {
+      available: true,
+      linked,
+      number: linked ? row.whatsapp.number : null,
+      reminders: linked ? row.reminders : false,
+      linked_at: linked ? row.whatsapp.linked_at : null,
+      business_number: MOCK_BUSINESS_NUMBER,
+    },
+  }
+}
+
+/** GET /me/notifications */
+export async function getNotifications() {
+  await sleep()
+  return notificationSettings(currentUser().email)
+}
+
+/** PUT /me/notifications: only the fields sent change; anything else is a 422, as extra="forbid". */
+export async function putNotifications(changes = {}) {
+  await sleep()
+  const { email } = currentUser()
+  const errors = []
+  for (const [key, value] of Object.entries(changes ?? {})) {
+    if (!['email_digest', 'whatsapp_reminders'].includes(key)) {
+      errors.push({ loc: ['body', key], msg: 'Extra inputs are not permitted' })
+    } else if (typeof value !== 'boolean') {
+      errors.push({ loc: ['body', key], msg: 'Input should be a valid boolean' })
+    }
+  }
+  if (errors.length) throw new ApiError(422, errors)
+  const row = notifyRow(email)
+  if ('email_digest' in changes) row.email_digest = changes.email_digest
+  if ('whatsapp_reminders' in changes) row.reminders = changes.whatsapp_reminders
+  persist()
+  return notificationSettings(email)
+}
+
+/** POST /me/whatsapp/link: a six-character code for ten minutes, replacing any earlier one. */
+export async function makeWhatsAppLink() {
+  await sleep()
+  const { email } = currentUser()
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+  const code = Array.from({ length: 6 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
+  const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString()
+  notifyRow(email).code = { code, at: Date.now(), expires_at: expires }
+  persist()
+  const digits = MOCK_BUSINESS_NUMBER.replace(/\D/g, '')
+  return { code, link: `https://wa.me/${digits}?text=LINK%20${code}`, expires_at: expires, business_number: MOCK_BUSINESS_NUMBER }
+}
+
+/** DELETE /me/whatsapp: 204 (null) whether or not a phone was linked. */
+export async function unlinkWhatsApp() {
+  await sleep()
+  const row = notifyRow(currentUser().email)
+  row.whatsapp = null
+  row.code = null
   persist()
   return null
 }

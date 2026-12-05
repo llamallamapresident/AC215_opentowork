@@ -82,6 +82,12 @@ tags:
       The assistant (the model, through llm-service): Chat's answers and
       the daily picks pop-up. It still answers without a model, from the
       same candidates and without the model's words.
+  - name: notifications
+    description: |
+      The daily email (up to five picks and the week's Going events, opt-in) and
+      WhatsApp (the assistant as a chatbot, and RSVP reminders). Decision 0010.
+      The email's links and Meta's webhook carry no bearer token: a signed
+      token in the link, and Meta's signature, say who they are.
   - name: admin
     description: Moderation and bookkeeping. Every route needs the `admin` role.
   - name: ops
@@ -609,7 +615,9 @@ paths:
         `refresh: true` asks for a new set (nothing picked earlier today comes
         back), at most 3 times a day, then 429.
         Regenerating keeps `seen`. An empty profile is fine: the picks then
-        rest on what the crowd likes and `personalized` is false.
+        rest on what the crowd likes and `personalized` is false. The daily
+        email makes the day's set with up to 5 picks; the pop-up shows its
+        first 3 (`GET` and `POST` never return more than 3), so the two agree.
 
         Without a model (llm-service in stub mode, unreachable, too slow,
         or failing) the answer is still a 200: the top of the user's Pecking
@@ -650,6 +658,273 @@ paths:
           description: Recorded (or already recorded today).
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /me/notifications:
+    get:
+      tags: [notifications]
+      operationId: getNotificationSettings
+      summary: The daily email and WhatsApp settings
+      description: |
+        Whether the daily email is on (off until the user turns it on),
+        whether this deployment offers WhatsApp, and whether a phone is
+        linked (its last four digits only) with its reminders setting.
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [notifications]
+      operationId: putNotificationSettings
+      summary: Turn the daily email or the WhatsApp reminders on or off
+      description: Only the fields sent change. Returns the settings as stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationSettingsUpdate"
+      responses:
+        "200":
+          description: The settings as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /me/whatsapp/link:
+    post:
+      tags: [notifications]
+      operationId: makeWhatsAppLink
+      summary: A code for linking a phone to WhatsApp
+      description: |
+        A six-character code, good for ten minutes, replacing any earlier one.
+        The user sends `LINK <code>` to the business number from the phone to
+        link (`link` opens WhatsApp with it typed in); that message proves the
+        number is theirs. A phone links to one account: linking it elsewhere
+        unlinks it here. Poll `GET /me/notifications` to see it linked.
+      responses:
+        "200":
+          description: The code and the link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppLink"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /me/whatsapp:
+    delete:
+      tags: [notifications]
+      operationId: unlinkWhatsApp
+      summary: Disconnect the linked phone
+      description: |
+        No more reminders or chat from that number, and the chatbot's
+        conversation is deleted. 204 whether or not a phone was linked.
+      responses:
+        "204":
+          description: Unlinked.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /whatsapp/webhook:
+    get:
+      tags: [notifications]
+      operationId: verifyWhatsAppWebhook
+      summary: Meta's verification of the webhook URL
+      security: []
+      description: |
+        Called once by Meta when the webhook is registered: answers
+        `hub.challenge` as plain text when `hub.verify_token` matches
+        `WHATSAPP_VERIFY_TOKEN`, else 403.
+      parameters:
+        - {name: hub.mode, in: query, required: true, schema: {type: string}}
+        - {name: hub.verify_token, in: query, required: true, schema: {type: string}}
+        - {name: hub.challenge, in: query, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The challenge, echoed.
+          content:
+            text/plain:
+              schema:
+                type: string
+        "403":
+          description: The verify token did not match.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      tags: [notifications]
+      operationId: receiveWhatsAppWebhook
+      summary: Messages and delivery reports from WhatsApp
+      security: []
+      description: |
+        Meta's webhook body (`object: whatsapp_business_account`), signed in
+        `X-Hub-Signature-256` with the app secret. Answered at once; each
+        message is handled after the response: `LINK <code>` links the
+        phone, a reply button records the decision it names, a command
+        (help, more, stop, start, unlink) runs, anything else is a question
+        for the assistant (`POST /ask`'s logic, with the conversation kept on
+        the server for 24 hours after the last message). Replies go out
+        through the Graph API. A message id seen before is ignored.
+      parameters:
+        - {name: X-Hub-Signature-256, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Received.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received:
+                    type: integer
+                    description: How many messages the body carried.
+        "400":
+          description: The body is not JSON.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: The signature does not match the app secret.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /email/action:
+    get:
+      tags: [notifications]
+      operationId: emailActionPage
+      summary: A daily email button, as a page asking to confirm
+      security: []
+      description: |
+        `t` is the link's signed token (the user, the action `going`, `like`
+        or `dislike`, and the event; a week). Writes nothing: mail scanners
+        open every link in an email, so the decision waits for the page's
+        button, which POSTs to the same URL.
+      parameters:
+        - $ref: "#/components/parameters/LinkToken"
+      responses:
+        "200":
+          description: The confirm page.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/LinkPage"
+        "410":
+          $ref: "#/components/responses/LinkPage"
+    post:
+      tags: [notifications]
+      operationId: emailAction
+      summary: Confirm a daily email button
+      security: []
+      description: |
+        Records the decision exactly as the app's own buttons do (I'll go,
+        the heart, Not for me) and returns a page saying so. 400 for a bad
+        or expired token, 410 when the event is over or no longer listed.
+      parameters:
+        - $ref: "#/components/parameters/LinkToken"
+      responses:
+        "200":
+          description: Done.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/LinkPage"
+        "410":
+          $ref: "#/components/responses/LinkPage"
+
+  /email/unsubscribe:
+    get:
+      tags: [notifications]
+      operationId: emailUnsubscribePage
+      summary: The unsubscribe link, as a page asking to confirm
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/LinkToken"
+      responses:
+        "200":
+          description: The confirm page.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/LinkPage"
+    post:
+      tags: [notifications]
+      operationId: emailUnsubscribe
+      summary: Turn the daily email off
+      security: []
+      description: |
+        Also what a mail client's own Unsubscribe button posts (RFC 8058:
+        the email's `List-Unsubscribe-Post` header); its body is ignored.
+        The token is good for a year.
+      parameters:
+        - $ref: "#/components/parameters/LinkToken"
+      responses:
+        "200":
+          description: Unsubscribed.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/LinkPage"
+
+  /email/art/{name}:
+    get:
+      tags: [notifications]
+      operationId: emailArt
+      summary: A picture the daily email shows
+      security: []
+      description: A category poster (`poster-<category>.png`) or the wordmark. Cached a day.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z0-9-]+\\.png$"
+      responses:
+        "200":
+          description: The picture.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No such picture.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /users/search:
     get:
@@ -1469,10 +1744,18 @@ components:
       bearerFormat: JWT
       description: |
         Token from `/auth/register` or `/auth/login`. Required on every route
-        except `/health`, `/auth/*` and ingest; a missing, expired or invalid
-        token is a 401.
+        except `/health`, `/auth/*`, ingest, `/email/*` (a signed token in the
+        link) and `/whatsapp/webhook` (signed by Meta); a missing, expired or
+        invalid token is a 401.
 
   parameters:
+    LinkToken:
+      name: t
+      in: query
+      required: true
+      description: The signed token the daily email put in the link.
+      schema:
+        type: string
     Username:
       name: username
       in: path
@@ -1526,6 +1809,14 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    LinkPage:
+      description: |
+        A page saying the link is bad or expired (400) or the event is over
+        or no longer listed (410), with a way into the app.
+      content:
+        text/html:
+          schema:
+            type: string
     TooManyRequests:
       description: |
         The caller has asked too often for now (Chat: 20 questions in 10
@@ -2854,6 +3145,76 @@ components:
           description: Best first. `via` is never `shown`. Empty when nothing is left to suggest.
           items:
             $ref: "#/components/schemas/AskPick"
+
+    NotificationSettings:
+      type: object
+      required: [email, email_digest, email_available, whatsapp]
+      properties:
+        email:
+          type: string
+          format: email
+          description: Where the daily email goes (the account's address).
+        email_digest:
+          type: boolean
+          description: The daily email is on. Off until the user turns it on.
+        email_available:
+          type: boolean
+          description: Always true today; the field leaves room for a deployment without email.
+        whatsapp:
+          $ref: "#/components/schemas/WhatsAppSettings"
+
+    WhatsAppSettings:
+      type: object
+      required: [available, linked, number, reminders, linked_at, business_number]
+      properties:
+        available:
+          type: boolean
+          description: This deployment offers WhatsApp (configured, with a number to message).
+        linked:
+          type: boolean
+        number:
+          type: [string, "null"]
+          description: The linked phone's last four digits, as `•••• 1234`; null when none.
+          examples: ["•••• 1234"]
+        reminders:
+          type: boolean
+          description: RSVP reminders over WhatsApp; on by default once linked, false when not linked.
+        linked_at:
+          type: [string, "null"]
+          format: date-time
+        business_number:
+          type: [string, "null"]
+          description: The number the bot answers on, E.164, for an "Open chat" link; null when not available.
+          examples: ["+15550001111"]
+
+    NotificationSettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        email_digest:
+          type: boolean
+        whatsapp_reminders:
+          type: boolean
+
+    WhatsAppLink:
+      type: object
+      required: [code, link, expires_at, business_number]
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Z0-9]{6}$"
+          examples: ["K7M2QX"]
+        link:
+          type: string
+          format: uri
+          description: "`https://wa.me/<number>?text=LINK%20<code>`: WhatsApp with the message typed in."
+        expires_at:
+          type: string
+          format: date-time
+        business_number:
+          type: string
+          description: The number to message, E.164.
+          examples: ["+15550001111"]
 
     Error:
       type: object

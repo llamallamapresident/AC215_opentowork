@@ -459,3 +459,13 @@ export function FlameIcon({ size = 16 }) {
     </svg>
   )
 }
+
+/** Email: an envelope (the daily email on /profile). */
+export function MailIcon({ size = 16 }) {
+  return (
+    <svg {...base} width={size} height={size}>
+      <path d="M4.5 5.5h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" />
+      <path d="M3 7l9 6.5L21 7" />
+    </svg>
+  )
+}

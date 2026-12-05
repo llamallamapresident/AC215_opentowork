@@ -415,7 +415,6 @@ def run(users_n: int = 60, events_n: int = 400, days: int = 14, seed: int = 7, *
         # learning policies overwrite them on the first nightly recompute; the
         # static policy never does, which is the point of it.
         pop_tastes: dict[str, float] = dict(initial_population or {})
-        fit_log: list[dict] = []
         cum_positives = 0
 
         for day in range(days):

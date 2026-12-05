@@ -5,7 +5,6 @@ the bound knowingly.
 """
 from datetime import datetime, timedelta, timezone
 
-from recommender import pecking
 
 from synth import behave, simulate
 from synth.metrics import final_third_mean

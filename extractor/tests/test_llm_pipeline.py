@@ -132,7 +132,7 @@ def test_llm_target_end_to_end(make_ctx):
     assert dia["source_url"] == PAGE_URL           # no event link: falls back to the listing
     assert dia["external_id"].startswith("h-")
 
-    rejected = [json.loads(l) for l in (ctx.report.dir / "rejected.jsonl").read_text().splitlines()]
+    rejected = [json.loads(line) for line in (ctx.report.dir / "rejected.jsonl").read_text().splitlines()]
     assert "not found in the page text" in rejected[0]["reasons"][0]
 
 
