@@ -9,6 +9,8 @@
 //                            replaces, so every field travels every time. A sticky bar
 //                            appears once something changed, and leaving with unsaved
 //                            changes asks first. Saving refreshes the taste area above.
+//   Notifications            the daily email and WhatsApp (components/NotificationSettings.jsx,
+//                            #notifications, where the email's "Email settings" link lands)
 //   Account                  the username, a different thing entirely (PATCH /me), with
 //                            its own form and button
 //
@@ -19,6 +21,7 @@ import api from '../api.js'
 import { useAuth } from '../AuthContext.jsx'
 import Modal, { ModalHeader } from '../components/Modal.jsx'
 import { CheckIcon } from '../components/icons.jsx'
+import NotificationSettings from '../components/NotificationSettings.jsx'
 import { PreferencesForm } from '../components/ProfileForm.jsx'
 import TasteSummary, { jumpToPreferences } from '../components/TasteSummary.jsx'
 import { dropInvalid, friendlyError, fromSaved, sameProfile, toSaved } from '../profile.js'
@@ -323,7 +326,8 @@ export default function Profile() {
         </section>
       )}
 
-      {/* After the preferences: shown under their skeleton it would jump a screen down when they load. */}
+      {/* After the preferences: shown under their skeleton they would jump a screen down when they load. */}
+      {prefsShown && (form || loadError) && <NotificationSettings />}
       {prefsShown && (form || loadError) && <AccountCard />}
 
       <Modal

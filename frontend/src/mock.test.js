@@ -1384,6 +1384,52 @@ describe('the demo dressing (outside tests)', () => {
   })
 })
 
+// -- notifications --------------------------------------------------------------------
+
+// The required NotificationSettings and WhatsAppSettings fields in contracts/openapi.yaml.
+const NOTIFY_FIELDS = ['email', 'email_digest', 'email_available', 'whatsapp']
+const WHATSAPP_FIELDS = ['available', 'linked', 'number', 'reminders', 'linked_at', 'business_number']
+
+describe('notifications: the daily email and WhatsApp', () => {
+  beforeEach(() => signUp('maya@college.edu'))
+
+  it('answers NotificationSettings, with the daily email off until turned on', async () => {
+    const body = await mock.getNotifications()
+    for (const field of NOTIFY_FIELDS) expect(body).toHaveProperty(field)
+    for (const field of WHATSAPP_FIELDS) expect(body.whatsapp).toHaveProperty(field)
+    expect(body.email).toBe('maya@college.edu')
+    expect(body.email_digest).toBe(false)
+    expect(body.whatsapp).toMatchObject({ available: true, linked: false, number: null, reminders: false })
+    expect((await mock.putNotifications({ email_digest: true })).email_digest).toBe(true)
+    await reload()
+    expect((await mock.getNotifications()).email_digest).toBe(true)
+  })
+
+  it('refuses unknown fields and non-booleans, as the backend does', async () => {
+    await expect(mock.putNotifications({ sms: true })).rejects.toMatchObject({ status: 422 })
+    await expect(mock.putNotifications({ email_digest: 'yes' })).rejects.toMatchObject({ status: 422 })
+  })
+
+  it('links a pretend phone a few seconds after the code, then unlinks it', async () => {
+    const link = await mock.makeWhatsAppLink()
+    expect(link.code).toMatch(/^[A-Z0-9]{6}$/)
+    expect(link.link).toBe(`https://wa.me/15550001111?text=LINK%20${link.code}`)
+    expect(Date.parse(link.expires_at) - Date.now()).toBe(10 * 60 * 1000)
+    expect((await mock.getNotifications()).whatsapp.linked).toBe(false)
+    vi.setSystemTime(new Date(Date.now() + 5000))
+    const linked = (await mock.getNotifications()).whatsapp
+    expect(linked).toMatchObject({ linked: true, number: '•••• 0123', reminders: true })
+    expect((await mock.putNotifications({ whatsapp_reminders: false })).whatsapp.reminders).toBe(false)
+    expect(await mock.unlinkWhatsApp()).toBeNull()
+    expect((await mock.getNotifications()).whatsapp.linked).toBe(false)
+  })
+
+  it('needs a signed-in user', async () => {
+    clearSession()
+    await expect(mock.getNotifications()).rejects.toMatchObject({ status: 401 })
+  })
+})
+
 // -- api.js against a real backend ------------------------------------------------------
 
 describe('api.js against the real backend: the requests it sends', () => {
@@ -1415,6 +1461,17 @@ describe('api.js against the real backend: the requests it sends', () => {
       ['GET', `${BASE}/me/picks`], ['POST', `${BASE}/me/picks/seen`],
     ])
     expect(calls.every((c) => c.auth === 'Bearer tok')).toBe(true)
+  })
+
+  it('names the notification routes, PUT with only the changes', async () => {
+    await api.getNotifications()
+    await api.putNotifications({ email_digest: true })
+    await api.makeWhatsAppLink()
+    await api.unlinkWhatsApp()
+    expect(calls.map((c) => [c.method ?? 'GET', c.url.slice(BASE.length), c.body])).toEqual([
+      ['GET', '/me/notifications', undefined], ['PUT', '/me/notifications', { email_digest: true }],
+      ['POST', '/me/whatsapp/link', undefined], ['DELETE', '/me/whatsapp', undefined],
+    ])
   })
 
   it('sends a list filter as repeated keys, as FastAPI reads it', async () => {

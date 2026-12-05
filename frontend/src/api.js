@@ -154,6 +154,14 @@ const real = {
   makeDailyPicks: ({ count = 3, refresh = false } = {}) => request('/me/picks', { method: 'POST', body: { count, refresh } }),
   markDailyPicksSeen: () => request('/me/picks/seen', { method: 'POST' }),
 
+  // Notifications (NotificationSettings): the daily email (opt-in) and WhatsApp, the
+  // assistant as a chatbot and RSVP reminders. PUT sends only what changes. The link is a
+  // code the user sends from their phone ("LINK K7M2QX"); 503 when WhatsApp isn't set up.
+  getNotifications: () => request('/me/notifications'),
+  putNotifications: (changes) => request('/me/notifications', { method: 'PUT', body: changes }),
+  makeWhatsAppLink: () => request('/me/whatsapp/link', { method: 'POST' }),
+  unlinkWhatsApp: () => request('/me/whatsapp', { method: 'DELETE' }),
+
   // The admin area. Every call needs the admin role; the backend answers 403 otherwise
   // (not 401, so the user is not signed out for opening a page that is not theirs).
   adminListEvents: (params) => request('/admin/events', { params }),

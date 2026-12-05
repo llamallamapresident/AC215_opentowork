@@ -27,7 +27,9 @@ import Profile from './pages/Profile.jsx'
 // The session the quiz reads, and the two API calls it makes.
 const auth = vi.hoisted(() => ({ session: { onboarded: false }, markOnboarded: () => {} }))
 vi.mock('./AuthContext.jsx', () => ({ useAuth: () => auth }))
-vi.mock('./api.js', () => ({ default: { getMyProfile: vi.fn(), putMyProfile: vi.fn(), getMyTaste: vi.fn() } }))
+vi.mock('./api.js', () => ({
+  default: { getMyProfile: vi.fn(), putMyProfile: vi.fn(), getMyTaste: vi.fn(), getNotifications: vi.fn() },
+}))
 
 const form = (picks = {}) => ({ ...emptyProfile(), ...picks })
 
@@ -670,6 +672,10 @@ describe('the profile page', () => {
     api.getMyProfile.mockReset()
     api.getMyTaste.mockReset()
     api.getMyProfile.mockResolvedValue({ categories: ['arts'] })
+    api.getNotifications.mockResolvedValue({
+      email: 'maya@college.edu', email_digest: false, email_available: true,
+      whatsapp: { available: false, linked: false, number: null, reminders: false, linked_at: null, business_number: null },
+    })
   })
   afterEach(() => vi.useRealTimers())
 
@@ -698,5 +704,12 @@ describe('the profile page', () => {
     const view = await open()
     expect(view.querySelector('#preferences')).not.toBeNull()
     expect(view.querySelector('#account-title')).not.toBeNull()
+  })
+
+  it('shows the notifications between the preferences and the account', async () => {
+    api.getMyTaste.mockRejectedValue(new TypeError('Failed to fetch'))
+    const view = await open()
+    const order = [...view.querySelectorAll('#preferences, #notifications, #account-title')].map((el) => el.id)
+    expect(order).toEqual(['preferences', 'notifications', 'account-title'])
   })
 })

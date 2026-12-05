@@ -389,3 +389,75 @@
   .prof-crowd .prof-bar-row { grid-template-columns: minmax(0, 1fr) 30px; grid-template-areas: "label label" "track dots"; }
   .prof-head .prof-retake { margin-left: 0; }
 }
+
+/* --- Notifications (components/NotificationSettings.jsx) ------------------------------- */
+.prof-notify { margin-top: 24px; scroll-margin-top: calc(var(--topbar-h) + 16px); }
+.prof-prefs-section:has(.prof-savebar) + .prof-notify { margin-top: 0; }
+.prof-notify + .prof-account { margin-top: 16px; }
+.prof-notify-rows { display: flex; flex-direction: column; margin-top: 4px; }
+.prof-notify-row {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: 14px;
+  padding: 14px 0; border-top: 1px solid var(--border);
+}
+.prof-notify-row:first-child { border-top: 0; }
+.prof-notify-icon {
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+  background: var(--surface-hover); color: var(--text);
+}
+.prof-notify-text { min-width: 0; }
+.prof-notify-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; font-weight: 650; line-height: 1.3; }
+.prof-notify-desc { margin-top: 3px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.prof-notify-control { align-self: center; }
+.prof-notify-control .btn { min-height: 38px; white-space: nowrap; }
+.prof-notify-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 650; color: var(--success); background: color-mix(in oklab, var(--success) 14%, transparent);
+}
+.prof-notify-unlink { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0 0 52px; }
+.prof-notify-unlink .prof-note { margin: 0; }
+.prof-notify-unlink-btn { padding-left: 0; padding-right: 0; }
+.prof-notify-error { margin: 8px 0 0; }
+.prof-skel-row { display: block; height: 52px; margin: 8px 0; border-radius: 12px; }
+
+/* The switch: a real checkbox (focusable, labelled by the row's title) under a track. */
+.prof-switch { position: relative; display: inline-flex; width: 46px; height: 28px; flex: none; }
+.prof-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.prof-switch input:disabled { cursor: not-allowed; }
+.prof-switch-track {
+  width: 100%; height: 100%; border-radius: 999px; background: var(--border);
+  transition: background 160ms var(--ease);
+}
+.prof-switch-knob {
+  position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 160ms var(--ease);
+}
+.prof-switch input:checked + .prof-switch-track { background: var(--crimson); }
+.prof-switch input:checked + .prof-switch-track .prof-switch-knob { transform: translateX(18px); }
+.prof-switch input:focus-visible + .prof-switch-track { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .prof-switch-track, .prof-switch-knob { transition: none; }
+}
+
+/* Linking a phone: two steps, the code, and the wait. */
+.prof-link {
+  margin-top: 12px; padding: 14px 16px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+.prof-link-steps { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 8px; font-size: 14px; }
+.prof-link-steps strong { white-space: nowrap; }
+.prof-link-code {
+  display: inline-block; margin-left: 2px; padding: 2px 8px; border-radius: 6px;
+  font: 700 15px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.06em;
+  background: var(--surface-hover); color: var(--text); user-select: all;
+}
+.prof-link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.prof-link-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.prof-link-wait { margin: 10px 0 0; font-size: 13px; }
+
+@media (max-width: 600px) {
+  .prof-notify-row { grid-template-columns: auto 1fr; }
+  .prof-notify-control { grid-column: 2; justify-self: start; }
+  .prof-notify-control:has(.prof-switch) { grid-column: 3; grid-row: 1; justify-self: end; }
+  .prof-notify-row:has(.prof-switch) { grid-template-columns: auto 1fr auto; }
+  .prof-notify-unlink { padding-left: 0; }
+}
