@@ -88,6 +88,11 @@ tags:
       WhatsApp (the assistant as a chatbot, and RSVP reminders). Decision 0010.
       The email's links and Meta's webhook carry no bearer token: a signed
       token in the link, and Meta's signature, say who they are.
+  - name: recap
+    description: |
+      The monthly (and yearly) recap: the events the user went to, mapped,
+      timed and counted, with a bird, badges and next month's goal. Built on
+      request from the stored decisions; no model call.
   - name: admin
     description: Moderation and bookkeeping. Every route needs the `admin` role.
   - name: ops
@@ -573,6 +578,56 @@ paths:
                 $ref: "#/components/schemas/TasteProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /me/recap:
+    get:
+      tags: [recap]
+      operationId: getRecap
+      summary: The user's month, or year, on Yardbird
+      description: |
+        A recap of one local (America/New_York) calendar month or year, in the
+        manner of a music app's year in review: the events the user went to,
+        where (a map, and the path from event to event), when (a 24-hour clock,
+        the week, a calendar), what kinds, with which friends, a bird for the
+        period, badges, and what comes next (a goal of one more event than this
+        period, and three picks from the feed's own ranking). The Recap page
+        (`/recap`) plays it as a story, then lays it out as a report.
+
+        "Went" is a Going RSVP on an event that has started: Yardbird has no
+        check-in. A Maybe or a heart is `eyed`, never attendance. A month's
+        recap is ready when the month ends; the current month or year reads
+        "so far" (`period.complete` false). Built on request from the stored
+        decisions and signals: no table of its own, no model call. Never names
+        another user's plans beyond the user's accepted friends.
+      parameters:
+        - name: period
+          in: query
+          required: false
+          description: |
+            `YYYY-MM` (a month) or `YYYY` (a year). Left out: the month that
+            ended last, or the current month for an account made after it ended.
+          schema:
+            type: string
+            maxLength: 7
+            pattern: "^[0-9]{4}(-[0-9]{2})?$"
+            examples: ["2026-11", "2026"]
+      responses:
+        "200":
+          description: The recap.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recap"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: |
+            The period is not `YYYY-MM` or `YYYY`, is before 2020, or has not
+            started yet; `detail` is a sentence ("That period hasn't started yet").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /me/picks:
     get:
@@ -2812,6 +2867,551 @@ components:
           type: string
           format: date-time
           description: When this was computed.
+
+    Recap:
+      type: object
+      description: |
+        One month or one year of a user's Yardbird (`GET /me/recap`). Periods
+        are local calendar months and years (America/New_York). "Went" is a
+        Going RSVP on an event in the period that has started. The words (the
+        bird, the badges, the rhythm's label) are the backend's, so another
+        surface (a monthly email) can say the same things.
+      required:
+        - period
+        - previous
+        - periods
+        - totals
+        - rank
+        - events
+        - places
+        - home_base
+        - farthest
+        - banks
+        - categories
+        - subcategories
+        - keywords
+        - sources
+        - rhythm
+        - calendar
+        - friends
+        - persona
+        - badges
+        - next
+      properties:
+        period:
+          $ref: "#/components/schemas/RecapPeriod"
+        previous:
+          type: object
+          description: The period before (the month before a month, the year before a year), for "4 more than October".
+          required: [key, label, name, went]
+          properties:
+            key:
+              type: string
+              examples: ["2026-10"]
+            label:
+              type: string
+              examples: ["October 2026"]
+            name:
+              type: string
+              examples: ["October"]
+            went:
+              type: integer
+              minimum: 0
+        periods:
+          type: array
+          description: |
+            What the period picker offers: every month from the one the user
+            joined (or first went to an event, if earlier) to this one, newest
+            first, at most 24; then the years those months fall in, newest first.
+          items:
+            $ref: "#/components/schemas/RecapPeriodOption"
+        totals:
+          type: object
+          required: [went, planned, hours, places, schools, categories, km, eyed, hearts, turned_down, seen, with_friends, food, evening]
+          properties:
+            went:
+              type: integer
+              minimum: 0
+              description: Events gone to (Going RSVPs on events in the period that have started).
+            planned:
+              type: integer
+              minimum: 0
+              description: Going RSVPs on events later in the period, still to come (0 once it is over).
+            hours:
+              type: number
+              minimum: 0
+              description: |
+                Time at events, to the half hour: each event's length, or 1.5
+                hours when it has none or runs longer than 6 (an all-day listing).
+            places:
+              type: integer
+              minimum: 0
+              description: Distinct places with coordinates, to about 10 m.
+            schools:
+              type: integer
+              minimum: 0
+              description: Distinct sources, not counting an aggregator (the Gazette).
+            categories:
+              type: integer
+              minimum: 0
+              description: Distinct primary categories (`categories` below).
+            km:
+              type: number
+              minimum: 0
+              description: The path from event to event, in the order they happened, in kilometres (to 0.1).
+            eyed:
+              type: integer
+              minimum: 0
+              description: Events in the period with a Maybe or a standing heart and no Going.
+            hearts:
+              type: integer
+              minimum: 0
+              description: Events hearted in the period.
+            turned_down:
+              type: integer
+              minimum: 0
+              description: Events whose latest word is a Not for me said in the period.
+            seen:
+              type: integer
+              minimum: 0
+              description: |
+                Distinct events that crossed the user's screen in the period: any
+                implicit signal (on any surface), interaction or RSVP.
+            with_friends:
+              type: integer
+              minimum: 0
+              description: Events gone to that an accepted friend was going to.
+            food:
+              type: integer
+              minimum: 0
+              description: Events gone to with the `food-provided` tag.
+            evening:
+              type: integer
+              minimum: 0
+              description: Timed events gone to that started at 5 PM or later.
+        rank:
+          type: [object, "null"]
+          description: |
+            "More events than N% of students on Yardbird": the share of everyone
+            who had used the app by the period's end (or went to an event in it)
+            who went to fewer events in it. Null when the user went to none, or
+            with fewer than 10 people to compare with.
+          required: [percentile, population]
+          properties:
+            percentile:
+              type: integer
+              minimum: 0
+              maximum: 100
+            population:
+              type: integer
+              minimum: 10
+        events:
+          type: array
+          description: Every event gone to, in the order they happened.
+          items:
+            $ref: "#/components/schemas/RecapEvent"
+        places:
+          type: array
+          maxItems: 8
+          description: Where they went, one entry per place, most visited first, then in the order first visited.
+          items:
+            $ref: "#/components/schemas/RecapPlace"
+        home_base:
+          description: The most visited place, when it was visited at least twice.
+          oneOf:
+            - $ref: "#/components/schemas/RecapPlace"
+            - type: "null"
+        farthest:
+          type: [object, "null"]
+          description: The event farthest from Harvard Yard, when it is at least 0.5 km away.
+          required: [title, location_name, km]
+          properties:
+            title:
+              type: string
+            location_name:
+              type: [string, "null"]
+            km:
+              type: number
+              description: From Harvard Yard, as the crow flies (to 0.1).
+        banks:
+          type: array
+          description: Which banks of the Charles the user's places were on.
+          items:
+            type: string
+            enum: [allston, cambridge]
+        categories:
+          type: array
+          description: |
+            The primary categories of the events gone to (`other` for an
+            unclassified one), most first. `first_time` when the user had been
+            to events before the period and none of them had it.
+          items:
+            type: object
+            required: [slug, label, count, share, first_time]
+            properties:
+              slug:
+                type: string
+              label:
+                type: string
+              count:
+                type: integer
+                minimum: 1
+              share:
+                type: number
+                minimum: 0
+                maximum: 1
+                description: Of `totals.went`, to 0.001.
+              first_time:
+                type: boolean
+        subcategories:
+          type: array
+          maxItems: 5
+          description: The taxonomy's subcategories of the events gone to, most first.
+          items:
+            $ref: "#/components/schemas/RecapCount"
+        keywords:
+          type: array
+          maxItems: 10
+          description: The classifier's keywords of the events gone to, most first, in the capitals their events write them in.
+          items:
+            $ref: "#/components/schemas/RecapCount"
+        sources:
+          type: array
+          description: The sources of the events gone to, most first; `aggregator` marks the Gazette, which is not a school.
+          items:
+            type: object
+            required: [source_id, label, count, aggregator]
+            properties:
+              source_id:
+                type: string
+              label:
+                type: string
+              count:
+                type: integer
+                minimum: 1
+              aggregator:
+                type: boolean
+        rhythm:
+          type: object
+          description: When they went, by the events' local start times. An untimed (all-day) event counts on its weekday only.
+          required: [hours, weekdays, grid, timed, dayparts, key, label, line, busiest_weekday]
+          properties:
+            hours:
+              type: array
+              minItems: 24
+              maxItems: 24
+              description: Timed events by starting hour, midnight first.
+              items:
+                type: integer
+                minimum: 0
+            weekdays:
+              type: array
+              minItems: 7
+              maxItems: 7
+              description: Events by weekday, Monday first.
+              items:
+                type: integer
+                minimum: 0
+            grid:
+              type: array
+              minItems: 7
+              maxItems: 7
+              description: Timed events by weekday (Monday first) and part of day (morning, afternoon, evening).
+              items:
+                type: array
+                minItems: 3
+                maxItems: 3
+                items:
+                  type: integer
+                  minimum: 0
+            timed:
+              type: integer
+              minimum: 0
+              description: The events with a start time of their own.
+            dayparts:
+              type: object
+              description: |
+                Timed events by part of day: morning before noon, afternoon to 5 PM, evening after.
+              required: [morning, afternoon, evening]
+              properties:
+                morning:
+                  type: integer
+                  minimum: 0
+                afternoon:
+                  type: integer
+                  minimum: 0
+                evening:
+                  type: integer
+                  minimum: 0
+            key:
+              type: [string, "null"]
+              enum: [evening, morning, afternoon, anytime, null]
+              description: The pattern; null with no timed events.
+            label:
+              type: [string, "null"]
+              examples: ["Evening person"]
+            line:
+              type: [string, "null"]
+              examples: ["Most of your events started after 5 PM."]
+            busiest_weekday:
+              type: [string, "null"]
+              examples: ["Thursday"]
+        calendar:
+          type: object
+          required: [days, active_days, day_streak, week_streak, busiest_week]
+          properties:
+            days:
+              type: array
+              description: The local dates with an event, in order.
+              items:
+                type: object
+                required: [date, count]
+                properties:
+                  date:
+                    type: string
+                    format: date
+                  count:
+                    type: integer
+                    minimum: 1
+            active_days:
+              type: integer
+              minimum: 0
+            day_streak:
+              type: integer
+              minimum: 0
+              description: The longest run of days in a row with an event.
+            week_streak:
+              type: integer
+              minimum: 0
+              description: The longest run of weeks (Monday to Sunday) in a row with an event.
+            busiest_week:
+              type: [object, "null"]
+              required: [start, count]
+              properties:
+                start:
+                  type: string
+                  format: date
+                  description: Its Monday.
+                count:
+                  type: integer
+                  minimum: 1
+        friends:
+          type: array
+          maxItems: 5
+          description: The accepted friends who were going to the same events, most shared first.
+          items:
+            type: object
+            required: [username, count]
+            properties:
+              username:
+                type: string
+              count:
+                type: integer
+                minimum: 1
+        persona:
+          $ref: "#/components/schemas/RecapPersona"
+        badges:
+          type: array
+          description: |
+            Twelve badges, each with how far along it is: earned first, then the
+            closest to earning. A month's goals are smaller than a year's; each
+            month starts over.
+          items:
+            $ref: "#/components/schemas/RecapBadge"
+        next:
+          type: object
+          description: What comes next, which is the point of a recap.
+          required: [planned, goal, picks]
+          properties:
+            planned:
+              type: integer
+              minimum: 0
+              description: Going RSVPs in the next 30 days.
+            goal:
+              type: integer
+              minimum: 1
+              description: One more event than this period ("17 to beat last month").
+            picks:
+              type: array
+              maxItems: 3
+              description: |
+                Undecided, timed events in the next three weeks, best first by
+                the score the feed sorts by (never a held card).
+              items:
+                $ref: "#/components/schemas/EventCard"
+
+    RecapPeriod:
+      type: object
+      required: [key, kind, name, label, start, end, complete]
+      properties:
+        key:
+          type: string
+          description: The `period` parameter that names it.
+          examples: ["2026-11", "2026"]
+        kind:
+          type: string
+          enum: [month, year]
+        name:
+          type: string
+          examples: ["November", "2026"]
+        label:
+          type: string
+          examples: ["November 2026", "2026"]
+        start:
+          type: string
+          format: date-time
+          description: Local midnight on its first day.
+        end:
+          type: string
+          format: date-time
+          description: Local midnight after its last day (exclusive).
+        complete:
+          type: boolean
+          description: False while it is still running ("so far").
+
+    RecapPeriodOption:
+      type: object
+      required: [key, kind, label, complete, went]
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+          enum: [month, year]
+        label:
+          type: string
+        complete:
+          type: boolean
+        went:
+          type: integer
+          minimum: 0
+
+    RecapEvent:
+      type: object
+      description: An event the user went to, as the Recap page draws it.
+      required: [id, title, start_time, end_time, timed, location_name, location_lat, location_lng, bank, category, category_label, source_id, source_label, source_url, image_url, friends]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: [string, "null"]
+          format: date-time
+        timed:
+          type: boolean
+          description: False for an all-day or multi-day listing, which has no start time of its own.
+        location_name:
+          type: [string, "null"]
+        location_lat:
+          type: [number, "null"]
+        location_lng:
+          type: [number, "null"]
+        bank:
+          type: [string, "null"]
+          enum: [allston, cambridge, null]
+          description: Which bank of the Charles; null without coordinates.
+        category:
+          type: string
+          description: The primary category's slug (`other` when unclassified).
+        category_label:
+          type: string
+        source_id:
+          type: string
+        source_label:
+          type: string
+        source_url:
+          type: [string, "null"]
+        image_url:
+          type: [string, "null"]
+        friends:
+          type: array
+          description: The usernames of the accepted friends who were going.
+          items:
+            type: string
+
+    RecapPlace:
+      type: object
+      required: [name, lat, lng, count]
+      properties:
+        name:
+          type: string
+          description: The first event's place name there.
+        lat:
+          type: number
+        lng:
+          type: number
+        count:
+          type: integer
+          minimum: 1
+          description: Events gone to there.
+
+    RecapCount:
+      type: object
+      required: [slug, label, count]
+      properties:
+        slug:
+          type: string
+        label:
+          type: string
+        count:
+          type: integer
+          minimum: 1
+
+    RecapPersona:
+      type: object
+      description: |
+        The period's bird: the egg with no events, the hatchling under three,
+        then a category's bird (owl, eagle, peacock, parrot, dove, flamingo)
+        when one kind is at least 40% of the events, the goose when half or
+        more were with friends, else the yardbird.
+      required: [key, emoji, name, line, why]
+      properties:
+        key:
+          type: string
+          enum: [egg, hatchling, career, academic, arts, social, community, wellness, flock, yardbird]
+        emoji:
+          type: string
+        name:
+          type: string
+          examples: ["The Peacock"]
+        line:
+          type: string
+          examples: ["Drawn to color, stage and screen."]
+        why:
+          type: string
+          examples: ["7 of your 16 events were arts and culture."]
+
+    RecapBadge:
+      type: object
+      required: [key, emoji, name, description, goal, progress, earned, hint]
+      properties:
+        key:
+          type: string
+          enum: [first-flight, regular, night-owl, early-bird, explorer, well-rounded, free-food, flock, on-a-roll, both-banks, trailblazer, marathon]
+        emoji:
+          type: string
+        name:
+          type: string
+          examples: ["Night owl"]
+        description:
+          type: string
+          examples: ["Go to 3 events that start after 5 PM"]
+        goal:
+          type: number
+          minimum: 1
+        progress:
+          type: number
+          minimum: 0
+          description: How far along, up to `goal`.
+        earned:
+          type: boolean
+        hint:
+          type: [string, "null"]
+          description: What is left ("2 more evening events"); null once earned.
 
     AskTurn:
       type: object

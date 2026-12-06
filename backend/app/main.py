@@ -15,6 +15,9 @@ Routes:
     GET  /me/taste                  the caller's taste profile: the written profile the assistant
                                     reads, the strongest likes and passes, the crowd's favourites,
                                     the stated picks and activity (app/persona.py)
+    GET  /me/recap                  the caller's month (or year) on Yardbird: the events they went to,
+                                    where, when, with whom, their bird, badges and next month's picks
+                                    (app/recap.py)
     POST /events/{id}/interaction   record like/dislike/skip for the caller
     POST /signals                   implicit signals (impressions, dwell, opens, clicks, passes)
     POST /events/{id}/rsvp          save to the caller's list as going or interested
@@ -97,7 +100,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 load_dotenv()
 
-from . import actions, assistant, db, emails, enrich, keywords, notify, persona, ranking, security, signals, tagging, taxonomy, tunnel, whatsapp  # noqa: E402  (they read env vars; .env first)
+from . import actions, assistant, db, emails, enrich, keywords, notify, persona, ranking, recap, security, signals, tagging, taxonomy, tunnel, whatsapp  # noqa: E402  (they read env vars; .env first)
 from . import cursor as cursor_codec  # noqa: E402
 from . import requestlog  # noqa: E402
 
@@ -753,6 +756,26 @@ def get_my_taste(user: dict = Depends(get_current_user)):
     how active the user has been. Never the titles of their saves."""
     with db.connect() as conn:
         return persona.taste_profile(conn, user["id"])
+
+
+@app.get("/me/recap")
+def get_my_recap(
+    period: str | None = Query(default=None, max_length=7, description="YYYY-MM or YYYY; the last finished month by default"),
+    user: dict = Depends(get_current_user),
+):
+    """The caller's recap (Recap, contracts/openapi.yaml): one month or one year of what they
+    did on Yardbird, for the Recap page's story and report (app/recap.py). "Went" is a Going
+    RSVP on an event that has started: Yardbird has no check-in. No model call. 422 for a
+    period that is not YYYY-MM or YYYY, or has not started."""
+    now = datetime.now(timezone.utc)
+    try:
+        chosen = recap.parse_period(period, now, joined=user.get("created_at"))
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from None
+    with db.connect() as conn:
+        out = recap.build(conn, user, chosen, now)
+    out["next"]["picks"] = [to_event_card(r) for r in out["next"]["picks"]]
+    return out
 
 
 @app.post("/events/{event_id}/interaction", status_code=204)

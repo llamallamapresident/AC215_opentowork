@@ -1188,6 +1188,61 @@ describe('Chat (POST /ask)', () => {
   })
 })
 
+describe('the recap (GET /me/recap)', () => {
+  // The clock is 2026-10-09 in New York: last month is September.
+  it('needs a session', async () => {
+    await expect(mock.getRecap()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it("tells last month by default, as the contract's Recap", async () => {
+    await signUp('recap@college.edu')
+    const recap = await mock.getRecap()
+    expect(recap.period).toMatchObject({ key: '2026-09', kind: 'month', name: 'September', label: 'September 2026', complete: true })
+    expect(recap.previous).toMatchObject({ key: '2026-08', name: 'August' })
+    const { totals, events } = recap
+    expect(totals.went).toBe(events.length)
+    expect(totals.went).toBeGreaterThanOrEqual(6)
+    // Every event happened in the period, in order, and has a place to pin.
+    for (const event of events) {
+      expect(event.start_time >= '2026-09-01' && event.start_time < '2026-10-01').toBe(true)
+      expect(Number.isFinite(event.location_lat)).toBe(true)
+      expect(CATEGORIES).toContain(event.category)
+    }
+    expect(events.map((e) => Date.parse(e.start_time))).toEqual([...events.map((e) => Date.parse(e.start_time))].sort((a, b) => a - b))
+    expect(recap.places.reduce((sum, p) => sum + p.count, 0)).toBeLessThanOrEqual(totals.went)
+    expect(recap.categories.reduce((sum, c) => sum + c.count, 0)).toBe(totals.went)
+    expect(recap.rhythm.hours.reduce((a, b) => a + b, 0)).toBe(recap.rhythm.timed)
+    expect(recap.rhythm.weekdays.reduce((a, b) => a + b, 0)).toBe(totals.went)
+    expect(recap.calendar.days.reduce((sum, d) => sum + d.count, 0)).toBe(totals.went)
+    expect(recap.badges).toHaveLength(12)
+    expect(recap.badges.find((b) => b.key === 'first-flight').earned).toBe(true)
+    expect(recap.persona.key).not.toBe('egg')
+    expect(recap.friends).toEqual([{ username: 'maya', count: totals.with_friends }])
+    expect(recap.next.goal).toBe(totals.went + 1)
+    expect(recap.next.picks.length).toBeLessThanOrEqual(3)
+    for (const pick of recap.next.picks) expectEventCard(pick)
+  })
+
+  it('offers this month and the ones before it, then the years', async () => {
+    await signUp('recap@college.edu')
+    const { periods } = await mock.getRecap()
+    expect(periods.filter((p) => p.kind === 'month').map((p) => p.key)).toEqual(['2026-10', '2026-09', '2026-08', '2026-07', '2026-06', '2026-05'])
+    expect(periods.find((p) => p.key === '2026-10').complete).toBe(false)
+    expect(periods.filter((p) => p.kind === 'year').map((p) => p.key)).toEqual(['2026'])
+  })
+
+  it('tells a whole year, and refuses a period that is wrong or still ahead', async () => {
+    await signUp('recap@college.edu')
+    const year = await mock.getRecap('2026')
+    expect(year.period).toMatchObject({ key: '2026', kind: 'year', complete: false })
+    expect(year.totals.went).toBeGreaterThan((await mock.getRecap('2026-09')).totals.went)
+    await expect(mock.getRecap('2026-13')).rejects.toMatchObject({ status: 422 })
+    await expect(mock.getRecap('Sept')).rejects.toMatchObject({ status: 422 })
+    await expect(mock.getRecap('2026-11')).rejects.toMatchObject({ status: 422 })
+    await expect(mock.getRecap('2019')).rejects.toMatchObject({ status: 422 })
+  })
+})
+
 describe('the daily picks (/me/picks)', () => {
   const NOW = new Date('2026-10-19T12:00:00-04:00') // a Monday: 3, 19, 14, 4, 13 and the multi-day 20 lie ahead this week
 
@@ -1461,6 +1516,13 @@ describe('api.js against the real backend: the requests it sends', () => {
       ['GET', `${BASE}/me/picks`], ['POST', `${BASE}/me/picks/seen`],
     ])
     expect(calls.every((c) => c.auth === 'Bearer tok')).toBe(true)
+  })
+
+  it('asks for a recap by period, or for the latest with none', async () => {
+    await api.getRecap()
+    await api.getRecap('2026-11')
+    expect(calls.map((c) => c.url)).toEqual([`${BASE}/me/recap`, `${BASE}/me/recap?period=2026-11`])
+    expect(calls[0].auth).toBe('Bearer tok')
   })
 
   it('names the notification routes, PUT with only the changes', async () => {

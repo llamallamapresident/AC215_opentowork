@@ -191,7 +191,7 @@ describe('Layout', () => {
     expect(document.documentElement.hasAttribute('data-typing')).toBe(false)
   })
 
-  it('opens Settings with the handle, the theme, Profile, the quiz and Sign out, and Admin only for admins', async () => {
+  it('opens Settings with the handle, the theme, Profile, the recap, the quiz and Sign out, and Admin only for admins', async () => {
     screen(false)
     const { container } = await renderShell('/')
     await act(async () => container.querySelector('.topbar-settings').click())
@@ -200,8 +200,9 @@ describe('Layout', () => {
     expect(text(menu.querySelector('.menu-account'))).toBe('R@russ')
     expect(menu.querySelector('.menu-account').getAttribute('title')).toBe('russ@college.edu')
     expect(menu.querySelector('[role="radiogroup"][aria-label="Theme"]')).not.toBeNull()
-    expect([...menu.querySelectorAll('.menu-item')].map(text)).toEqual(['Profile', 'Retake the quiz', 'Sign out'])
+    expect([...menu.querySelectorAll('.menu-item')].map(text)).toEqual(['Profile', 'Your recap', 'Retake the quiz', 'Sign out'])
     expect(menu.querySelector('a[href="/welcome"]')).not.toBeNull()
+    expect(menu.querySelector('a[href="/recap"]')).not.toBeNull()
   })
 
   it('sends a new account to the quiz with the address it was headed for', async () => {
@@ -233,7 +234,7 @@ describe('Layout', () => {
     const { container } = await renderShell('/manage')
     expect(container.querySelector('.topbar-settings-current')).not.toBeNull()
     await act(async () => container.querySelector('.topbar-settings').click())
-    expect([...container.querySelectorAll('.settings-menu .menu-item')].map(text)).toEqual(['Profile', 'Retake the quiz', 'Admin', 'Sign out'])
+    expect([...container.querySelectorAll('.settings-menu .menu-item')].map(text)).toEqual(['Profile', 'Your recap', 'Retake the quiz', 'Admin', 'Sign out'])
     // No badge for no requests.
     expect(container.querySelector('.shell-badge')).toBeNull()
   })

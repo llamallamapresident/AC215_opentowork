@@ -104,6 +104,10 @@ const real = {
   // How Yardbird sees the user (TasteProfile): the written profile the assistant reads,
   // the tastes that move their feed, what is popular on campus. No model call.
   getMyTaste: () => request('/me/taste'),
+  // The recap (Recap): what the user went to in a month ('YYYY-MM') or a year ('YYYY'),
+  // the last finished month when `period` is left out. 422 for a period that does not
+  // exist or has not started. `next.picks` are EventCards.
+  getRecap: (period) => request('/me/recap', { params: { period } }),
 
   // The feed (FeedPage). With no params, Pecking Order's ranked list in one response,
   // each card with `score`, `match` and `reasons`. params: sort ('recommended' |

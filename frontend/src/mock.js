@@ -33,6 +33,10 @@
 // llm-service with no model: ask answers status 'no_model' and the picks fall back to
 // the top of the feed.
 //
+// The recap (getRecap): the mock has no past, so a recap tells a sample history, the
+// fixture events moved into the month asked for, with every number worked out from them
+// the way backend/app/recap.py does.
+//
 // Admin: an account whose email starts with "admin" (say admin@college.edu) has the
 // admin role. That stands in for the real backend's ADMIN_EMAILS. Roles an admin
 // changes on /manage/users stick. Overrides, hidden and duplicate marks, and events
@@ -1825,6 +1829,324 @@ const isAfter = (e, after) => {
 const matchesFilters = (e, q) => {
   const any = (have, want) => want.length === 0 || want.some((slug) => have.includes(slug))
   return any(e.categories, q.categories) && any(e.subcategories, q.subcategories) && any(e.general_tags, q.tags)
+}
+
+// -- the recap: GET /me/recap ------------------------------------------------------
+//
+// The mock has no past: every fixture event is moved forward to be upcoming. So a recap
+// tells a sample history instead: fixture events with a place, moved into the period
+// asked for (each keeps its time of day; its days spread over the month, the same ones
+// for a month every time), as if the user had gone to them, with maya at every third.
+// Every number is then worked out from those events the way backend/app/recap.py does,
+// in New York time, so each slide and card of the recap has something real to draw.
+// The picks are the top of the user's own feed, so they open in the event panel.
+
+const RECAP_FIRST_YEAR = 2020 // recap.FIRST_YEAR
+const RECAP_PICKER_MONTHS = 6
+const RECAP_BAD_PERIOD = 'period must be a month (YYYY-MM) or a year (YYYY)'
+const RECAP_YARD = [42.3744, -71.1169]
+const RECAP_ALLSTON = [42.365, -71.1235]
+const RECAP_RIVER_LAT = 42.37
+const RECAP_BEYOND_KM = 2.5
+const RECAP_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+// recap.BIRDS: [emoji, name, line]
+const RECAP_BIRDS = {
+  egg: ['🥚', 'Still in the nest', 'Go to one event and your bird hatches.'],
+  hatchling: ['🐣', 'The Hatchling', 'Just getting your wings.'],
+  career: ['🦅', 'The Eagle', 'Eyes on the horizon: fairs, talks and people who open doors.'],
+  academic: ['🦉', 'The Owl', 'Here for the big ideas: lectures, seminars and late questions.'],
+  arts: ['🦚', 'The Peacock', 'Drawn to color, stage and screen.'],
+  social: ['🦜', 'The Parrot', 'Never misses a good gathering.'],
+  community: ['🕊️', 'The Dove', 'Shows up for the community.'],
+  wellness: ['🦩', 'The Flamingo', 'Balance is everything.'],
+  flock: ['🪿', 'The Goose', 'Flies in formation: friends make every event better.'],
+  yardbird: ['🐦', 'The Yardbird', 'A little of everything, and no single favorite.'],
+}
+const RECAP_CATEGORY_WORDS = {
+  career: 'career events', academic: 'academic talks and seminars', arts: 'arts and culture',
+  social: 'social events', community: 'community and civic events', wellness: 'wellness and recreation',
+}
+// recap.BADGES: key, emoji, name, what earns it, month goal, year goal, stat, [one, many]
+const RECAP_BADGES = [
+  ['first-flight', '🪶', 'First flight', 'Go to an event', 1, 1, 'went', ['event', 'events']],
+  ['regular', '📅', 'Regular', 'Go to {goal} events', 4, 24, 'went', ['event', 'events']],
+  ['night-owl', '🌙', 'Night owl', 'Go to {goal} events that start after 5 PM', 3, 12, 'evening', ['evening event', 'evening events']],
+  ['early-bird', '🌅', 'Early bird', 'Go to {goal} events that start before 11 AM', 2, 8, 'early', ['morning event', 'morning events']],
+  ['explorer', '🧭', 'Explorer', 'Go to events from {goal} different schools', 4, 6, 'schools', ['school', 'schools']],
+  ['well-rounded', '🎨', 'Well-rounded', 'Go to {goal} kinds of events', 4, 5, 'categories', ['kind of event', 'kinds of events']],
+  ['free-food', '🍕', 'Free food finder', 'Go to {goal} events with food', 3, 10, 'food', ['event with food', 'events with food']],
+  ['flock', '🪿', 'Flock together', 'Go to {goal} events a friend is going to', 2, 8, 'with_friends', ['event with friends', 'events with friends']],
+  ['on-a-roll', '🔥', 'On a roll', 'Go out {goal} weeks in a row', 3, 8, 'week_streak', ['week in a row', 'weeks in a row']],
+  ['both-banks', '🌉', 'Both banks', 'Go to events in Cambridge and in Allston', 2, 2, 'banks', ['bank of the Charles', 'banks of the Charles']],
+  ['trailblazer', '✨', 'Trailblazer', "Go to a kind of event you've never been to", 1, 3, 'first_time', ['new kind of event', 'new kinds of events']],
+  ['marathon', '⏱️', 'Marathon', 'Spend {goal} hours at events', 15, 60, 'hours', ['hour', 'hours']],
+]
+
+const recapSeed = (text) => [...text].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7)
+const recapPlural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** The period a request names, like recap.parse_period: last month by default. */
+function recapPeriod(text, now) {
+  const c = nyClock(now)
+  let kind = 'month'
+  let y = c.month === 1 ? c.year - 1 : c.year
+  let m = c.month === 1 ? 12 : c.month - 1
+  if (text) {
+    if (/^\d{4}-\d{2}$/.test(text)) {
+      ;[y, m] = text.split('-').map(Number)
+      if (m < 1 || m > 12) throw new ApiError(422, RECAP_BAD_PERIOD)
+    } else if (/^\d{4}$/.test(text)) {
+      kind = 'year'
+      y = Number(text)
+    } else throw new ApiError(422, RECAP_BAD_PERIOD)
+  }
+  if (y < RECAP_FIRST_YEAR) throw new ApiError(422, `Yardbird has no recaps before ${RECAP_FIRST_YEAR}`)
+  return recapPeriodOf(kind, y, m, now)
+}
+
+function recapPeriodOf(kind, y, m, now) {
+  const start = kind === 'month' ? nyInstant(y, m, 1) : nyInstant(y, 1, 1)
+  const end = kind === 'month' ? nyInstant(y, m + 1, 1) : nyInstant(y + 1, 1, 1)
+  if (start > now) throw new ApiError(422, "That period hasn't started yet")
+  const name = kind === 'month' ? MONTH_NAMES[m - 1] : String(y)
+  return {
+    key: kind === 'month' ? `${y}-${pad(m)}` : String(y), kind, y, m, start, end, name,
+    label: kind === 'month' ? `${name} ${y}` : name, complete: end <= now,
+  }
+}
+
+/** The sample month: 6 to 12 fixture events with a place, moved into it, up to now. */
+function recapMonthRows(y, m, now) {
+  const mapped = allRows().map(view).filter((e) => e.location_lat != null && !e.hidden)
+  const seed = recapSeed(`${y}-${m}`)
+  const count = 6 + (seed % 7)
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const rows = []
+  for (let i = 0; i < count; i += 1) {
+    const e = mapped[(seed + i * 7) % mapped.length]
+    const at = nyClock(Date.parse(e.start_time))
+    const start = nyInstant(y, m, 1 + Math.floor(((i + 0.3) / count) * length), at.hour, at.minute)
+    if (start > now) break
+    const span = e.end_time ? Date.parse(e.end_time) - Date.parse(e.start_time) : 0
+    rows.push({ ...e, start, span, friends: i % 3 === 1 ? ['maya'] : [] })
+  }
+  return rows
+}
+
+function recapRows(period, now) {
+  const months = period.kind === 'month' ? [period.m] : Array.from({ length: 12 }, (_, i) => i + 1)
+  return months.flatMap((m) => recapMonthRows(period.y, m, now))
+}
+
+function recapKm([lat1, lng1], [lat2, lng2]) {
+  const rad = Math.PI / 180
+  const h = Math.sin(((lat2 - lat1) * rad) / 2) ** 2
+    + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lng2 - lng1) * rad) / 2) ** 2
+  return 2 * 6371.0088 * Math.asin(Math.sqrt(h))
+}
+
+function recapBank(point) {
+  if (recapKm(point, RECAP_YARD) > RECAP_BEYOND_KM) return null
+  return point[0] < RECAP_RIVER_LAT && recapKm(point, RECAP_ALLSTON) < recapKm(point, RECAP_YARD) ? 'allston' : 'cambridge'
+}
+
+function recapRun(sorted, step) {
+  let best = 0
+  let run = 0
+  let previous = null
+  for (const value of sorted) {
+    run = previous !== null && value - previous === step ? run + 1 : 1
+    best = Math.max(best, run)
+    previous = value
+  }
+  return best
+}
+
+function recapPersona(n, categories, withFriends, period) {
+  const bird = (key, why) => {
+    const [emoji, name, line] = RECAP_BIRDS[key]
+    return { key, emoji, name, line, why }
+  }
+  if (n === 0) return bird('egg', `No events ${period.complete ? 'in' : 'yet in'} ${period.name}.`)
+  if (n < 3) return bird('hatchling', `${recapPlural(n, 'event')} in ${period.name}. ${3 - n} more and your bird takes shape.`)
+  const top = categories.find((c) => c.slug in RECAP_CATEGORY_WORDS)
+  const categoryStrength = top ? top.count / n / 0.4 : 0
+  const flockStrength = withFriends >= 3 ? withFriends / n / 0.5 : 0
+  if (flockStrength >= 1 && flockStrength > categoryStrength) return bird('flock', `${withFriends} of your ${n} events were with friends.`)
+  if (categoryStrength >= 1) return bird(top.slug, `${top.count} of your ${n} events were ${RECAP_CATEGORY_WORDS[top.slug]}.`)
+  if (categories.length === 1) return bird('yardbird', `${n} events, and not one of them fits in a box.`)
+  return bird('yardbird', `${categories.length} kinds of events, and none more than ${Math.round((100 * categories[0].count) / n)}% of them.`)
+}
+
+function recapBadges(stats, period) {
+  const out = RECAP_BADGES.map(([key, emoji, name, description, monthGoal, yearGoal, stat, [one, many]], order) => {
+    const goal = period.kind === 'month' ? monthGoal : yearGoal
+    const progress = Math.min(stats[stat], goal)
+    const earned = stats[stat] >= goal
+    const left = Math.round((goal - progress) * 10) / 10
+    let hint = null
+    if (!earned) hint = key === 'both-banks' ? (progress ? 'One event across the river' : 'Events on both sides of the river') : `${left} more ${left === 1 ? one : many}`
+    return { key, emoji, name, description: description.replace('{goal}', goal), goal, progress: Math.round(progress * 10) / 10, earned, hint, order }
+  })
+  out.sort((a, b) => (a.earned === b.earned ? 0 : a.earned ? -1 : 1) || b.progress / b.goal - a.progress / a.goal || a.order - b.order)
+  return out.map(({ order: _order, ...badge }) => badge)
+}
+
+/** GET /me/recap (Recap). */
+export async function getRecap(period) {
+  await sleep()
+  currentUser()
+  const list = currentList()
+  const now = Date.now()
+  const p = recapPeriod(period, now)
+  const rows = recapRows(p, now)
+  const n = rows.length
+  const previous = p.kind === 'month' ? recapPeriodOf('month', p.m === 1 ? p.y - 1 : p.y, p.m === 1 ? 12 : p.m - 1, now) : recapPeriodOf('year', p.y - 1, 1, now)
+
+  // Where: places by coordinates, the path between them, the banks.
+  const spots = new Map()
+  rows.forEach((r, order) => {
+    const key = `${r.location_lat.toFixed(4)},${r.location_lng.toFixed(4)}`
+    const spot = spots.get(key) ?? { name: r.location_name || 'A place on campus', lat: r.location_lat, lng: r.location_lng, count: 0, first: order }
+    spot.count += 1
+    spots.set(key, spot)
+  })
+  const places = [...spots.values()].sort((a, b) => b.count - a.count || a.first - b.first).map(({ first: _first, ...spot }) => spot)
+  const points = rows.map((r) => [r.location_lat, r.location_lng])
+  const km = points.slice(1).reduce((sum, point, i) => sum + recapKm(points[i], point), 0)
+  const banks = [...new Set(points.map(recapBank).filter(Boolean))].sort()
+  const farthest = rows.reduce((best, r) => (!best || recapKm([r.location_lat, r.location_lng], RECAP_YARD) > recapKm([best.location_lat, best.location_lng], RECAP_YARD) ? r : best), null)
+  const farthestKm = farthest ? recapKm([farthest.location_lat, farthest.location_lng], RECAP_YARD) : 0
+
+  // What: categories (the primary one, as the tiles show it), subcategories, keywords, hosts.
+  const count = (values) => values.reduce((map, v) => map.set(v, (map.get(v) ?? 0) + 1), new Map())
+  const byCount = (map) => [...map.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+  const categories = byCount(count(rows.map((r) => r.categories[0] ?? 'other'))).map(([slug, c]) => ({
+    slug, label: labelOf(slug), count: c, share: Math.round((c / n) * 1000) / 1000, first_time: false,
+  }))
+  const subcategories = byCount(count(rows.flatMap((r) => r.subcategories))).slice(0, 5).map(([slug, c]) => ({ slug, label: labelOf(slug), count: c }))
+  const keywords = byCount(count(rows.flatMap((r) => r.keywords))).slice(0, 10).map(([slug, c]) => ({ slug, label: slug.replaceAll('-', ' '), count: c }))
+  const sources = byCount(count(rows.map((r) => r.source_id))).map(([id, c]) => ({ source_id: id, label: sourceLabel(id), count: c, aggregator: AGGREGATOR_SOURCES.has(id) }))
+
+  // When: the clock, the week, the days.
+  const hours = Array(24).fill(0)
+  const weekdays = Array(7).fill(0)
+  const grid = RECAP_WEEKDAYS.map(() => [0, 0, 0])
+  const parts = { morning: 0, afternoon: 0, evening: 0 }
+  let early = 0
+  const days = new Map()
+  for (const r of rows) {
+    const c = nyClock(r.start)
+    const weekday = (c.weekday + 6) % 7 // Monday first, like Python's weekday()
+    weekdays[weekday] += 1
+    days.set(nyDay(r.start), (days.get(nyDay(r.start)) ?? 0) + 1)
+    if (c.hour === 0 && c.minute === 0) continue
+    const part = c.hour < 12 ? 'morning' : c.hour < EVENING_HOUR ? 'afternoon' : 'evening'
+    hours[c.hour] += 1
+    parts[part] += 1
+    grid[weekday][['morning', 'afternoon', 'evening'].indexOf(part)] += 1
+    if (c.hour < 11) early += 1
+  }
+  const timed = parts.morning + parts.afternoon + parts.evening
+  const share = (part) => (timed ? parts[part] / timed : 0)
+  const [rhythmKey, label, line] = !timed ? [null, null, null]
+    : share('evening') >= 0.5 ? ['evening', 'Evening person', 'Most of your events started after 5 PM.']
+      : share('morning') >= 0.4 ? ['morning', 'Morning person', 'A lot of your events started before noon.']
+        : share('afternoon') >= 0.5 ? ['afternoon', 'Afternoon regular', 'Afternoons were your time.']
+          : ['anytime', 'Around the clock', 'Morning, afternoon or evening: you went whenever.']
+  const busiest = weekdays.indexOf(Math.max(...weekdays))
+  const dayList = [...days.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, c]) => ({ date, count: c }))
+  const dayNumbers = dayList.map((d) => Date.parse(`${d.date}T00:00:00Z`) / DAY_MS)
+  const weekStarts = new Map()
+  for (const d of dayList) {
+    const at = Date.parse(`${d.date}T00:00:00Z`)
+    const monday = at - ((new Date(at).getUTCDay() + 6) % 7) * DAY_MS
+    weekStarts.set(monday, (weekStarts.get(monday) ?? 0) + d.count)
+  }
+  const busiestWeek = [...weekStarts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]
+  const weekStreak = recapRun([...weekStarts.keys()].sort((a, b) => a - b).map((ms) => Math.round(ms / WEEK_MS)), 1)
+
+  // Who: maya, at every third.
+  const withFriends = rows.filter((r) => r.friends.length).length
+  const hoursAt = rows.reduce((sum, r) => sum + (r.span > 0 && r.span <= 6 * HOUR_MS ? r.span / HOUR_MS : 1.5), 0)
+  const schools = sources.filter((s) => !s.aggregator).length
+  const stats = {
+    went: n, evening: parts.evening, early, schools, categories: categories.length,
+    food: rows.filter((r) => r.general_tags.includes('food-provided')).length, with_friends: withFriends,
+    week_streak: weekStreak, banks: banks.length, first_time: 0, hours: hoursAt,
+  }
+
+  // Next: this user's plans and the top of their feed.
+  const feed = (await getFeed()).events
+  const planned = Object.entries(list.rsvps).filter(([id, s]) => s === 'going' && feed.some((e) => e.id === Number(id))).length
+  const picks = feed.filter((e) => e.rsvp_status === 'none' && !e.liked && Date.parse(e.start_time) > now).slice(0, 3)
+
+  // The picker: this month and the five before it, then the years they touch.
+  const months = []
+  const today = nyClock(now)
+  for (let i = 0; i < RECAP_PICKER_MONTHS; i += 1) {
+    const at = new Date(Date.UTC(today.year, today.month - 1 - i, 1))
+    const option = recapPeriodOf('month', at.getUTCFullYear(), at.getUTCMonth() + 1, now)
+    months.push({ key: option.key, kind: 'month', label: option.label, complete: option.complete, went: recapMonthRows(option.y, option.m, now).length })
+  }
+  const years = [...new Set(months.map((m) => Number(m.key.slice(0, 4))))].map((y) => {
+    const option = recapPeriodOf('year', y, 1, now)
+    return { key: option.key, kind: 'year', label: option.label, complete: option.complete, went: months.filter((m) => m.key.startsWith(option.key)).reduce((sum, m) => sum + m.went, 0) }
+  })
+
+  return {
+    period: { key: p.key, kind: p.kind, name: p.name, label: p.label, start: nyIso(p.start), end: nyIso(p.end), complete: p.complete },
+    previous: { key: previous.key, label: previous.label, name: previous.name, went: recapRows(previous, now).length },
+    periods: [...months, ...years],
+    totals: {
+      went: n, planned: 0, hours: Math.round(hoursAt * 2) / 2, places: places.length, schools, categories: categories.length,
+      km: Math.round(km * 10) / 10, eyed: Math.min(3, n), hearts: n + 4, turned_down: Math.round(n / 3), seen: n * 9,
+      with_friends: withFriends, food: stats.food, evening: parts.evening,
+    },
+    // A sample campus of 40, where more events rank higher.
+    rank: n ? { percentile: Math.min(97, 60 + n * 3), population: 40 } : null,
+    events: rows.map((r, i) => ({
+      id: 100000 + i,
+      title: r.title,
+      start_time: nyIso(r.start),
+      end_time: r.span > 0 ? nyIso(r.start + r.span) : null,
+      timed: true,
+      location_name: r.location_name,
+      location_lat: r.location_lat,
+      location_lng: r.location_lng,
+      bank: recapBank([r.location_lat, r.location_lng]),
+      category: r.categories[0] ?? 'other',
+      category_label: labelOf(r.categories[0] ?? 'other'),
+      source_id: r.source_id,
+      source_label: sourceLabel(r.source_id),
+      source_url: r.source_url ?? null,
+      image_url: r.image_url ?? null,
+      friends: r.friends,
+    })),
+    places: places.slice(0, 8),
+    home_base: places[0]?.count >= 2 ? places[0] : null,
+    farthest: farthest && farthestKm >= 0.5 ? { title: farthest.title, location_name: farthest.location_name, km: Math.round(farthestKm * 10) / 10 } : null,
+    banks,
+    categories,
+    subcategories,
+    keywords,
+    sources,
+    rhythm: {
+      hours, weekdays, grid, timed, dayparts: parts, key: rhythmKey, label, line,
+      busiest_weekday: weekdays[busiest] ? RECAP_WEEKDAYS[busiest] : null,
+    },
+    calendar: {
+      days: dayList,
+      active_days: dayList.length,
+      day_streak: recapRun(dayNumbers, 1),
+      week_streak: weekStreak,
+      busiest_week: busiestWeek ? { start: new Date(busiestWeek[0]).toISOString().slice(0, 10), count: busiestWeek[1] } : null,
+    },
+    friends: withFriends ? [{ username: 'maya', count: withFriends }] : [],
+    persona: recapPersona(n, categories, withFriends, p),
+    badges: recapBadges(stats, p),
+    next: { planned, goal: n + 1, picks },
+  }
 }
 
 /**
