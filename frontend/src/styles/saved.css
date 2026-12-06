@@ -138,3 +138,19 @@
   }
   .dropdown-menu.saved-menu[data-up] { top: auto; bottom: calc(100% + 6px); transform-origin: bottom left; }
 }
+
+/* The way to the recap (RecapLink), at the header's end: a quiet link, lit crimson with a
+   New mark while last month's recap is new. */
+.saved-recap {
+  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-size: 14px; font-weight: 600; text-decoration: none;
+  transition: background var(--quick) ease, border-color var(--quick) ease;
+}
+.saved-recap:hover { background: var(--surface-hover); }
+.saved-recap svg { color: var(--maybe); }
+.saved-recap-new { border-color: var(--accent-border); background: linear-gradient(120deg, var(--accent-bg-strong), var(--surface)); }
+.saved-recap-badge {
+  padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+  background: var(--crimson); color: #fff;
+}

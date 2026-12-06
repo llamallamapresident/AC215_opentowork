@@ -1,7 +1,7 @@
 // Routes. Five destinations share the shell (Layout): Discover, the swipe deck, at /;
 // Catalog at /catalog (the list, or the map with ?view=map); Social at /social (friends'
 // plans and the friends themselves); Chat at /chat (the assistant); Saved at /saved (the
-// user's own plans). Profile and the admin pages hang off the Settings menu. The sign-in pages are public. Everything else needs a session
+// user's own plans). Profile, the recap (/recap) and the admin pages hang off the Settings menu. The sign-in pages are public. Everything else needs a session
 // (RequireAuth); a new account sees the onboarding questionnaire at /welcome first
 // (RequireOnboarded). The event panel is not a route: pages open it from ?event=<id> in
 // their own URL. The admin pages add one more guard (RequireAdmin).
@@ -25,6 +25,7 @@ import Discover from './pages/Discover.jsx'
 import Social from './pages/Social.jsx'
 import Chat from './pages/Chat.jsx'
 import Saved from './pages/Saved.jsx'
+import Recap from './pages/Recap.jsx'
 import AdminEvents from './pages/admin/Events.jsx'
 import AdminEventDetail from './pages/admin/EventDetail.jsx'
 import AdminNewEvent from './pages/admin/NewEvent.jsx'
@@ -166,6 +167,8 @@ export const routes = createRoutesFromElements(
           <Route path="/chat" element={<Chat />} handle={{ title: 'Chat' }} />
           {/* The user's own plans (GET /me/plans); /saved is no backend prefix. */}
           <Route path="/saved" element={<Saved />} handle={{ title: 'Saved' }} />
+          {/* The recap of the events the user went to (GET /me/recap); /recap is no backend prefix. */}
+          <Route path="/recap" element={<Recap />} handle={{ title: 'Recap' }} />
           {/* The stated preferences, to change later. (/profile is not a backend prefix; /me/profile is the API.) */}
           <Route path="/profile" element={<Profile />} handle={{ title: 'Profile' }} />
 

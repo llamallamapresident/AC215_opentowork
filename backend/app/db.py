@@ -713,6 +713,33 @@ def friend_plan_rows(conn, user_id: int) -> list[dict]:
             if (kept := pairs.kept.get(r["id"])) is None or not (kept in here or kept in pairs.decided)]
 
 
+# -- the recap's history (app/recap.py) -----------------------------------------------
+#
+# The events a user went to in a period. Yardbird has no check-in, so "went" means a
+# Going RSVP on an event that started inside [start, end) and has started by `now`. The
+# same card as every other list (CARD_COLUMNS), so the recap reads the same tags, places
+# and friends going. Visibility as GET /me/rsvps: a hidden event leaves, one an admin
+# later marked as a duplicate stays, because the user chose that row.
+WENT_SQL = f"""
+SELECT {CARD_COLUMNS}
+{CARD_FROM}
+WHERE e.id IN (SELECT event_id FROM rsvps WHERE user_id = %(user_id)s AND status = 'going')
+  AND e.start_time >= %(start)s AND e.start_time < %(end)s AND e.start_time <= %(now)s
+  AND NOT e.hidden
+ORDER BY e.start_time, e.id
+"""
+
+
+def went_rows(conn, user_id: int, start: datetime, end: datetime, now: datetime) -> list[dict]:
+    """The events this user went to between `start` and `end` (Going, started by `now`),
+    oldest first, as card rows. Two listings of one event (`distinct_cards`) count once."""
+    rows = conn.execute(
+        WENT_SQL, {"user_id": user_id, "friend_ids": friend_ids(conn, user_id),
+                   "start": start, "end": end, "now": now}
+    ).fetchall()
+    return distinct_cards(rows)
+
+
 # -- events as admins see them -----------------------------------------------
 
 # The columns an admin may override. Same list as the events_effective view.

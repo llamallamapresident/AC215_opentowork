@@ -6,7 +6,7 @@
 |---|---|
 | **What it is** | The FastAPI API: accounts, the ranked feed, decisions and signals, the assistant, daily picks, friends, admin, notifications (the daily email, WhatsApp); also the classify, embed, re-rank, digest and reminder jobs |
 | **Run it** | `docker compose up --build` → http://localhost:8000 (docs at `/docs`) · alone: `uv run uvicorn app.main:app --reload` |
-| **Code** | `app/main.py` (routes), `app/db.py` (SQL), `app/ranking.py`, `app/assistant.py`, `app/digest.py`, `app/whatsapp.py`, `alembic/versions/` |
+| **Code** | `app/main.py` (routes), `app/db.py` (SQL), `app/ranking.py`, `app/assistant.py`, `app/recap.py`, `app/digest.py`, `app/whatsapp.py`, `alembic/versions/` |
 | **Configuration** | [`.env.example`](.env.example): `DATABASE_URL`, `JWT_SECRET`, `LLM_BASE_URL`, `FRONTEND_ORIGIN` |
 | **Tests** | `uv run pytest` against Postgres, in `yardbird_test` (536 tests) · `uv run pytest --cov` (94%; fails under 50%) |
 | **Container** | [`Dockerfile`](Dockerfile), :8000; the same image runs the `enricher`, `embedder`, `ranker`, `digest` and `reminders` jobs |
@@ -68,6 +68,7 @@ is the step-by-step setup (free for a demo: a Gmail sender and Meta's test numbe
 | `app/signals.py` | Implicit signals (looks, opens, passes) and which of them count as evidence |
 | `app/assistant.py` | `POST /ask` and the daily picks: the planner call, the plan run in code, retrieval and taste channels, the composer call, the guards on every sentence |
 | `app/persona.py` | The written profile the assistant reads (`GET /me/taste`) |
+| `app/recap.py` | The monthly recap (`GET /me/recap`): the events a user went to in a month or a year, mapped, timed and counted, with a bird, badges, a percentile and next month's goal and picks. No table of its own, no model call |
 | `app/rag.py`, `app/chunking.py` | The RAG index: chunks, embeddings, vector and full-text retrieval |
 | `app/enrich.py`, `app/keywords.py`, `app/tagging.py`, `app/taxonomy.py` | Classification: rules, the model's taxonomy slugs and keywords, admin overrides |
 | `app/llm.py` | The client for llm-service (OpenAI-compatible) |
@@ -76,6 +77,7 @@ is the step-by-step setup (free for a demo: a Gmail sender and Meta's test numbe
 | `app/whatsapp.py`, `app/reminders.py` | WhatsApp: the webhook, linking a phone, the chatbot (the same assistant as Chat), RSVP reminders |
 | `app/notify.py`, `app/actions.py` | Signed email links and the send log; decisions shared by the website, the email and WhatsApp |
 | `dev/fake_whatsapp.py` | A pretend phone and Meta API at http://localhost:8003, for trying WhatsApp with no account |
+| `dev/seed_recap_demo.py` | A demo student with last month's history (16 events, three friends, nine classmates to be compared with), so the recap has something to show; `--remove` deletes it all |
 | `alembic/versions/` | One migration per schema change, applied when the container starts |
 | `tests/` | Unit and integration tests (below) |
 | `eval/` | Measured quality: the classifier, retrieval (`RETRIEVAL_REPORT.md`) and the assistant's live check |

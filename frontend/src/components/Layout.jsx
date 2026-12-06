@@ -11,7 +11,7 @@
 // text field has focus, when the phone's keyboard needs the room.
 //
 // The right end of the top bar is one Settings menu: who is signed in, the theme, the
-// profile, the quiz again, the admin pages for admins, sign out. Just left of it is a
+// profile, the recap, the quiz again, the admin pages for admins, sign out. Just left of it is a
 // slot where the daily picks' pill docks (DailyPicksGate), so it never covers a page;
 // the pop-up itself and Back to top float over every page.
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -26,8 +26,8 @@ import { DailyPicksGate } from './DailyPicks.jsx'
 import Dropdown from './Dropdown.jsx'
 import Segmented from './Segmented.jsx'
 import {
-  BookmarkIcon, ChatIcon, CompassIcon, GearIcon, GridIcon, LogOutIcon, MoonIcon, PeopleIcon, ResetIcon, SlidersIcon, SunIcon,
-  UserIcon,
+  BookmarkIcon, ChatIcon, CompassIcon, GearIcon, GridIcon, LogOutIcon, MoonIcon, PeopleIcon, ResetIcon, SlidersIcon, SparkleIcon,
+  SunIcon, UserIcon,
 } from './icons.jsx'
 import '../styles/shell.css'
 
@@ -160,6 +160,11 @@ function SettingsMenu({ session, signOut, current }) {
             <UserIcon size={15} />
             Profile
           </Link>
+          {/* The month (or year) of events they went to, Wrapped-style (pages/Recap.jsx). */}
+          <Link to="/recap" className="menu-item" onClick={close} viewTransition>
+            <SparkleIcon size={15} />
+            Your recap
+          </Link>
           {/* The quiz again, prefilled from the saved answers; Finish comes back here. */}
           <Link to="/welcome" state={{ from: here }} className="menu-item" onClick={close}>
             <ResetIcon size={15} />
@@ -197,7 +202,7 @@ export default function Layout() {
   const phone = useMediaQuery(PHONE_QUERY)
   useTypingFlag()
   // Pages reached from Settings light its button instead of a tab.
-  const inSettings = pathname === '/profile' || pathname.startsWith('/manage')
+  const inSettings = pathname === '/profile' || pathname === '/recap' || pathname.startsWith('/manage')
   // Where the picks' pill docks: known once the top bar is in the page.
   const [pillSlot, setPillSlot] = useState(null)
 

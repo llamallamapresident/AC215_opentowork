@@ -207,6 +207,30 @@ row opens the event panel over the page (`?event=`), reports implicit signals as
 `list` surface, and follows decisions made anywhere (the event bus). Empty, it says how to
 save things, with Discover, Catalog and Chat a tap away.
 
+## Recap
+
+`/recap` (`pages/Recap.jsx`, `src/recap.js`, `components/recap/`, `styles/recap.css`) is the
+user's month on Yardbird, the way a music app does a year in review (`GET /me/recap`).
+"Went" is an I'll go on an event that has started: Yardbird has no check-in. It opens on
+the last finished month; the picker (`?period=2026-11`, or `2026` for the year) offers every
+month since the user joined, then the years. **Play your story** (or `?play=1`) runs it as
+a story (`RecapStory.jsx`, on Modal's fullscreen-mobile variant: a 9:16 card on wide
+screens, the whole screen on phones), up to eleven slides with progress bars: the cover,
+the count with the percentile, from screen to calendar (seen, hearted, went), the map, the
+topics, the clock and the week, the calendar, friends, the bird, the badges, and "Beat
+November in December" with three picks from the feed. A tap on the right two thirds goes
+on, on the left third back; holding pauses; ←, → and Space work too. The map
+(`JourneyMap.jsx`, Leaflet) flies the path from event to event in the order they happened:
+each hop a curved line drawn with the Web Animations API, each pin popping up as the line
+reaches it. The report below lays out the same things as cards: the numbers, the map (with
+Replay), topics, the 24-hour clock and the weekdays, the month's calendar heatmap (or the
+year's grid), the bird, friends, the funnel, the badges with their progress rings, every
+event, and next month's goal bar. The charts (`RecapCharts.jsx`) are SVG with a table for
+screen readers, and one emphasis color (`--recap-mark`) marks the thing to look at. The
+story and the report's top card are dark in both themes. For a week after a month ends,
+until it is opened, Saved shows "Your November recap is ready" (`recap.recapIsNew`);
+Settings always has "Your recap".
+
 ## Catalog
 
 `/catalog` lists every upcoming event by day (Date, the default) or by match (For you:
@@ -337,6 +361,8 @@ src/
   filters.js          Catalog's filters and orders (pure functions)
   chat.js             Chat's rules: the request, plan chips, the dropped-constraints line,
                       the More rows, the conversation in sessionStorage (pure functions)
+  recap.js            the recap's rules: the story's slides, its words, the clock, the
+                      calendars, the flight path (pure functions over GET /me/recap)
   picks.js            the daily pop-up's rules: when it may open, what this browser
                       remembers (the day, the first visit), which picks are still open
   profile.js          the questionnaire's vocabulary, form rules and draft, the taste words,
@@ -351,7 +377,7 @@ src/
   styles.css          tokens (both themes, category colors, bar heights, the z-index
                       ladder) and shared primitives (buttons, chips, badges, state pills)
   styles/             one stylesheet per area with its own class prefix (shell, social,
-                      saved, catalog, map, chat, promo, profile, discover)
+                      saved, catalog, map, chat, promo, profile, discover, recap)
   *.test.js           Vitest
   components/         Layout (top bar, tab bar, Settings), Modal (center, sheet,
                       fullscreen-mobile), Segmented, Avatar, FriendsGoing, BrandMark,
@@ -361,8 +387,10 @@ src/
   components/catalog/ Catalog's toolbar (FilterBar, WhenMenu, QuickChips, ActiveChips), the
                       filter sheet, the multi-day strip, the map view (CatalogMap, PlaceList)
   components/chat/    Chat's answer block, cards and composer
+  components/recap/   the recap's story (RecapStory), charts (RecapCharts) and flight map
+                      (JourneyMap)
   pages/              Login, Register, Onboarding, Discover, Catalog, Social, Chat, Saved,
-                      Profile
+                      Recap, Profile
   pages/admin/        Events, EventDetail, NewEvent, Sources, Users; eventFields.js (the form's rules)
 Dockerfile            Node builds the bundle, nginx serves it
 nginx.conf            fallback to index.html for app routes, caching headers

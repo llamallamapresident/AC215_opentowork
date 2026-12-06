@@ -17,6 +17,9 @@
 // made in the panel, the deck, Chat or the daily picks shows here at once (eventBus.js).
 // The logic that does not need React is in saved.js; the day groups and each row's line
 // are Social's (social.js).
+//
+// The header also leads to the recap (/recap), the look back at what the user went to:
+// in the first week of a month, until it is opened, it says last month's is ready.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api from '../api.js'
@@ -39,6 +42,7 @@ import {
   savedFilter,
   settleSaved,
 } from '../saved.js'
+import { readSeen, recapIsNew } from '../recap.js'
 import { useCardSignals } from '../signals.js'
 import { planDays, planLine, planWhen } from '../social.js'
 import Dropdown from '../components/Dropdown.jsx'
@@ -47,11 +51,26 @@ import FriendsGoing from '../components/FriendsGoing.jsx'
 import Segmented from '../components/Segmented.jsx'
 import Thumbnail from '../components/Thumbnail.jsx'
 import {
-  BookmarkIcon, ChatIcon, CheckIcon, ChevronIcon, ChevronRightIcon, CloseIcon, CompassIcon, GridIcon, HeartIcon, StarIcon,
-  UndoIcon,
+  BookmarkIcon, ChatIcon, CheckIcon, ChevronIcon, ChevronRightIcon, CloseIcon, CompassIcon, GridIcon, HeartIcon, SparkleIcon,
+  StarIcon, UndoIcon,
 } from '../components/icons.jsx'
 import '../styles/social.css' // the day headings, empty states and shimmer Saved shares with Social
 import '../styles/saved.css'
+
+/** The way to the recap: "Your November recap is ready" with a New mark in the first week
+ *  of a month until it is opened, where it plays the story on arrival; "Your recap" after. */
+function RecapLink() {
+  const now = new Date()
+  const fresh = recapIsNew(now, readSeen())
+  const month = new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleString('en-US', { month: 'long' })
+  return (
+    <Link to={fresh ? '/recap?play=1' : '/recap'} className={`saved-recap${fresh ? ' saved-recap-new' : ''}`} viewTransition>
+      <SparkleIcon size={14} />
+      {fresh ? `Your ${month} recap is ready` : 'Your recap'}
+      {fresh && <span className="saved-recap-badge">New</span>}
+    </Link>
+  )
+}
 
 // --- What the page remembers between visits --------------------------------------------
 
@@ -472,6 +491,7 @@ export default function Saved() {
           <h1>Saved</h1>
           <p className="subtitle">Your plans, and the events you ♥.</p>
         </div>
+        <RecapLink />
       </div>
 
       {next && <NextUp event={next} href={eventHref(next.id)} now={now} />}
