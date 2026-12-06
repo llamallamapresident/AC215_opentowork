@@ -576,3 +576,108 @@ def test_non_object_body_is_rejected(stub_client):
 
 def _usage():
     return {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+
+
+# --------------------------------------------------------------------------
+# Web search (Google Search grounding)
+# --------------------------------------------------------------------------
+
+def _searching_client(monkeypatch, tmp_path=None):
+    """A proxy-mode client whose upstream.chat records the kwargs it was given."""
+    env = {"UPSTREAM_BASE_URL": "https://example.com/v1beta", "UPSTREAM_API_KEY": "k"}
+    if tmp_path is not None:
+        env["LLM_CACHE_DIR"] = str(tmp_path)
+    client, main = build_client(monkeypatch, **env)
+    seen = []
+
+    def capture(messages, **kwargs):
+        seen.append(kwargs)
+        return "a plain answer", _usage()
+
+    monkeypatch.setattr(main.upstream, "chat", capture)
+    return client, seen
+
+
+PROSE_REQUEST = {"model": "test-model", "messages": [{"role": "user", "content": "what is on?"}]}
+
+
+def test_a_request_without_tools_does_not_search(monkeypatch):
+    client, seen = _searching_client(monkeypatch)
+
+    client.post("/v1/chat/completions", json=PROSE_REQUEST)
+
+    assert seen[0]["search"] is False
+    assert seen[0]["exclude_domains"] is None
+
+
+def test_the_web_search_tool_turns_grounding_on(monkeypatch):
+    client, seen = _searching_client(monkeypatch)
+
+    response = client.post(
+        "/v1/chat/completions",
+        json={**PROSE_REQUEST, "tools": [{"type": "web_search"}]},
+    )
+
+    assert response.status_code == 200
+    assert seen[0]["search"] is True
+
+
+def test_excluded_domains_are_passed_through_lowercased(monkeypatch):
+    client, seen = _searching_client(monkeypatch)
+
+    client.post(
+        "/v1/chat/completions",
+        json={**PROSE_REQUEST,
+              "tools": [{"type": "web_search", "exclude_domains": ["News.Harvard.EDU", " "]}]},
+    )
+
+    assert seen[0]["exclude_domains"] == ["news.harvard.edu"]
+
+
+def test_function_calling_is_refused_rather_than_ignored(monkeypatch):
+    """There is no tool-execution loop here: a caller that sent functions and
+    got prose back would be silently wrong."""
+    client, _ = _searching_client(monkeypatch)
+
+    response = client.post(
+        "/v1/chat/completions",
+        json={**PROSE_REQUEST,
+              "tools": [{"type": "function", "function": {"name": "get_weather"}}]},
+    )
+
+    assert response.status_code == 400
+    assert "web_search" in json.dumps(response.json())
+
+
+def test_a_grounded_answer_is_not_cached(monkeypatch, tmp_path):
+    """Search results go stale, and a caller searching twice means to search twice."""
+    client, seen = _searching_client(monkeypatch, tmp_path)
+    grounded = {**PROSE_REQUEST, "tools": [{"type": "web_search"}]}
+
+    first = client.post("/v1/chat/completions", json=grounded)
+    second = client.post("/v1/chat/completions", json=grounded)
+
+    assert len(seen) == 2, "the second grounded call must reach the model"
+    for response in (first, second):
+        assert response.headers.get("X-Yardbird-Cache") != "hit"
+
+
+def test_an_ungrounded_answer_is_still_cached(monkeypatch, tmp_path):
+    """The cache the rest of the repo relies on must keep working."""
+    client, seen = _searching_client(monkeypatch, tmp_path)
+
+    client.post("/v1/chat/completions", json=PROSE_REQUEST)
+    second = client.post("/v1/chat/completions", json=PROSE_REQUEST)
+
+    assert len(seen) == 1, "the second identical call should be replayed"
+    assert second.headers.get("X-Yardbird-Cache") == "hit"
+
+
+def test_stub_mode_answers_a_grounded_request(stub_client):
+    """Compose runs in stub mode without credentials; it must not break there."""
+    response = stub_client.post(
+        "/v1/chat/completions",
+        json={**PROSE_REQUEST, "tools": [{"type": "web_search"}]},
+    )
+
+    assert response.status_code == 200

@@ -490,3 +490,109 @@ def test_vertex_embeds_in_parallel_and_keeps_the_order(monkeypatch):
                                 model="gemini-embedding-2", dimensions=768, concurrency=4)
     assert vectors == [[float(ord(c))] for c in "abcdef"]
     assert peak[0] > 1
+
+
+# --------------------------------------------------------------------------
+# Google Search grounding
+# --------------------------------------------------------------------------
+
+def test_no_tools_are_sent_unless_search_is_asked_for(monkeypatch):
+    """Every existing caller must keep sending exactly the body it sent before."""
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "Hello"}],
+        base_url="https://example.com/v1beta",
+        api_key="k",
+        model="m",
+    )
+
+    assert "tools" not in record[0]["body"]
+
+
+def test_vertex_spells_the_search_tool_in_camel_case(monkeypatch):
+    monkeypatch.setattr(upstream, "_google_token", lambda: "tok")
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "Hello"}],
+        base_url=VERTEX,
+        api_key=None,
+        model="m",
+        search=True,
+    )
+
+    assert record[0]["body"]["tools"] == [{"googleSearch": {}}]
+
+
+def test_ai_studio_spells_the_search_tool_in_snake_case(monkeypatch):
+    """The two upstreams disagree on the name; the caller passes a flag, not a tool."""
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "Hello"}],
+        base_url="https://generativelanguage.googleapis.com/v1beta",
+        api_key="k",
+        model="m",
+        search=True,
+    )
+
+    assert record[0]["body"]["tools"] == [{"google_search": {}}]
+
+
+def test_excluded_domains_reach_vertex(monkeypatch):
+    monkeypatch.setattr(upstream, "_google_token", lambda: "tok")
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "Hello"}],
+        base_url=VERTEX,
+        api_key=None,
+        model="m",
+        search=True,
+        exclude_domains=["news.harvard.edu", "www.trumba.com"],
+    )
+
+    assert record[0]["body"]["tools"] == [
+        {"googleSearch": {"excludeDomains": ["news.harvard.edu", "www.trumba.com"]}}
+    ]
+
+
+def test_excluded_domains_are_dropped_on_ai_studio(monkeypatch):
+    """AI Studio has no such option; sending it would be rejected outright."""
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload())])
+
+    upstream.chat(
+        [{"role": "user", "content": "Hello"}],
+        base_url="https://generativelanguage.googleapis.com/v1beta",
+        api_key="k",
+        model="m",
+        search=True,
+        exclude_domains=["news.harvard.edu"],
+    )
+
+    assert record[0]["body"]["tools"] == [{"google_search": {}}]
+
+
+def test_search_and_a_response_schema_travel_together(monkeypatch):
+    """Grounded structured output: one call, tools beside generationConfig.
+
+    This combination was silently dropped by Gemini until October 2026
+    (google-gemini/cookbook#1274). The adapter sends both; whether the model
+    honours both is verified against a live model, not here.
+    """
+    monkeypatch.setattr(upstream, "_google_token", lambda: "tok")
+    record = patch_httpx(monkeypatch, [FakeResponse(chat_payload('{"ok": true}'))])
+
+    upstream.chat(
+        [{"role": "user", "content": "Hello"}],
+        base_url=VERTEX,
+        api_key=None,
+        model="m",
+        response_schema={"type": "object"},
+        search=True,
+    )
+
+    body = record[0]["body"]
+    assert body["tools"] == [{"googleSearch": {}}]
+    assert body["generationConfig"]["responseMimeType"] == "application/json"

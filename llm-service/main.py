@@ -191,6 +191,7 @@ async def chat_completions(request: Request, authorization: str | None = Header(
     wants_json = requested_schema is not None or _wants_json_object(
         body.get("response_format")
     )
+    search, exclude_domains = _requested_search(body.get("tools"))
     model = body.get("model") or config.chat_model
 
     if not config.chat_is_live:
@@ -222,8 +223,11 @@ async def chat_completions(request: Request, authorization: str | None = Header(
 
     # A request the model already answered is replayed from the local cache:
     # same messages, schema, settings and model, same reply, no call, no cost.
+    # A grounded request is never cached: its answer is whatever the web said at
+    # the time, so replaying one would hand a caller yesterday's search for ever
+    # -- and a caller searching twice means to search twice.
     cache_key = None
-    if response_cache.enabled:
+    if response_cache.enabled and not search:
         cache_key = response_cache.key(
             "chat", model, messages, requested_schema, wants_json, body.get("temperature"),
             body.get("max_tokens") or body.get("max_completion_tokens"), config.thinking_level,
@@ -248,6 +252,8 @@ async def chat_completions(request: Request, authorization: str | None = Header(
                 api_key=config.chat_api_key,
                 model=model,
                 response_schema=upstream_schema,
+                search=search,
+                exclude_domains=exclude_domains,
                 thinking_level=config.thinking_level,
                 temperature=body.get("temperature"),
                 max_output_tokens=body.get("max_tokens") or body.get("max_completion_tokens"),
@@ -300,6 +306,36 @@ async def chat_completions(request: Request, authorization: str | None = Header(
             "errors": last_errors[:10],
         },
     )
+
+
+def _requested_search(tools) -> tuple[bool, list[str] | None]:
+    """Read an OpenAI-shaped `tools` list: web search, and nothing else.
+
+    Only [{"type": "web_search"}] is accepted, with an optional
+    "exclude_domains". Function calling is refused rather than ignored: this
+    gateway has no tool-execution loop, so a caller that sent functions and got
+    a plain answer back would be silently wrong. Google Search grounding is the
+    one tool the model runs on its own, upstream, which is why it fits here.
+    """
+    if tools is None:
+        return False, None
+    if not isinstance(tools, list) or not tools:
+        raise HTTPException(status_code=400, detail="tools must be a non-empty list")
+    if len(tools) > 1:
+        raise HTTPException(status_code=400, detail="only one tool is supported: web_search")
+    tool = tools[0]
+    if not isinstance(tool, dict) or tool.get("type") != "web_search":
+        raise HTTPException(
+            status_code=400,
+            detail='the only supported tool is {"type": "web_search"}; '
+                   "this gateway does not run function calls",
+        )
+    excluded = tool.get("exclude_domains")
+    if excluded is not None:
+        if not isinstance(excluded, list) or not all(isinstance(d, str) for d in excluded):
+            raise HTTPException(status_code=400, detail="exclude_domains must be a list of strings")
+        excluded = [d.strip().lower() for d in excluded if d.strip()] or None
+    return True, excluded
 
 
 def _requested_schema(response_format) -> dict | None:
