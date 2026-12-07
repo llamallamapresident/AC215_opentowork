@@ -40,6 +40,21 @@ def is_vertex(base_url: str | None) -> bool:
     return bool(base_url) and VERTEX_HOST in base_url
 
 
+def _search_tool(base_url: str | None, exclude_domains: list[str] | None) -> dict:
+    """The Google Search grounding tool, spelled for this upstream.
+
+    Vertex's REST body is camelCase (googleSearch, next to generationConfig);
+    AI Studio's is snake_case (google_search). excludeDomains is Vertex's alone,
+    so on AI Studio the list is dropped rather than sent and rejected.
+    """
+    if not is_vertex(base_url):
+        return {"google_search": {}}
+    options: dict = {}
+    if exclude_domains:
+        options["excludeDomains"] = list(exclude_domains)
+    return {"googleSearch": options}
+
+
 class UpstreamError(RuntimeError):
     """An upstream call failed in a way the caller should surface, not retry."""
 
@@ -59,10 +74,23 @@ def chat(
     thinking_level: str = "MINIMAL",
     temperature: float | None = None,
     max_output_tokens: int | None = None,
+    search: bool = False,
+    exclude_domains: list[str] | None = None,
     timeout: float = 60.0,
     max_attempts: int = 3,
 ) -> tuple[str, dict]:
-    """Return (response text, OpenAI-shaped usage dict)."""
+    """Return (response text, OpenAI-shaped usage dict).
+
+    `search` turns on Grounding with Google Search: the model issues its own web
+    searches and answers from what it reads. The tool's name differs by upstream
+    -- Vertex spells it googleSearch, AI Studio google_search -- so callers pass
+    a flag and the adapter builds the right object, the same way the rest of
+    this module hides the two APIs behind one shape.
+
+    `exclude_domains` is Vertex-only and is dropped on AI Studio: hosts the
+    search must not return, so a caller that already knows a site can ask for
+    what it does not have yet.
+    """
     contents, system_instruction = _to_gemini_messages(messages)
 
     generation_config: dict = {}
@@ -81,6 +109,8 @@ def chat(
         body["systemInstruction"] = system_instruction
     if generation_config:
         body["generationConfig"] = generation_config
+    if search:
+        body["tools"] = [_search_tool(base_url, exclude_domains)]
 
     payload = _post(
         f"{base_url.rstrip('/')}/models/{model}:generateContent",

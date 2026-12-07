@@ -1,0 +1,28 @@
+name: browser
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The same uv version the Dockerfiles pin, installing from the same lockfile.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.9"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        working-directory: browser
+        run: uv sync --frozen
+
+      # A fake gateway and a fake web: no network, no key.
+      - name: Run tests
+        working-directory: browser
+        run: uv run pytest -q

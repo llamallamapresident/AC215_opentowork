@@ -1,0 +1,47 @@
+"""Nothing the model invented reaches the buffer."""
+import verify
+from conftest import candidate
+
+OK = (200, "text/html", "<html>" + "upcoming events " * 60 + "</html>")
+
+
+def test_a_live_page_is_kept(web):
+    kept, dropped = verify.verify_all([candidate("https://real.edu/events")], client=web())
+    assert len(kept) == 1 and dropped == []
+
+
+def test_an_invented_host_is_dropped(web):
+    """The whole defence against a hallucinated URL: fetch it."""
+    import httpx
+
+    def refuse(request):
+        raise httpx.ConnectError("no such host")
+
+    client = httpx.Client(transport=httpx.MockTransport(refuse))
+    kept, dropped = verify.verify_all([candidate("https://invented.edu/events")], client=client)
+
+    assert kept == []
+    assert "could not be fetched" in dropped[0]["dropped_because"]
+
+
+def test_a_404_is_dropped(web):
+    client = web({"gone.edu": (404, "text/html", "not found")})
+    kept, dropped = verify.verify_all([candidate("https://gone.edu/events")], client=client)
+    assert kept == [] and "404" in dropped[0]["dropped_because"]
+
+
+def test_a_pdf_is_not_a_listing_page(web):
+    client = web({"files.edu": (200, "application/pdf", "%PDF-1.4")})
+    kept, dropped = verify.verify_all([candidate("https://files.edu/events.pdf")], client=client)
+    assert kept == [] and "not a web page" in dropped[0]["dropped_because"]
+
+
+def test_a_login_wall_is_dropped(web):
+    client = web({"portal.edu": (200, "text/html", "<html>Please sign in to continue" + "x" * 600)})
+    kept, dropped = verify.verify_all([candidate("https://portal.edu/events")], client=client)
+    assert kept == [] and "closed to us" in dropped[0]["dropped_because"]
+
+
+def test_a_url_that_is_not_a_url_never_leaves_the_process(web):
+    kept, dropped = verify.verify_all([candidate("not a url at all")], client=web())
+    assert kept == [] and dropped[0]["dropped_because"] == "not an http(s) URL"

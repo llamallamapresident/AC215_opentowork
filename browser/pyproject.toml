@@ -1,0 +1,22 @@
+# The browser's dependencies, managed with uv (https://docs.astral.sh/uv/).
+#
+#   uv sync                     create .venv with everything, dev tools included
+#   uv sync --no-dev            what the Docker image installs
+#   uv run python main.py --brief "Boston, MA"      fill the buffer
+#   uv run python main.py --pending                 what is waiting for review
+#   uv run pytest -q            a fake gateway and saved pages; no network
+#   uv lock                     after editing the lists below; commit uv.lock
+[project]
+name = "yardbird-browser"
+version = "0.1.0"
+description = "Finds event-listing sources anywhere on the web, for a person to accept or reject"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
