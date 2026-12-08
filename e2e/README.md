@@ -54,7 +54,7 @@ worth keeping.
 |---|---|
 | `tests/api.spec.js` | The API over HTTP: health and the auth guard; ingest → feed → RSVP → plans; the assistant answering with the asked-about event; bad input refused with a 4xx |
 | `tests/user-flows.spec.js` | The browser: sign up → skip the quiz → Discover → Catalog search → I'll go → Saved; Chat answering with event cards; a wrong password showing an error |
-| `tests/onboarding.spec.js` | The quiz at `/welcome`: answer all four steps, then check the answers in `GET /me/profile`, the account onboarded for good, the feed explaining a card with "You asked for", and `/profile` showing the picks; a reload half-way keeps the answers, and Skip saves what was picked |
+| `tests/onboarding.spec.js` | The quiz at `/welcome`: answer both steps, then check the answers in `GET /me/profile`, the account onboarded for good, the feed explaining a card with "You asked for", and `/profile` showing the picks; a reload half-way keeps the answers, and Skip saves what was picked |
 | `tests/helpers.js` | Unique words, events posted through ingest, accounts registered through the API |
 | `playwright.config.js` | Two projects (Desktop Chrome, Pixel 7), reporters (list, HTML, JUnit), traces on failure |
 | `compose.e2e.yml`, `stack.js`, `global-setup.js` | The throwaway stack, and the check that the tests point at it |

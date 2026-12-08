@@ -1,5 +1,5 @@
-// The questionnaire's pickers, shared by the onboarding wizard (/welcome, one step at a
-// time: QUIZ_STEPS) and the profile page (/profile, all at once: PreferencesForm). Each
+// The questionnaire's pickers, shared by the onboarding wizard (/welcome, two short steps:
+// QUIZ_STEPS) and the profile page (/profile, every choice at once: PreferencesForm). Each
 // takes the form (profile.js emptyProfile's shape) and a setter that accepts an updater
 // function, and owns one part of it.
 //
@@ -283,9 +283,8 @@ export function AudiencePicker({ form, setForm, headingId }) {
 }
 
 /** The six categories as cards, each with its picture, name and what it covers. A tap
- *  puts it in More of, which also opens its subcategories (SubcategoryGroups). On a
- *  phone those open below all six cards, out of sight, so a picked card says where its
- *  choices went instead of repeating what it covers. */
+ *  puts it in More of. The quiz's first step; the specific kinds under each one are
+ *  /profile's (SubcategoryGroups), so a card opens nothing. */
 export function CategoryCards({ form, setForm }) {
   const full = isFull(form, 'categories')
   return (
@@ -308,9 +307,7 @@ export function CategoryCards({ form, setForm }) {
             </span>
             <span className="prof-card-body">
               <span className="prof-card-title">{category.label}</span>
-              <span className={`prof-card-desc${on ? ' prof-card-next' : ''}`}>
-                {blocked ? 'In your Less of list' : on ? <>More specific picks below <span aria-hidden="true">↓</span></> : CATEGORY_BLURBS[category.slug]}
-              </span>
+              <span className="prof-card-desc">{blocked ? 'In your Less of list' : CATEGORY_BLURBS[category.slug]}</span>
             </span>
             <span className="prof-card-check" aria-hidden="true">
               {on && <CheckIcon size={14} />}
@@ -452,6 +449,13 @@ export function OtherPicks({ form, setForm }) {
 }
 
 // --- The quiz, one step at a time -------------------------------------------------------------
+//
+// Two short screens of taps (2026-12-08, after students said the four-step quiz was too
+// long): who you are and what you're into, then when and how you like to go. The finer
+// choices (specific kinds under each category, anything to see less of, schools and
+// offices) stay on /profile, and the deck learns them anyway: a ✕ is a "less of", and a
+// heart counts toward the event's school (ranking's `source:<id>` term). A retake keeps
+// any such picks the profile already holds, since the form carries every field.
 
 function InterestsStep({ form, setForm }) {
   const audienceId = useId()
@@ -466,7 +470,6 @@ function InterestsStep({ form, setForm }) {
       <div className="prof-block">
         <h2 className="prof-subhead">Kinds of events</h2>
         <CategoryCards form={form} setForm={setForm} />
-        <SubcategoryGroups form={form} setForm={setForm} side="more" />
       </div>
     </>
   )
@@ -483,55 +486,17 @@ function TimingStep({ form, setForm }) {
         <h2 className="prof-subhead">How</h2>
         <TagCards form={form} setForm={setForm} options={FORMAT} label="How" />
       </div>
-    </>
-  )
-}
-
-function SkipStep({ form, setForm }) {
-  return (
-    <>
-      <div className="prof-block">
-        <SideHeading side="less" as="h2">
-          Kinds of events
-        </SideHeading>
-        <CategoryChips form={form} setForm={setForm} side="less" />
-        <SubcategoryGroups form={form} setForm={setForm} side="less" />
-      </div>
-      <div className="prof-block">
-        <SideHeading side="less" as="h2">
-          Hassles
-        </SideHeading>
-        <TagChips form={form} setForm={setForm} side="less" options={HURDLES} label="Less of: hassles" />
-      </div>
-    </>
-  )
-}
-
-function SourcesStep({ form, setForm }) {
-  return (
-    <>
-      <div className="prof-block">
-        <SideHeading side="more" as="h2">
-          Organizers
-        </SideHeading>
-        <SourceChips form={form} setForm={setForm} side="more" />
-      </div>
-      <div className="prof-block">
-        <SideHeading side="less" as="h2">
-          Organizers
-        </SideHeading>
-        <SourceChips form={form} setForm={setForm} side="less" />
-      </div>
+      <p className="prof-note prof-quiz-later">
+        Want to follow a school or see less of something? You can do that on your profile any time.
+      </p>
     </>
   )
 }
 
 /** The quiz's questions, in order. The wizard shows one at a time. */
 export const QUIZ_STEPS = [
-  { key: 'interests', title: 'What are you into?', hint: 'Pick as many as you like. Each kind opens up more specific choices.', Fields: InterestsStep },
-  { key: 'timing', title: 'When do you like to go?', hint: "Pick any that suit you, and we'll lean your feed toward them.", Fields: TimingStep },
-  { key: 'skip', title: "Anything you'd rather skip?", hint: "We'll show these less often. Nothing is hidden.", Fields: SkipStep },
-  { key: 'sources', title: 'Whose events?', hint: "Picks boost these in your feed; they don't hide others.", Fields: SourcesStep },
+  { key: 'interests', title: 'What are you into?', hint: 'Tap any that fit. You can fine-tune later.', Fields: InterestsStep },
+  { key: 'timing', title: 'When do you like to go?', hint: "Tap any that suit you, and we'll lean your feed toward them.", Fields: TimingStep },
 ]
 
 // --- The profile page: everything at once -----------------------------------------------------

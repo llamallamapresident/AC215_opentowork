@@ -128,7 +128,6 @@
 .prof-card-title { font-size: 15px; font-weight: 600; line-height: 1.25; }
 .prof-card-desc { font-size: 13px; line-height: 1.35; color: var(--muted); }
 /* A picked category card: where its subcategories went. */
-.prof-card-desc.prof-card-next { color: var(--text); font-weight: 500; }
 .prof-card-check {
   position: absolute; top: 10px; right: 10px; display: grid; place-items: center;
   width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border); color: var(--bg);
@@ -171,6 +170,8 @@
 .prof-eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .prof-quiz-title { margin: 0 0 6px; font-size: 30px; line-height: 1.2; letter-spacing: -0.01em; }
 .prof-quiz-hint { margin: 0 0 28px; font-size: 16px; color: var(--muted); }
+/* Where the choices the quiz no longer asks about went. */
+.prof-quiz-later { margin: 24px 0 0; }
 .prof-quiz-forward { animation: prof-step-forward 340ms var(--ease) both; }
 .prof-quiz-back { animation: prof-step-back 340ms var(--ease) both; }
 @keyframes prof-step-forward { from { opacity: 0; transform: translateX(24px); } }

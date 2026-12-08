@@ -17,7 +17,7 @@ and a query parameter for the detail panel. Everything except sign in needs a to
 | Route | Screen | What it shows |
 |---|---|---|
 | `/login`, `/register` | Sign in | Centered card: email, password (and a username to register), one button, link to the other form. After signing in, back to the page that asked for it, query and hash included. |
-| `/welcome` | Questionnaire | A new account's first stop, full screen: four steps of stated preferences, each kind as More of and Less of (`pages/Onboarding.jsx`). |
+| `/welcome` | Questionnaire | A new account's first stop, full screen: two short steps of taps, what you're into and when you go (`pages/Onboarding.jsx`). |
 | `/` | Discover | The swipe deck, one event at a time, in Pecking Order's order (`pages/Discover.jsx`). |
 | `/catalog` | Catalog | Every upcoming event as a list by day, or ranked "For you"; `?view=map` shows the same filtered events on a map (`pages/Catalog.jsx`). |
 | `/social` | Social | Friends' plans (the events friends are going to, by day, with the user's own state where they saved one too) and, with `?tab=friends`, Friends: search, requests, the friends themselves (section 10). |
@@ -638,14 +638,15 @@ and a guard against leaving unsaved; at 760px and under each kind shows its More
 Less of list behind a switch that counts both sides), the username, and "Retake the
 quiz". The preferences and the account appear once the taste area has loaded or failed,
 or after 1.5 s, so nothing shifts under the reader. The
-questionnaire (`/welcome`, `pages/Onboarding.jsx`) asks four things: what you're into
-(category cards that open their subcategories, and "I'm a…"), when you like to go, what
-you'd rather skip, and whose events. Every kind has a More of and a Less of list of plain
-chips (`components/ProfileForm.jsx`); a chip on in one shows disabled in the other ("In
-your More of list"). On a first run every step has a Skip, and Skip never fails; a
+questionnaire (`/welcome`, `pages/Onboarding.jsx`) is two short screens of taps, nothing
+to type: what you're into (six category cards, and "I'm a…"), then when and how you like
+to go (2026-12-08: students found the four-step version, with subcategories, Less of and
+schools, too long). Those finer choices are `/profile`'s, where every kind has a More of
+and a Less of list of plain chips (`components/ProfileForm.jsx`); a chip on in one shows
+disabled in the other ("In your More of list"). On a first run every step has a Skip, and Skip never fails; a
 retake (from Profile or Settings) has Cancel instead, which saves nothing, and its Finish
 reads "Save my answers". The draft (picks and step) survives a reload (sessionStorage,
 per account and run); a last step with nothing picked says "Nothing picked yet: your feed
 will start with what's popular on campus." and its button reads "See what's popular"
-("Save with no picks" on a retake). "Whose events" leaves out the Gazette, which lists
-other schools' events and is not a taste.
+("Save with no picks" on a retake). The organizer pickers on `/profile` leave out the
+Gazette, which lists other schools' events and is not a taste.

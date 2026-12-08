@@ -1,6 +1,7 @@
 // The onboarding quiz (/welcome): shown once, after the first sign-in, before the feed.
-// Four short steps (ProfileForm QUIZ_STEPS): what you're into (and "I'm a…"), when you
-// like to go, what you'd rather skip, whose events. The answers are the profile
+// Two short steps of taps, nothing to type (ProfileForm QUIZ_STEPS): what you're into (and
+// "I'm a…"), then when and how you like to go. The rest of the profile (specific kinds,
+// what to see less of, schools) is on /profile. The answers are the profile
 // (contracts/profile.schema.json, PUT /me/profile), which the feed reads as stated
 // preferences from the first request on. Saving, or skipping, marks the account
 // onboarded (GET /me), so RequireOnboarded stops sending people here.
