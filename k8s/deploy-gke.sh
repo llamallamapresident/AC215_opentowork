@@ -205,7 +205,7 @@ github-iam)
       --workload-identity-pool "$pool" --project "$PROJECT" >/dev/null 2>&1 ||
     gcloud iam workload-identity-pools providers create-oidc "$provider" --location global \
       --workload-identity-pool "$pool" --project "$PROJECT" \
-      --display-name "GitHub Actions (${GITHUB_REPO})" \
+      --display-name "GitHub Actions (main only)" \
       --issuer-uri "https://token.actions.githubusercontent.com" \
       --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
       --attribute-condition "assertion.repository == '${GITHUB_REPO}' && assertion.ref == 'refs/heads/main'"
