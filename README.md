@@ -20,6 +20,7 @@ Each milestone's deliverables, as submitted, are on their own branch; `main` has
 | 2 · A reproducible, containerized pipeline | `main` | [`docs/milestone2/README.md`](docs/milestone2/README.md) |
 | 3 · Training, the Vertex AI pipeline, deployment on GKE, monitoring | [`milestone3`](https://github.com/llamallamapresident/AC215_opentowork/tree/milestone3) | [`docs/milestone3/README.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone3/docs/milestone3/README.md) |
 | 4 · Design and development: the design document, CI, unit, integration and system tests | [`milestone4`](https://github.com/llamallamapresident/AC215_opentowork/tree/milestone4) | [`docs/milestone4/README.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/docs/milestone4/README.md), [`docs/testing.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/docs/testing.md), [demo](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/docs/milestone4/screenshots/demo.gif) |
+| 5 · Kubernetes with scaling, CI/CD (deploy on merge), the gated ML workflow | `main` | [`docs/milestone5/README.md`](docs/milestone5/README.md): [kubernetes](docs/milestone5/kubernetes.md), [CI/CD](docs/milestone5/cicd.md), [coverage](docs/milestone5/coverage.md), [ML workflow](docs/milestone5/ml-workflow.md) |
 
 ---
 
@@ -157,7 +158,7 @@ is, how to run it, where the code is, configuration, tests, and its container.
 | **e2e** | System tests: the API over HTTP and the website in a real browser, at desktop and phone sizes | none (Playwright on the host, against a throwaway stack) | [`e2e/README.md`](e2e/README.md) | Playwright |
 | **postgres** | Postgres 17 with pgvector | `pgvector/pgvector:pg17`, :5432 | (schema in `backend/alembic/`) | used by the backend's tests |
 | **contracts** | The agreements: event and profile schemas, taxonomy, `openapi.yaml`, fixtures | none | [`contracts/README.md`](contracts/README.md) | `validate_fixtures.py`, Redocly |
-| **k8s** | One manifest per service, CronJobs, the Ingress, `deploy-gke.sh` | the images above, on GKE | [`k8s/README.md`](k8s/README.md) | deployed and checked on GKE (Milestone 3) |
+| **k8s** | One manifest per service, the backend's autoscaler, CronJobs, the Ingress, `deploy-gke.sh` (build, apply, rollout, a domain with HTTPS), the scaling demo's load generator | the images above, on GKE; deployed by `.github/workflows/deploy.yml` on every merge to `main` | [`k8s/README.md`](k8s/README.md) | pytest on the manifests and scripts (`k8s/tests`); deployed and checked on GKE |
 
 ## Working on it
 
@@ -207,7 +208,8 @@ npm run stack:up && npx playwright test && npm run stack:down
 4. **Deployment and operations (done, Milestone 3).** The engagement model trained and gated in a Vertex AI pipeline and tracked in W&B; the app on GKE; structured request logs; a crawler that proposes new sources every two weeks.
 5. **Design and development (done, Milestone 4).** The design document, CI that builds, lints and tests every push, system tests in a real browser, 94% backend coverage, consistent READMEs.
 6. **Notifications (done).** The daily picks by email (opt-in, 7:30 AM New York time, with I'll go, Interested and Not for me buttons) and WhatsApp: the assistant as a chatbot and reminders before events you're going to, run for real on Meta's test number ([`docs/decisions/0010-notifications.md`](docs/decisions/0010-notifications.md), setup in [`docs/notifications-setup.md`](docs/notifications-setup.md)).
-7. **Next.** Deploy on merge and scaling (Milestone 5); crawling beyond Harvard, weighted by location and by how often a source fails; a recommender that adapts faster and explains itself more clearly; a cleaner frontend, starting with the filters; splitting the frontend into smaller modules.
+7. **Deployment, CI/CD and the ML workflow (Milestone 5).** Every merge to `main` tested and deployed to GKE (rolled back if unhealthy), the API autoscaling with load, the engagement model retrained nightly on new data and on Vertex AI when its code changes, deployed only past its gate ([`docs/milestone5/README.md`](docs/milestone5/README.md)).
+8. **Next.** Crawling beyond Harvard, weighted by location and by how often a source fails; a recommender that adapts faster and explains itself more clearly; a cleaner frontend, starting with the filters; splitting the frontend into smaller modules.
 
 ---
 

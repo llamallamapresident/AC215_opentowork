@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **What it is** | Vertex AI pipeline definitions: train, gate and publish the engagement model; the extractor pipeline |
-| **Run it** | `uv run python recommender_pipeline.py submit --bucket <bucket> --service-account <sa>` (`compile` writes the spec only) |
+| **Run it** | `uv run python recommender_pipeline.py submit --bucket <bucket> --service-account <sa>` (`compile` writes the spec only); in CI, `.github/workflows/ml-pipeline.yml` on every change to the ranking that reaches `main` |
 | **Code** | `recommender_pipeline.py`, `extractor_pipeline.py` ([`EXTRACTOR.md`](EXTRACTOR.md)) |
 | **Configuration** | Command-line flags; the one-time setup (bucket, service account, W&B secret) is below |
 | **Tests** | `uv run pytest -q` (the specs compile to the expected graphs; no GCP) |
@@ -26,9 +26,10 @@ simulate and train  ->  evaluate and gate  ->  [gate passed]  ->  publish
 
 Every step runs the same `python -m synth ...` command a laptop does, in the
 synthetic image (`synthetic/Dockerfile`). The workflow is offline: it reads and
-writes nothing the app uses. Production still refits the engagement model nightly
-from real signals (`k8s/58-ranker.yaml`); this pipeline is where a change to the
-ranking is measured against known truth before it ships. Synthetic users check
+writes nothing the app uses. Production refits the engagement model nightly from
+real signals, behind its own held-out gate (`k8s/58-ranker.yaml`); this pipeline is
+where a change to the ranking is measured against known truth before it ships, and
+since Milestone 5 a change that fails it does not ship (`deploy.yml`). Synthetic users check
 the design, not the weights: a fit on simulated behaviour mostly recovers the
 simulator's own assumptions, so the published weights are evidence, never
 loaded by the backend.
@@ -60,6 +61,34 @@ published copy under `gs://<bucket>/synthetic/`.
 Environment overrides: `GCP_PROJECT` (yardbird-ac215), `GCP_REGION`
 (us-central1), `SYNTH_IMAGE` (the image every step runs), `WANDB_API_KEY_SECRET`,
 `WANDB_ENTITY`, `WANDB_PROJECT`. They are read when the spec is compiled.
+
+### The gate's verdict, for CI
+
+The run succeeds whether or not the gate passes (a failed gate only skips publish), so
+`submit` can read the verdict back from the finished run:
+
+```bash
+uv run python recommender_pipeline.py submit --bucket ... --service-account ... --quick \
+    --verdict-out verdict.json --require-pass
+```
+
+Both flags wait for the run. `--verdict-out` writes `{"passed", "pipeline_state", "job",
+"console", "verdict"}`, the last being the evaluate step's checks; `--require-pass` exits
+3 unless the run succeeded and its publish task ran and succeeded (which happens only
+behind `passed == "true"`), failing closed on anything else (`gate_result`,
+`tests/test_gate_result.py`).
+
+## Automated: every change to the ranking
+
+`.github/workflows/ml-pipeline.yml` runs the pipeline at a commit: its tests, the
+synthetic image built and pushed at that commit (`SYNTH_IMAGE`), one quick run waited
+for, the verdict in the run summary, and on a pass the image tagged `:latest`.
+`deploy.yml` calls it whenever a push to `main` touches `recommender/`, `synthetic/` or
+`pipelines/`, and deploys the commit only if it passed; **Actions → ml-pipeline → Run
+workflow** starts one by hand (quick or full). It signs in to Google Cloud through
+Workload Identity Federation as `github-deploy` (`./k8s/deploy-gke.sh github-iam`), which
+may act as `yardbird-pipelines` and use the bucket. The metrics and thresholds:
+[`docs/milestone5/ml-workflow.md`](../docs/milestone5/ml-workflow.md).
 
 ## Build and push the image
 
@@ -110,4 +139,5 @@ Whoever submits needs `roles/iam.serviceAccountUser` on that service account
 Each run is billed to the project (the course credit): a small per-run
 Vertex Pipelines charge plus the steps' compute (one 8-CPU step for the
 simulation, minutes long, and two small ones), and a few MB in the bucket.
-Nothing runs on a schedule; a run happens only when someone submits one.
+Nothing runs on a schedule; a run happens when someone submits one or a change to the
+ranking reaches `main` (a quick run: a few minutes of compute).

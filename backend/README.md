@@ -8,7 +8,7 @@
 | **Run it** | `docker compose up --build` → http://localhost:8000 (docs at `/docs`) · alone: `uv run uvicorn app.main:app --reload` |
 | **Code** | `app/main.py` (routes), `app/db.py` (SQL), `app/ranking.py`, `app/assistant.py`, `app/recap.py`, `app/digest.py`, `app/whatsapp.py`, `alembic/versions/` |
 | **Configuration** | [`.env.example`](.env.example): `DATABASE_URL`, `JWT_SECRET`, `LLM_BASE_URL`, `FRONTEND_ORIGIN` |
-| **Tests** | `uv run pytest` against Postgres, in `yardbird_test` (536 tests) · `uv run pytest --cov` (94%; fails under 50%) |
+| **Tests** | `uv run pytest` against Postgres, in `yardbird_test` (584 tests) · `uv run pytest --cov` (95%; fails under 70%) |
 | **Container** | [`Dockerfile`](Dockerfile), :8000; the same image runs the `enricher`, `embedder`, `ranker`, `digest` and `reminders` jobs |
 
 Yardbird's API: a FastAPI service that owns the database. It takes events from the
@@ -47,7 +47,9 @@ The batch jobs (compose one-shots after the extractor; CronJobs on GKE):
 ```bash
 uv run python -m app.enrich               # classify new or changed events into the taxonomy (+ keywords)
 uv run python -m app.rag                  # chunk and embed events into pgvector (the RAG index)
-uv run python -m app.ranking --offline    # nightly: refit the engagement model, rebuild taste totals
+uv run python -m app.ranking --offline    # nightly: retrain the engagement model (gated), rebuild taste totals
+uv run python -m app.ranking --models     # the engagement model registry: every fit, deployed or rejected
+uv run python -m app.ranking --rollback   # put back the previous deployed model
 uv run python -m app.tagging --all        # recompute the rule tags (time of day, weekend, ...)
 uv run python -m app.digest --dry-run --out /tmp/digests   # render the daily email, send nothing
 uv run python -m app.reminders            # WhatsApp reminders due now (only purges without WHATSAPP_*)
@@ -110,7 +112,7 @@ the embedder writes nothing, and `/ask` answers by word match with `status: no_m
 docker compose up -d postgres             # the tests need a real Postgres with pgvector
 cd backend && uv sync
 uv run pytest                             # 536 tests, in yardbird_test (made and migrated for you)
-uv run pytest --cov                       # with coverage of app/ (94%); fails under 50%
+uv run pytest --cov                       # with coverage of app/ (95%); fails under 70%
 uv run pytest tests/test_assistant.py -q  # one area
 ```
 
