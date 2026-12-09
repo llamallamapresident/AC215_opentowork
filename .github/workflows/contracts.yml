@@ -2,7 +2,10 @@ name: contracts
 
 on:
   push:
+    # On main these run inside deploy.yml instead, which deploys only once they pass.
+    branches-ignore: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   validate:

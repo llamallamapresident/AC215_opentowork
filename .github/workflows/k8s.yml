@@ -1,0 +1,28 @@
+name: k8s
+
+# The deployment's own checks, without a cluster: every manifest parses and lives in the
+# namespace, every container requests CPU and memory, images are ones deploy-gke.sh can
+# point at Artifact Registry, the autoscaler owns the backend's replica count, the
+# Ingress sends every API prefix to the backend and never the ingest route, the scripts
+# parse, and the load generator only ever reads (k8s/tests/).
+on:
+  push:
+    # On main these run inside deploy.yml instead, which deploys only once they pass.
+    branches-ignore: [main]
+  pull_request:
+  workflow_call:
+
+jobs:
+  validate:
+    name: Manifests and deploy scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.9"
+          python-version: "3.12"
+
+      - name: Run the checks
+        run: uv run --no-project --with pytest --with pyyaml pytest -q k8s/tests

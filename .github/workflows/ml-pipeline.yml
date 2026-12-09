@@ -1,0 +1,142 @@
+name: ml-pipeline
+
+# The recommender's training workflow on Vertex AI, gated (Milestone 5). deploy.yml calls
+# it when a push to main changes the ranking (recommender/, synthetic/, pipelines/), and
+# deploys only if it passes; "Run workflow" here starts a run by hand (main only: the
+# Google Cloud login accepts this repository's main branch and nothing else).
+#
+#   1. the pipeline's own tests (the spec compiles to the expected graph)
+#   2. the synthetic image at this commit, pushed to Artifact Registry
+#   3. one run of yardbird-recommender on Vertex AI Pipelines with that image:
+#        simulate and train -> evaluate and gate -> [passed] publish
+#      waited for; the gate's checks go to the run summary and a W&B run
+#   4. pass: the image is also tagged :latest (what a manual `submit` runs by default).
+#      fail: this job fails, so the deploy that called it does not happen
+#
+# The gate (synthetic/synth/evaluate.py, docs/milestone5/ml-workflow.md): the personalized
+# feed beats the crowd's by at least 10% and beats chronological, the refit engagement
+# model's AUC is no worse than the priors' (within 0.01), and the stored totals equal a
+# rebuild. "quick" is the CI size (24 users, 10 days, 2 campuses: minutes); "full" is the
+# committed report's (200 users, 30 days, 8 campuses, an 8-CPU step).
+on:
+  workflow_call:
+    inputs:
+      size:
+        type: string
+        default: quick
+    outputs:
+      passed:
+        description: "true when the run finished and its gate passed"
+        value: ${{ jobs.pipeline.outputs.passed }}
+  workflow_dispatch:
+    inputs:
+      size:
+        description: "quick (CI size, minutes) or full (the committed report's size)"
+        type: choice
+        options: [quick, full]
+        default: quick
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ml-pipeline
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT: yardbird-ac215
+  GCP_REGION: us-central1
+  WIF_PROVIDER: projects/725646092420/locations/global/workloadIdentityPools/github/providers/github-actions
+  DEPLOY_SA: github-deploy@yardbird-ac215.iam.gserviceaccount.com
+  BUCKET: yardbird-ac215-pipelines
+  PIPELINES_SA: yardbird-pipelines@yardbird-ac215.iam.gserviceaccount.com
+  REGISTRY: us-central1-docker.pkg.dev/yardbird-ac215/yardbird
+
+jobs:
+  pipeline:
+    name: Vertex AI pipeline (simulate, train, evaluate, gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      passed: ${{ steps.run.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.9"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Pipeline tests
+        working-directory: pipelines
+        run: |
+          uv sync --frozen
+          uv run pytest -q
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.GCP_PROJECT }}
+
+      - name: Build and push the synthetic image at this commit
+        run: |
+          tag="${GITHUB_SHA::7}"
+          image="${REGISTRY}/synthetic:${tag}"
+          gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+          docker build -f synthetic/Dockerfile --platform linux/amd64 --build-arg "GIT_COMMIT=${tag}" -t "$image" .
+          docker push "$image"
+          echo "SYNTH_IMAGE=${image}" >> "$GITHUB_ENV"
+
+      - name: Run the pipeline and wait for the gate
+        id: run
+        working-directory: pipelines
+        env:
+          SIZE: ${{ inputs.size || 'quick' }}
+        run: |
+          quick=""
+          [ "$SIZE" = "quick" ] && quick="--quick"
+          set +e
+          uv run python recommender_pipeline.py submit --bucket "$BUCKET" --service-account "$PIPELINES_SA" \
+            $quick --verdict-out verdict.json --require-pass
+          code=$?
+          set -e
+          passed=$(python3 -c 'import json; print(str(json.load(open("verdict.json"))["passed"]).lower())' 2>/dev/null || echo false)
+          echo "passed=${passed}" >> "$GITHUB_OUTPUT"
+          exit "$code"
+
+      - name: Report the gate in the run summary
+        if: always()
+        working-directory: pipelines
+        run: |
+          [ -f verdict.json ] || { echo "## Recommender pipeline: no verdict (the run did not finish)" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json
+          r = json.load(open("verdict.json"))
+          print(f"## Recommender pipeline: gate {'passed' if r['passed'] else 'FAILED'}\n")
+          print(f"Run [{r['job'].rsplit('/', 1)[-1]}]({r['console']}), {r['pipeline_state']}.\n")
+          checks = (r.get("verdict") or {}).get("checks") or []
+          if checks:
+              print("| Check | Value | Bar | Passed |\n|---|---:|---:|---|")
+              for c in checks:
+                  print(f"| {c['name']} | {c.get('value')} | {c.get('bar')} | {'yes' if c['passed'] else '**no**'} |")
+          EOF
+
+      - name: Keep the verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ml-pipeline-verdict
+          path: pipelines/verdict.json
+          if-no-files-found: ignore
+
+      - name: Tag the image that passed as :latest
+        if: steps.run.outputs.passed == 'true'
+        run: |
+          docker tag "$SYNTH_IMAGE" "${REGISTRY}/synthetic:latest"
+          docker push "${REGISTRY}/synthetic:latest"

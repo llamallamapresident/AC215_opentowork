@@ -2,7 +2,10 @@ name: llm-service
 
 on:
   push:
+    # On main these run inside deploy.yml instead, which deploys only once they pass.
+    branches-ignore: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   test:
@@ -23,7 +26,18 @@ jobs:
 
       # No API key and no network: the gateway's stub mode is exercised
       # directly and proxy mode is exercised with the upstream monkeypatched.
-      # CI must never need a secret.
-      - name: Run tests
+      # CI must never need a secret. With coverage of the gateway's modules; fails
+      # under 70% (pyproject.toml [tool.coverage.report]): it is an API too.
+      - name: Run tests with coverage
         working-directory: llm-service
-        run: uv run pytest tests/ -q
+        run: uv run pytest tests/ -q --cov --cov-report=term --cov-report=json:coverage.json
+
+      - name: Report coverage in the run summary
+        if: always()
+        working-directory: llm-service
+        run: |
+          {
+            echo "## llm-service coverage"
+            uv run coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+          python3 ../backend/dev/coverage_gaps.py coverage.json --title "llm-service" >> "$GITHUB_STEP_SUMMARY"

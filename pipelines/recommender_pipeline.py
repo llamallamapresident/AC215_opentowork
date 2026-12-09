@@ -19,11 +19,18 @@ on real signals is unchanged.
 
     uv run python recommender_pipeline.py compile [--out recommender_pipeline.yaml]
     uv run python recommender_pipeline.py submit --bucket B --service-account SA [--quick] [--wait]
+        [--verdict-out verdict.json] [--require-pass]
+
+The last two are for CI (.github/workflows/ml-pipeline.yml, run by deploy.yml when a
+change touches the ranking): wait for the run, write whether the gate passed with its
+checks, and exit 3 when it did not, so the deploy that follows only happens for a
+change that passed the gate.
 
 See README.md in this folder for the one-time setup (bucket, service account,
 secret) and what each run leaves behind.
 """
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -97,13 +104,21 @@ def compile_to(path) -> Path:
     return path
 
 
-def submit(bucket: str, service_account: str, quick: bool, wait: bool, template: Path) -> str:
+QUICK = {"users": 24, "events": 160, "days": 10, "seeds": 2}
+# The run's tasks by the names Vertex reports (each step's display name above).
+PUBLISH_TASK = "publish"
+EVALUATE_TASKS = ("evaluate and gate", "evaluate")
+GATE_FAILED_EXIT = 3
+
+
+def submit(bucket: str, service_account: str, quick: bool, wait: bool, template: Path):
+    """Start one run; with `wait`, block until it ends. Returns the PipelineJob."""
     from google.cloud import aiplatform  # only the submit path needs the SDK
 
     aiplatform.init(project=PROJECT, location=REGION, staging_bucket=f"gs://{bucket}")
     params = {"dest": f"gs://{bucket}/synthetic"}
     if quick:
-        params.update(users=24, events=160, days=10, seeds=2)
+        params.update(QUICK)
     job = aiplatform.PipelineJob(
         display_name=NAME + ("-quick" if quick else ""),
         template_path=str(template),
@@ -113,8 +128,50 @@ def submit(bucket: str, service_account: str, quick: bool, wait: bool, template:
     )
     job.submit(service_account=service_account)
     if wait:
-        job.wait()
-    return job.resource_name
+        try:
+            job.wait()
+        except RuntimeError as exc:  # the SDK raises when the run failed; the state says so too
+            print(f"pipeline run failed: {exc}", file=sys.stderr)
+    return job
+
+
+def _state_name(state) -> str:
+    return getattr(state, "name", str(state))
+
+
+def read_gcs_json(uri: str) -> dict:
+    from google.cloud import storage
+
+    bucket, _, name = uri.removeprefix("gs://").partition("/")
+    return json.loads(storage.Client(project=PROJECT).bucket(bucket).blob(name).download_as_text())
+
+
+def gate_result(job, read_json=None) -> dict:
+    """Whether a finished run passed the gate, and the gate's checks.
+
+    The run succeeds either way (a failed gate only skips publish), so the answer is
+    read from its tasks: publish runs, and succeeds, only behind evaluate's
+    passed == "true". Fails closed: a failed or unfinished run, or a publish task
+    that is missing or did not succeed, is not a pass. The verdict JSON (every check
+    with its value and bar) is the evaluate step's artifact, read when it can be;
+    the pass itself never depends on reading it."""
+    read_json = read_json or read_gcs_json
+    pipeline_state = _state_name(job.state)
+    tasks = {t.task_name: t for t in (job.task_details or [])}
+    publish = tasks.get(PUBLISH_TASK)
+    passed = (pipeline_state.endswith("SUCCEEDED") and publish is not None
+              and _state_name(publish.state).endswith("SUCCEEDED"))
+    verdict = None
+    evaluate = next((tasks[name] for name in EVALUATE_TASKS if name in tasks), None)
+    if evaluate is not None:
+        try:
+            verdict = read_json(evaluate.outputs["verdict"].artifacts[0].uri)
+        except Exception as exc:  # the verdict is a report, never the decision
+            print(f"could not read the verdict artifact: {exc}", file=sys.stderr)
+    return {"job": job.resource_name, "pipeline_state": pipeline_state, "passed": passed,
+            "console": f"https://console.cloud.google.com/vertex-ai/locations/{REGION}/pipelines/runs/"
+                       f"{job.resource_name.rsplit('/', 1)[-1]}?project={PROJECT}",
+            "verdict": verdict}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -127,13 +184,26 @@ def main(argv: list[str] | None = None) -> int:
     sb.add_argument("--service-account", required=True, help="the identity the steps run as")
     sb.add_argument("--quick", action="store_true", help="the CI-sized simulation: 24 users, 10 days, 2 campuses")
     sb.add_argument("--wait", action="store_true", help="block until the run finishes")
+    sb.add_argument("--verdict-out", help="wait, then write whether the gate passed (and its checks) here as JSON")
+    sb.add_argument("--require-pass", action="store_true",
+                    help=f"wait, then exit {GATE_FAILED_EXIT} unless the run finished and its gate passed")
     args = parser.parse_args(argv)
 
     if args.command == "compile":
         print(compile_to(args.out))
         return 0
     template = compile_to(Path(os.environ.get("TMPDIR", "/tmp")) / f"{NAME}.yaml")
-    print(submit(args.bucket, args.service_account, args.quick, args.wait, template))
+    wait = args.wait or bool(args.verdict_out) or args.require_pass
+    job = submit(args.bucket, args.service_account, args.quick, wait, template)
+    print(job.resource_name)
+    if not (args.verdict_out or args.require_pass):
+        return 0
+    result = gate_result(job)
+    print(json.dumps({k: v for k, v in result.items() if k != "verdict"}, indent=2))
+    if args.verdict_out:
+        Path(args.verdict_out).write_text(json.dumps(result, indent=2), encoding="utf-8")
+    if args.require_pass and not result["passed"]:
+        return GATE_FAILED_EXIT
     return 0
 
 

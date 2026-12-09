@@ -38,7 +38,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.0",
-    # Coverage: `uv run pytest --cov` (settings in [tool.coverage] below; CI fails under 50%).
+    # Coverage: `uv run pytest --cov` (settings in [tool.coverage] below; CI fails under 70%).
     "pytest-cov>=6.0",
 ]
 
@@ -60,7 +60,8 @@ testpaths = ["tests"]
 source = ["app"]
 
 [tool.coverage.report]
-# Milestone 4 asks for at least 50% on the API and backend code; CI fails below it.
-fail_under = 50
+# Milestone 5 asks for at least 70% of lines on the API and backend code (Milestone 4
+# asked for 50); CI fails below it. 95% on 2026-12-08.
+fail_under = 70
 show_missing = false
 skip_covered = false

@@ -21,6 +21,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.0",
+    # Coverage: `uv run pytest --cov` (settings in [tool.coverage] below; CI fails under 70%).
+    "pytest-cov>=6.0",
 ]
 
 [tool.uv]
@@ -28,3 +30,15 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+# The gateway's own modules, not the tests.
+source = ["."]
+omit = ["tests/*", "eval/*", ".venv/*"]
+
+[tool.coverage.report]
+# Milestone 5: at least 70% of lines on the API and backend code, and the gateway is
+# an API (the backend's and the extractor's door to Gemini). CI fails below it.
+fail_under = 70
+show_missing = false
+skip_covered = false
