@@ -1,0 +1,62 @@
+# backend autoscaling: one to four pods, by CPU.
+#
+# The API is the part of Yardbird that load reaches first: every feed read ranks the
+# whole upcoming catalogue for that user in Python (app/ranking.py), so CPU tracks
+# traffic closely. When the pods' average CPU passes 60% of what they request, the
+# HorizontalPodAutoscaler adds pods (up to four); when load falls, it removes them.
+# GKE Autopilot provisions the nodes the new pods need, so nothing else has to grow.
+#
+# The other services stay at one pod on purpose:
+#   postgres     one database, one disk (a StatefulSet)
+#   llm-service  its rate limit is counted per pod, so N pods would allow N times the
+#                Gemini traffic the limit is there to cap
+#   frontend     nginx serving static files; one pod is far from busy
+#
+# Watching it (docs/milestone5/kubernetes.md has the whole demonstration, with load):
+#   kubectl -n yardbird get hpa backend -w
+#   kubectl -n yardbird top pods
+#   kubectl -n yardbird describe hpa backend     # the scaling events and why
+#
+# A manual `kubectl scale deploy/backend --replicas=N` works too, but the autoscaler
+# moves the count back towards what the load needs within a minute or so. For a
+# manual-only demonstration, `kubectl -n yardbird delete hpa backend` first, and
+# `kubectl apply -f k8s/35-backend-autoscaler.yaml` to put it back.
+#
+# Locally (Docker Desktop, minikube) there is usually no metrics-server, so the
+# autoscaler shows <unknown> and leaves the backend at one pod. That is harmless.
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+  namespace: yardbird
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleUp:
+      # Add up to two pods at a time, as soon as the average crosses the target.
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 30
+    scaleDown:
+      # Wait a minute of lower load before removing a pod (the default is five), so
+      # the scale-in is visible in a demonstration but a short lull does not flap.
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 30

@@ -1,0 +1,38 @@
+# A real domain with HTTPS, instead of http://<ip> and a quick tunnel.
+#
+# Not applied by `kubectl apply -f k8s/`: `./k8s/deploy-gke.sh domain <name>` fills in
+# DOMAIN_NAME and applies it, then points the Ingress at it. What it needs first:
+#
+#   1. a domain you own, with an A record for it pointing at the static IP
+#      (gcloud compute addresses describe yardbird-ip --global --format='value(address)')
+#   2. the Ingress holding that static IP (the domain command annotates it)
+#
+# ManagedCertificate: Google issues and renews the certificate itself (no cert-manager,
+# no Let's Encrypt account). It can only be issued once the domain's DNS answers with
+# the Ingress's IP, and it takes 15-60 minutes after that: `kubectl -n yardbird get
+# managedcertificate yardbird-cert` reads Provisioning, then Active.
+#
+# FrontendConfig: sends http:// to https://. It exists from the start but does nothing
+# until the Ingress names it, which the domain command does only once the certificate
+# is Active (and records as HTTPS_REDIRECT=true in the cluster's yardbird-deploy ConfigMap):
+# redirecting to an https:// that does not work yet would take the site down while the
+# certificate is provisioned.
+---
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: yardbird-cert
+  namespace: yardbird
+spec:
+  domains:
+    - DOMAIN_NAME
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: yardbird-https
+  namespace: yardbird
+spec:
+  redirectToHttps:
+    enabled: true
+    responseCodeName: MOVED_PERMANENTLY_DEFAULT

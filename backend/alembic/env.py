@@ -9,7 +9,7 @@ import os
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import create_engine, pool
+from sqlalchemy import create_engine, pool, text
 
 config = context.config
 if config.config_file_name is not None:
@@ -19,6 +19,13 @@ if config.config_file_name is not None:
 target_metadata = None
 
 DEFAULT_DATABASE_URL = "postgresql://yardbird:yardbird@localhost:5432/yardbird"
+
+# pg_advisory_xact_lock key: one migration run at a time. Every backend pod migrates
+# in its initContainer (k8s/30-backend.yaml), so several replicas starting together,
+# or a rolling deploy, would otherwise race to apply the same revision. The lock is
+# taken inside the migration's transaction, before Alembic reads alembic_version, so
+# the second pod waits, then finds the database already at head and does nothing.
+MIGRATION_LOCK = 2_150_000
 
 
 def database_url() -> str:
@@ -53,6 +60,7 @@ def run_migrations_online() -> None:
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
+            connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": MIGRATION_LOCK})
             context.run_migrations()
 
 
