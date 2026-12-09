@@ -68,12 +68,15 @@ def test_fit_keeps_priors_on_thin_data():
     assert weights is None and info["kept_priors"]
 
 
-def test_fit_recovers_planted_weights():
-    rng = random.Random(7)
-    truth = {"bias": -1.0, "dwell": 2.0, "detail": 0.8, "link": 1.5, "pass_": -2.5,
-             "seen_unmoved": -0.5, "rank": -0.6}
+TRUTH = {"bias": -1.0, "dwell": 2.0, "detail": 0.8, "link": 1.5, "pass_": -2.5,
+         "seen_unmoved": -0.5, "rank": -0.6}
+
+
+def planted_rows(n: int, seed: int = 7, truth: dict = TRUTH) -> list:
+    """Pairs whose labels are drawn from a known logistic model."""
+    rng = random.Random(seed)
     rows = []
-    for _ in range(4000):
+    for _ in range(n):
         agg = {
             "impressions": rng.randint(1, 5),
             "dwell_ms": int(rng.expovariate(1 / 15) * 1000),
@@ -85,12 +88,96 @@ def test_fit_recovers_planted_weights():
         x = engagement.features(agg)
         z = truth["bias"] + sum(truth[k] * x[k] for k in engagement.FEATURES)
         rows.append((agg, rng.random() < 1 / (1 + math.exp(-z))))
+    return rows
+
+
+def test_fit_recovers_planted_weights():
+    truth = TRUTH
+    rows = planted_rows(4000)
     weights, info = engagement.fit(rows, shrink_pairs=40.0)
     # 0.70 is near this synthetic set's Bayes rate: the labels are noisy draws.
     assert weights is not None and info["auc"] > 0.70
     for k in engagement.FEATURES:  # signs recovered, including the position bias
         assert math.copysign(1, weights[k]) == math.copysign(1, truth[k]), k
     assert abs(weights["dwell"] - truth["dwell"]) < 0.8
+
+
+# -- the retraining gate --------------------------------------------------------------------
+
+def split(rows):
+    """Train and holdout the way the nightly pass splits them, by a hash of each pair."""
+    keyed = [(f"{i}:{i * 7}", row) for i, row in enumerate(rows)]
+    train = [row for key, row in keyed if not engagement.is_holdout(key)]
+    holdout = [row for key, row in keyed if engagement.is_holdout(key)]
+    return train, holdout
+
+
+def test_holdout_is_stable_and_about_a_fifth():
+    keys = [f"{u}:{e}" for u in range(60) for e in range(50)]
+    held = [k for k in keys if engagement.is_holdout(k)]
+    assert 0.17 < len(held) / len(keys) < 0.23
+    assert held == [k for k in keys if engagement.is_holdout(k)]  # the same pairs every night
+    assert not engagement.is_holdout("1:2", share=0.0) and engagement.is_holdout("1:2", share=1.0)
+
+
+def test_evaluate_measures_order_and_calibration():
+    rows = planted_rows(3000, seed=3)
+    truth = engagement.evaluate(TRUTH, rows)
+    flipped = engagement.evaluate({k: -v for k, v in TRUTH.items()}, rows)
+    overconfident = engagement.evaluate({k: 5 * v for k, v in TRUTH.items()}, rows)
+    assert truth["n"] == 3000 and 0 < truth["positives"] < 3000
+    assert truth["auc"] > 0.70 and flipped["auc"] < 0.30
+    # Scaling every weight keeps the order (AUC) but ruins the probabilities (log loss).
+    assert overconfident["auc"] == truth["auc"]
+    assert overconfident["log_loss"] > truth["log_loss"] * 1.5
+    assert engagement.evaluate(TRUTH, [])["auc"] is None
+
+
+def test_the_gate_deploys_a_fit_that_beats_the_serving_weights():
+    train, holdout = split(planted_rows(4000))
+    weights, _ = engagement.fit(train, shrink_pairs=40.0)
+    naive = {k: 0.0 for k in TRUTH} | {"bias": -1.0}  # serving weights that know nothing
+    verdict = engagement.validate(weights, holdout, current=naive)
+    assert verdict["accepted"] and verdict["reason"] == "passed", verdict
+    assert all(check["passed"] for check in verdict["checks"])
+    metrics = verdict["metrics"]
+    assert metrics["candidate"]["auc"] > metrics["serving"]["auc"] == 0.5
+    assert metrics["candidate"]["n"] == len(holdout)
+
+
+def test_the_gate_keeps_the_serving_weights_when_the_fit_is_worse():
+    _, holdout = split(planted_rows(4000))
+    worse = {k: -v for k, v in TRUTH.items()}
+    verdict = engagement.validate(worse, holdout, current=TRUTH)
+    assert not verdict["accepted"] and verdict["reason"] == "auc_floor"
+    # Above the floor but below what serves now: still rejected, by name.
+    slightly = TRUTH | {"dwell": -1.0, "link": -1.0}
+    verdict = engagement.validate(slightly, holdout, current=TRUTH)
+    assert not verdict["accepted"] and verdict["reason"] in ("auc_vs_serving", "auc_floor")
+
+
+def test_the_gate_rejects_an_overconfident_fit():
+    _, holdout = split(planted_rows(4000))
+    overconfident = {k: 4 * v for k, v in TRUTH.items()}
+    verdict = engagement.validate(overconfident, holdout, current=TRUTH)
+    assert not verdict["accepted"] and verdict["reason"] == "log_loss_vs_serving"
+
+
+def test_the_gate_needs_enough_held_out_pairs_of_each_kind():
+    _, holdout = split(planted_rows(200))
+    verdict = engagement.validate(TRUTH, holdout, current=engagement.PRIORS)
+    assert not verdict["accepted"] and verdict["reason"] == "enough_holdout"
+    only_negatives = [({"impressions": 1}, False)] * 100
+    verdict = engagement.validate(TRUTH, only_negatives, current=engagement.PRIORS)
+    assert not verdict["accepted"] and verdict["reason"] == "enough_holdout"
+
+
+def test_the_gate_rejects_diverged_weights():
+    _, holdout = split(planted_rows(4000))
+    verdict = engagement.validate(TRUTH | {"link": 40.0}, holdout, current=engagement.PRIORS)
+    assert not verdict["accepted"] and verdict["reason"] == "weights_sane"
+    verdict = engagement.validate(TRUTH | {"link": float("nan")}, holdout, current=engagement.PRIORS)
+    assert not verdict["accepted"] and verdict["reason"] == "weights_sane"
 
 
 def test_update_value_matches_rebuild_and_retracts_cleanly():

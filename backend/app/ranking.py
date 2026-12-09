@@ -25,9 +25,13 @@ is everything around it that does:
     python -m app.ranking --check [--user N]     compare stored totals with a rebuild; exit 1 on a mismatch
     python -m app.ranking --rebuild [--user N]   recompute the totals from the history and store them
     python -m app.ranking --show --user N        one user's tag tastes, strongest first
-    python -m app.ranking --offline              the nightly pass: refit the engagement
-                                                 weights, rebuild every user's totals,
-                                                 recompute the population tastes
+    python -m app.ranking --offline              the nightly pass: retrain the engagement
+                        [--force-retrain]        model when there is new data and deploy it
+                                                 only if it passes the gate, rebuild every
+                                                 user's totals, recompute the population tastes
+    python -m app.ranking --models               the engagement model registry, newest first
+    python -m app.ranking --rollback [--model N] redeploy the previous deployed model (or N,
+                                                 or the priors), and rebuild
 
 Vocabulary: one flat bag per event, the classifier's keywords (event_keywords) plus
 the taxonomy slugs (event_effective_tags) plus the source. The taxonomy slugs were
@@ -46,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import hashlib
 import json
 import logging
 import math
@@ -56,6 +61,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from psycopg.types.json import Jsonb
 from recommender import engagement, pecking
 
 from . import db, tagging, taxonomy
@@ -1565,12 +1571,194 @@ def check(conn, user_id: int | None = None, now: datetime | None = None, toleran
     return {"users": len(targets), "max_difference": worst, "worst_user": worst_user, "ok": worst <= tolerance}
 
 
-def offline(conn, now: datetime | None = None) -> dict:
+# -- the engagement model's retraining (Milestone 5) -----------------------------------------
+#
+# The nightly pass retrains the engagement model as a gated workflow, every stage in code:
+#
+#     data       FIT_SQL: every pair with evidence signals, cut at its decision
+#     features   signals.aggregates_of -> engagement.features (inside fit and evaluate)
+#     trigger    retrain only when the pairs changed since the last fit (new data), or forced
+#     split      a fifth of the pairs held out, by a hash of the pair (engagement.is_holdout)
+#     train      engagement.fit on the rest (keeps the priors under 300 pairs)
+#     evaluate   held-out AUC and log loss of the fit, the serving weights and the priors
+#     gate       engagement.validate: every check passes, or the serving weights stay
+#     deploy     the fit's weights into signal_weights, which the feed reads
+#     record     one engagement_models row per fit, deployed or rejected, with every metric
+#
+# docs/milestone5/ml-workflow.md describes the thresholds and why.
+
+MODELS_SHOWN = 20
+
+
+def fit_pairs(conn) -> list[tuple[str, dict, bool]]:
+    """(pair key, aggregates, ended positive) for every pair the model can learn from."""
+    rows = conn.execute(FIT_SQL, {"cap": engagement.DWELL_PAIR_CAP_MS, "grace": FIT_GRACE}).fetchall()
+    from . import signals  # late: signals imports this module
+    return [(f"{r['user_id']}:{r['event_id']}", signals.aggregates_of(r),
+             (_resolve(r) or ("", None))[0] in ("going", "interested")) for r in rows]
+
+
+def data_fingerprint(pairs: list[tuple[str, dict, bool]]) -> str:
+    """A short digest of everything a fit would see: any new signal, decision or pair
+    changes it. Equal fingerprints mean a refit would learn nothing new."""
+    digest = hashlib.sha256()
+    for key, agg, label in pairs:
+        digest.update(json.dumps([key, agg, label], sort_keys=True, default=str).encode())
+    return digest.hexdigest()[:16]
+
+
+def _serving_weights(conn) -> dict[str, float]:
+    from . import signals
+    return signals.load_weights(conn)
+
+
+def _deploy_weights(conn, weights: dict[str, float] | None, n_pairs: int, auc: float | None,
+                    now: datetime) -> None:
+    """Make `weights` the ones the feed reads; None puts the priors back (an empty table).
+    The table is locked for the swap, so two writers at once (a manual rollback during the
+    nightly pass) wait for each other instead of colliding; feed reads go on meanwhile."""
+    conn.execute("LOCK TABLE signal_weights IN EXCLUSIVE MODE")
+    conn.execute("DELETE FROM signal_weights")
+    if weights is None:
+        return
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO signal_weights (feature, weight, source, n_pairs, auc, updated_at)"
+            " VALUES (%s, %s, 'learned', %s, %s, %s)",
+            [(k, v, n_pairs, auc, now) for k, v in weights.items()])
+
+
+def _json_safe(value):
+    """NaN and infinity as null: JSON has no such numbers and Postgres refuses them, and a
+    diverged fit (rejected by weights_sane) must still be recorded, not crash the pass."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    return value
+
+
+def _record_model(conn, *, status: str, reason: str, n_train: int, n_holdout: int, fingerprint: str,
+                  weights: dict, metrics: dict, now: datetime) -> int:
+    return conn.execute(
+        "INSERT INTO engagement_models (trained_at, status, reason, n_train, n_holdout, data_fingerprint,"
+        " weights, metrics, git_commit) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+        (now, status, reason, n_train, n_holdout, fingerprint, Jsonb(_json_safe(weights)),
+         Jsonb(_json_safe(metrics)), os.environ.get("GIT_COMMIT", "unknown"))).fetchone()["id"]
+
+
+def retrain(conn, now: datetime | None = None, *, force: bool = False,
+            pairs: list[tuple[str, dict, bool]] | None = None) -> dict:
+    """Retrain the engagement model if there is new data, and deploy it only if it passes
+    the gate. Returns what happened: trained or not and why, and for a fit its status,
+    registry id and held-out metrics. `pairs` replaces the database's (tests)."""
+    now = _now(now)
+    pairs = fit_pairs(conn) if pairs is None else pairs
+    fingerprint = data_fingerprint(pairs)
+    last = conn.execute("SELECT id, data_fingerprint FROM engagement_models ORDER BY id DESC LIMIT 1").fetchone()
+    if not force and last is not None and last["data_fingerprint"] == fingerprint:
+        return {"trained": False, "reason": "no_new_data", "pairs": len(pairs), "last_model": last["id"]}
+
+    train = [(agg, label) for key, agg, label in pairs if not engagement.is_holdout(key)]
+    holdout = [(agg, label) for key, agg, label in pairs if engagement.is_holdout(key)]
+    weights, fit_info = engagement.fit(train)
+    if weights is None:
+        # Too little to learn from: nothing is trained, so nothing is recorded, and the
+        # serving weights (the priors until a fit is deployed) stay.
+        return {"trained": False, "reason": "too_few_pairs", "pairs": len(pairs), "train": len(train),
+                "positives": fit_info["positives"]}
+
+    # The fit is judged against the weights serving now, but only when a deployed registry
+    # row stands behind them: weights the nightly pass wrote before the gate existed were
+    # fit on every pair, the held-out ones included, so their held-out score would be
+    # inflated and could keep rejecting honest fits. Against those, and against nothing,
+    # the bar is the priors.
+    validated = conn.execute("SELECT 1 FROM engagement_models WHERE status = 'deployed' LIMIT 1").fetchone()
+    serving = _serving_weights(conn) if validated else dict(engagement.PRIORS)
+    verdict = engagement.validate(weights, holdout, current=serving)
+    status = "deployed" if verdict["accepted"] else "rejected"
+    metrics = {"holdout": verdict["metrics"], "checks": verdict["checks"],
+               "train": {"n": fit_info["n"], "positives": fit_info["positives"], "auc": fit_info["auc"]}}
+    model_id = _record_model(conn, status=status, reason=verdict["reason"], n_train=len(train),
+                             n_holdout=len(holdout), fingerprint=fingerprint, weights=weights,
+                             metrics=metrics, now=now)
+    if verdict["accepted"]:
+        _deploy_weights(conn, weights, len(train), verdict["metrics"]["candidate"]["auc"], now)
+    held = verdict["metrics"]
+    result = {"trained": True, "model": model_id, "status": status, "reason": verdict["reason"],
+              "train": len(train), "holdout": len(holdout),
+              "auc": {name: held[name]["auc"] for name in ("candidate", "serving", "priors")},
+              "log_loss": {name: held[name]["log_loss"] for name in ("candidate", "serving", "priors")}}
+    log.info("engagement model %s: %s", status, json.dumps(result, default=str))
+    return result
+
+
+def models(conn, limit: int = MODELS_SHOWN) -> list[dict]:
+    """The registry, newest first: what each fit scored and whether it was deployed."""
+    rows = conn.execute(
+        "SELECT id, trained_at, status, reason, n_train, n_holdout, metrics, git_commit"
+        " FROM engagement_models ORDER BY id DESC LIMIT %s", (limit,)).fetchall()
+    out = []
+    for r in rows:
+        held = (r["metrics"] or {}).get("holdout") or {}
+        out.append({"id": r["id"], "trained_at": r["trained_at"].isoformat(), "status": r["status"],
+                    "reason": r["reason"], "train": r["n_train"], "holdout": r["n_holdout"],
+                    "auc": {k: (held.get(k) or {}).get("auc") for k in ("candidate", "serving", "priors")},
+                    "commit": r["git_commit"]})
+    return out
+
+
+def rollback(conn, model_id: int | None = None, now: datetime | None = None,
+             pairs: list[tuple[str, dict, bool]] | None = None) -> dict:
+    """Redeploy an earlier model: `model_id`, or else the deployed model before the one
+    serving now, one further back each time it is run, and the priors when there is
+    none. Rebuilds the totals under it and records the rollback as a registry row of its
+    own (metrics.rollback_to), so the newest deployed row is always what serves. The row
+    carries today's data fingerprint, so the next night retrains only on new data instead
+    of at once redeploying what was just rolled back. `pairs` replaces the database's."""
+    now = _now(now)
+    deployed = conn.execute("SELECT id, weights, n_train, n_holdout, metrics FROM engagement_models"
+                            " WHERE status = 'deployed' ORDER BY id DESC").fetchall()
+    if model_id is not None:
+        target = conn.execute("SELECT id, weights, n_train, n_holdout, metrics FROM engagement_models"
+                              " WHERE id = %s", (model_id,)).fetchone()
+        if target is None:
+            raise ValueError(f"no engagement model {model_id}")
+        if any(not isinstance(v, (int, float)) for v in (target["weights"] or {}).values()):
+            raise ValueError(f"engagement model {model_id} has no usable weights (its fit diverged)")
+    else:
+        # What serves came from the newest deployed row, or, when that row is itself a
+        # rollback, from the model it restored (None: the priors, nothing older to go to).
+        source = None
+        if deployed:
+            meta = deployed[0]["metrics"] or {}
+            source = meta["rollback_to"] if "rollback_to" in meta else deployed[0]["id"]
+        older = [r for r in deployed if source is not None and r["id"] < source
+                 and "rollback_to" not in (r["metrics"] or {})]
+        target = older[0] if older else None
+    weights = dict(target["weights"]) if target is not None else None
+    reason = f"rollback to model {target['id']}" if target is not None else "rollback to the priors"
+    _deploy_weights(conn, weights, target["n_train"] if target is not None else 0, None, now)
+    model = _record_model(conn, status="deployed", reason=reason,
+                          n_train=target["n_train"] if target is not None else 0,
+                          n_holdout=target["n_holdout"] if target is not None else 0,
+                          fingerprint=data_fingerprint(fit_pairs(conn) if pairs is None else pairs),
+                          weights=weights or dict(engagement.PRIORS),
+                          metrics={"rollback_to": target["id"] if target is not None else None}, now=now)
+    rebuilt = rebuild(conn, now=now)
+    log.info("engagement model %s", reason)
+    return {"model": model, "reason": reason, "rebuild": rebuilt}
+
+
+def offline(conn, now: datetime | None = None, *, force_retrain: bool = False) -> dict:
     """The nightly pass (compose one-shot `ranker`; k8s CronJob 07:55 UTC), the slow
     half of the offline/online split: everything a single click must not wait for.
 
-    1. Refit the engagement weights against the explicit outcomes, if enough pairs
-       exist (engagement.fit keeps the hand-set priors otherwise).
+    1. Retrain the engagement model when there is new data, and deploy the fit only if
+       it passes the gate on held-out pairs (`retrain` above; the priors serve until a
+       fit is deployed).
     2. Rebuild every user's totals under those weights (also repairs any drift from
        re-tagged events or failed in-transaction updates).
     3. Recompute the population tastes from the rebuilt totals: the prior new and
@@ -1585,25 +1773,11 @@ def offline(conn, now: datetime | None = None) -> dict:
     The online half stays in the request path: record_change and record_batch move
     one user's totals in the same transaction as their write.
     """
-    from . import signals  # late: signals imports this module
-
     now = _now(now)
     # The fit's features are each pair's signals up to its decision (FIT_SQL), never
     # the re-reads that follow a save.
-    rows = conn.execute(FIT_SQL, {"cap": engagement.DWELL_PAIR_CAP_MS, "grace": FIT_GRACE}).fetchall()
-    fit_rows = [(signals.aggregates_of(r), (_resolve(r) or ("", None))[0] in ("going", "interested"))
-                for r in rows]
-    weights, fit_info = engagement.fit(fit_rows)
-    if weights is not None:
-        with conn.cursor() as cur:
-            cur.executemany(
-                """
-                INSERT INTO signal_weights (feature, weight, source, n_pairs, auc, updated_at)
-                VALUES (%s, %s, 'learned', %s, %s, %s)
-                ON CONFLICT (feature) DO UPDATE SET weight = EXCLUDED.weight, source = 'learned',
-                    n_pairs = EXCLUDED.n_pairs, auc = EXCLUDED.auc, updated_at = EXCLUDED.updated_at
-                """,
-                [(k, v, fit_info["n"], fit_info.get("auc"), now) for k, v in weights.items()])
+    model = retrain(conn, now, force=force_retrain)
+    learned = conn.execute("SELECT count(*) AS n FROM signal_weights").fetchone()["n"] > 0
 
     rebuilt = rebuild(conn, now=now)
 
@@ -1642,8 +1816,8 @@ def offline(conn, now: datetime | None = None) -> dict:
 
     summary = {
         "commit": os.environ.get("GIT_COMMIT", "unknown"),
-        "engagement_fit": fit_info,
-        "weights": "learned" if weights is not None else "priors",
+        "model": model,
+        "weights": "learned" if learned else "priors",
         "rebuild": rebuilt,
         "population_tags": len(pop),
         "similar_pairs": len(pairs) // 2,
@@ -1679,8 +1853,15 @@ def main(argv: list[str] | None = None) -> int:
     what.add_argument("--rebuild", action="store_true", help="recompute the totals from the history and store them")
     what.add_argument("--show", action="store_true", help="print a user's tastes, strongest first (needs --user)")
     what.add_argument("--offline", action="store_true",
-                      help="the nightly pass: refit engagement weights, rebuild, population tastes")
+                      help="the nightly pass: retrain the engagement model (gated), rebuild, population tastes")
+    what.add_argument("--models", action="store_true",
+                      help="the engagement model registry, newest first: each fit, its held-out AUC, deployed or not")
+    what.add_argument("--rollback", action="store_true",
+                      help="redeploy the previous deployed engagement model (or --model N, or the priors)")
     parser.add_argument("--user", type=int, default=None, help="one user id; every user otherwise")
+    parser.add_argument("--model", type=int, default=None, help="with --rollback: the registry id to redeploy")
+    parser.add_argument("--force-retrain", action="store_true",
+                        help="with --offline: retrain even when no pair changed since the last fit")
     args = parser.parse_args(argv)
     if args.show and args.user is None:
         parser.error("--show needs --user")
@@ -1692,7 +1873,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.rebuild:
             result = rebuild(conn, args.user)
         elif args.offline:
-            result = offline(conn)
+            result = offline(conn, force_retrain=args.force_retrain)
+        elif args.models:
+            result = {"models": models(conn)}
+        elif args.rollback:
+            result = rollback(conn, args.model)
         else:
             result = check(conn, args.user)
     print(json.dumps(result, indent=2, default=str))
