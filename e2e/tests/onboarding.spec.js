@@ -3,7 +3,7 @@
 // user-flows.spec.js presses Skip on the quiz's first screen; these answer it, and follow the
 // answers through every layer they reach:
 //
-//   the browser    four steps of picks, then Finish        (Onboarding.jsx)
+//   the browser    two steps of taps, then Finish          (Onboarding.jsx)
 //   the API        PUT /me/profile stores them             (GET /me/profile reads them back)
 //   the account    onboarded for good                      (GET /me, and / stops redirecting)
 //   the ranking    a card explained by a pick              ("You asked for ...", ranking.explain)
@@ -38,7 +38,7 @@ async function getJson(request, path, token) {
   return res.json()
 }
 
-test('a new account answers all four steps, and the feed and the profile page use the answers', async ({ page, request }) => {
+test('a new account answers both steps, and the feed and the profile page use the answers', async ({ page, request }) => {
   // Academic events, not the social ones the other tests post: a pick only becomes a reason
   // on a card when the tag is not on most upcoming events (ranking.common_tags).
   const word = tag()
@@ -54,25 +54,12 @@ test('a new account answers all four steps, and the feed and the profile page us
   await expect(academic).toHaveAttribute('aria-pressed', 'true')
   await next.click()
 
-  // Step 2: when they like to go.
+  // Step 2, the last: when they like to go. Its button finishes instead of going on.
   await expect(stepTitle(page, 'When do you like to go?')).toBeVisible()
   const evenings = page.getByRole('group', { name: 'When' }).getByRole('button', { name: /^Evenings/ })
   await evenings.click()
   await expect(evenings).toHaveAttribute('aria-pressed', 'true')
-  await next.click()
-
-  // Step 3: what they'd rather see less of.
-  await expect(stepTitle(page, "Anything you'd rather skip?")).toBeVisible()
-  const lessCareer = page.getByRole('group', { name: 'Less of: kinds of events' }).getByRole('button', { name: 'Career', exact: true })
-  await lessCareer.click()
-  await expect(lessCareer).toHaveAttribute('aria-pressed', 'true')
-  await next.click()
-
-  // Step 4: whose events. The last step's button finishes instead of going on.
-  await expect(stepTitle(page, 'Whose events?')).toBeVisible()
-  const seas = page.getByRole('group', { name: 'More of: organizers' }).getByRole('button', { name: 'Harvard SEAS', exact: true })
-  await seas.click()
-  await expect(seas).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: "Show me what's on" }).click()
 
   // Finishing lands on Discover, and the account stays onboarded: a reload does not go back.
@@ -86,8 +73,6 @@ test('a new account answers all four steps, and the feed and the profile page us
   const profile = await getJson(request, '/me/profile', user.token)
   expect(profile.categories).toContain('academic')
   expect(profile.tags).toContain('evening')
-  expect(profile.less_categories).toContain('career')
-  expect(profile.sources).toContain('harvard_seas')
 
   // The ranking: the posted academic event's card says it is there because they asked.
   const feed = await getJson(request, '/feed', user.token)
@@ -101,20 +86,9 @@ test('a new account answers all four steps, and the feed and the profile page us
   await expect(page.getByRole('heading', { level: 1, name: 'Your profile' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'More of: kinds of events' }).getByRole('button', { name: 'Academic', exact: true }))
     .toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('group', { name: 'More of: organizers' }).getByRole('button', { name: 'Harvard SEAS', exact: true }))
-    .toHaveAttribute('aria-pressed', 'true')
-  await showLessOf(page, 'Kinds of events')
-  await expect(page.getByRole('group', { name: 'Less of: kinds of events' }).getByRole('button', { name: 'Career', exact: true }))
+  await expect(page.getByRole('group', { name: 'More of: when and how' }).getByRole('button', { name: 'Evenings', exact: true }))
     .toHaveAttribute('aria-pressed', 'true')
 })
-
-/** On a phone, /profile shows one list of each kind at a time behind a More of | Less of
- *  switch (ProfileForm Twin), so tap Less of first, as a phone user would. On a wide screen
- *  both lists are side by side and the switch is not shown. */
-async function showLessOf(page, kind) {
-  const lessOf = page.getByRole('radiogroup', { name: `${kind}: which list` }).getByRole('radio', { name: /^Less of/ })
-  if (await lessOf.isVisible()) await lessOf.click()
-}
 
 test('a reload half-way through keeps the answers, and Skip saves what was picked', async ({ page, request }) => {
   const user = await registerUser(request)

@@ -315,8 +315,10 @@ waved away. localStorage `yardbird.popup` = `off` stops it opening or offering i
 
 ## Profile and the questionnaire
 
-A new account starts at `/welcome` (`pages/Onboarding.jsx`), four steps: what you're into
-(with "I'm a…"), when you like to go, anything you'd rather skip, whose events. Every kind
+A new account starts at `/welcome` (`pages/Onboarding.jsx`), two short steps of taps with
+nothing to type: what you're into (six category cards, and "I'm a…"), then when and how you
+like to go. The finer choices (specific kinds, Less of, schools) are on `/profile`, and a
+retake keeps any the profile already holds. On `/profile` every kind
 has a More of and a Less of list (`components/ProfileForm.jsx`; rules in `profile.js`,
 whose `setPick` keeps a pick out of its `less_` twin), and a pick on in one shows disabled
 in the other. Finish and Skip both `PUT /me/profile` (Skip saves what was picked so far);

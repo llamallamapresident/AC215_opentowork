@@ -455,12 +455,9 @@ describe('the pickers', () => {
     expect([...switches[0].querySelectorAll('[role="radio"]')].map(text)).toEqual(['More of · 3', 'Less of'])
   })
 
-  it('asks four questions, each with a title and a hint', () => {
-    expect(QUIZ_STEPS.map((s) => s.title)).toEqual([
-      'What are you into?', 'When do you like to go?', "Anything you'd rather skip?", 'Whose events?',
-    ])
-    expect(QUIZ_STEPS[2].hint).toBe("We'll show these less often. Nothing is hidden.")
-    expect(QUIZ_STEPS[3].hint).toBe("Picks boost these in your feed; they don't hide others.")
+  it('asks two short questions, each with a title and a hint', () => {
+    expect(QUIZ_STEPS.map((s) => s.title)).toEqual(['What are you into?', 'When do you like to go?'])
+    expect(QUIZ_STEPS[0].hint).toBe('Tap any that fit. You can fine-tune later.')
   })
 })
 
@@ -549,6 +546,22 @@ describe('the quiz: Finish and Skip', () => {
     await settle()
     return view
   }
+
+  it('is taps only: no text box, and a picked kind opens no further choices', async () => {
+    const view = await open()
+    for (let i = 0; i < QUIZ_STEPS.length; i++) {
+      expect(view.querySelectorAll('input, textarea, [contenteditable]')).toHaveLength(0)
+      if (i === 0) {
+        await click(buttons(view, 'Arts & Culture')[0])
+        expect(buttons(view, 'Arts & Culture')[0].getAttribute('aria-pressed')).toBe('true')
+        // Its subcategories (Film, Music…) are /profile's, not the quiz's.
+        expect(view.querySelector('.prof-subgroups')).toBeNull()
+        expect(text(view)).not.toContain('Less of')
+      }
+      if (i < QUIZ_STEPS.length - 1) await click(buttons(view, 'Next')[0])
+    }
+    expect(text(view)).toContain('on your profile any time')
+  })
 
   it('every step keeps a button named Skip…', async () => {
     const view = await open()
