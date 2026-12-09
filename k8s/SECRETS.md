@@ -74,6 +74,12 @@ kubectl -n yardbird create configmap yardbird-notify \
 kubectl -n yardbird rollout restart deploy/backend
 ```
 
+With a domain, `./k8s/deploy-gke.sh domain <name>` writes `APP_URL` and `PUBLIC_API_URL`
+(`https://<name>`) into this ConfigMap itself and removes a tunnel's keys, so the two URLs can
+be left out here too. It writes the domain and the static IP's name to `k8s/deploy-settings.env` (in git, so
+they outlive the cluster) and whether http redirects to https to a second ConfigMap,
+`yardbird-deploy`; nothing in either is secret.
+
 With the free tunnel instead of a domain, `./k8s/deploy-gke.sh tunnel` adds `APP_URL`,
 `PUBLIC_API_URL`, `TUNNEL_METRICS_URL` and `TUNNEL_IS_PUBLIC_URL` to this ConfigMap itself, so
 make the ConfigMap first, without the two URLs. Then

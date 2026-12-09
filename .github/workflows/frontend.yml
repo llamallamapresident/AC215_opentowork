@@ -4,7 +4,10 @@ name: frontend
 # and pull request. The browser tests against the whole stack are in e2e.yml.
 on:
   push:
+    # On main these run inside deploy.yml instead, which deploys only once they pass.
+    branches-ignore: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   build-and-test:

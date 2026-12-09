@@ -8,7 +8,7 @@
 | **Run it** | A library: nothing to start; the backend installs it as a path dependency |
 | **Code** | `recommender/pecking.py`, `recommender/engagement.py`; the math in [`DESIGN.md`](DESIGN.md) |
 | **Configuration** | None: every knob is a function argument (`pecking.Knobs`) |
-| **Tests** | `uv run pytest -q` (67 tests; no database, no network) |
+| **Tests** | `uv run pytest -q` (74 tests, the retraining gate's included; no database, no network) |
 | **Container** | None of its own: built into the backend and synthetic images |
 
 Pecking Order, Yardbird's feed ranking, and the engagement model, as a pure Python
@@ -39,7 +39,7 @@ uv run python -c "from recommender import pecking, engagement; print('ok')"
 | File | What it does |
 |---|---|
 | `recommender/pecking.py` | Tastes from outcomes (with shrinkage toward the crowd and a 21-day half-life), the score as a sum of named parts (tags, the clock, neighbours, friends), the exact attribution behind each card's reasons, exploration slots and variety |
-| `recommender/engagement.py` | The engagement model: a logistic regression with seven weights that turns implicit signals into the chance a student hearts or RSVPs; hand-set priors until enough data, then refit nightly |
+| `recommender/engagement.py` | The engagement model: a logistic regression with seven weights that turns implicit signals into the chance a student hearts or RSVPs; hand-set priors until enough data, then refit nightly and deployed only when `validate` passes on held-out pairs (AUC and log loss against the serving weights and the priors; [`docs/milestone5/ml-workflow.md`](../docs/milestone5/ml-workflow.md)) |
 | `DESIGN.md` | The math, section by section |
 | `PLAN.md` | The build order and what is still to come |
 | `tests/` | The tests (below) |

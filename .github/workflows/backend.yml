@@ -2,7 +2,10 @@ name: backend
 
 on:
   push:
+    # On main these run inside deploy.yml instead, which deploys only once they pass.
+    branches-ignore: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   test:
@@ -50,7 +53,7 @@ jobs:
         run: uv run alembic upgrade head
 
       # Unit and integration tests (routes through FastAPI's TestClient against this
-      # Postgres, the gateway faked), with coverage of app/. Fails under 50%
+      # Postgres, the gateway faked), with coverage of app/. Fails under 70%
       # (pyproject.toml [tool.coverage.report]).
       - name: Run tests with coverage
         working-directory: backend
@@ -65,6 +68,15 @@ jobs:
             uv run coverage report --format=markdown
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Every module under 80%, with the functions no test runs and the ones only partly
+      # run (dev/coverage_gaps.py); docs/milestone5/coverage.md is written from the same.
+      - name: List what the tests do not reach
+        if: always()
+        working-directory: backend
+        run: |
+          uv run coverage json -o coverage.json
+          uv run python dev/coverage_gaps.py coverage.json --title "Backend" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload the coverage report and test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -73,4 +85,5 @@ jobs:
           path: |
             backend/htmlcov/
             backend/coverage.xml
+            backend/coverage.json
             backend/test-results.xml

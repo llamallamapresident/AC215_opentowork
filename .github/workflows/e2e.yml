@@ -5,7 +5,10 @@ name: e2e
 # image, so a Dockerfile that no longer builds fails here, not on deploy day.
 on:
   push:
+    # On main these run inside deploy.yml instead, which deploys only once they pass.
+    branches-ignore: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   system-tests:

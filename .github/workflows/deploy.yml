@@ -1,0 +1,208 @@
+name: deploy
+
+# The CI/CD pipeline for main (Milestone 5): every push to main, which is every merged
+# pull request, is tested, and deployed to the GKE cluster only if everything passed.
+#
+#   tests      the same workflows a pull request runs, called from here so the deploy
+#              waits for them: lint, contracts, k8s manifests, backend (unit and
+#              integration against Postgres, coverage at least 70%), frontend, llm-service
+#              (coverage at least 70%), extractor, recommender, and the system tests on
+#              the whole stack (e2e, which also builds every image)
+#   ml         only when the push changed the ranking (recommender/, synthetic/,
+#              pipelines/): the Vertex AI pipeline retrains and evaluates the recommender,
+#              and a failed gate stops the deploy (ml-pipeline.yml)
+#   deploy     build the images at this commit, push them to Artifact Registry, apply the
+#              manifests, wait for the new pods and check /health through the public
+#              address; a rollout that fails is undone (k8s/deploy-gke.sh build, apply,
+#              rollout: the same commands as a laptop)
+#
+# The cluster exists only around demos (it is torn down between them to save credit), so
+# when there is no cluster the deploy job says so in the run summary and stops there,
+# green: the tests still ran. Google Cloud access is keyless: GitHub's OIDC token for
+# this run is exchanged through Workload Identity Federation for the github-deploy
+# service account, and the provider accepts tokens from this repository's main branch
+# only (k8s/deploy-gke.sh github-iam). Run by hand from the Actions tab with "Run
+# workflow" (retrain forces the ml job). docs/milestone5/cicd.md explains the whole of it.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      retrain:
+        description: "Run the Vertex AI pipeline (and its gate) even if the ranking did not change"
+        type: boolean
+        default: false
+
+# One deploy at a time, in order: a second merge waits for the first deploy to finish.
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GCP_PROJECT: yardbird-ac215
+  WIF_PROVIDER: projects/725646092420/locations/global/workloadIdentityPools/github/providers/github-actions
+  DEPLOY_SA: github-deploy@yardbird-ac215.iam.gserviceaccount.com
+  GKE_CLUSTER: yardbird
+  GKE_REGION: us-east1
+
+jobs:
+  # -- 1. tests ---------------------------------------------------------------------------
+  lint:
+    uses: ./.github/workflows/lint.yml
+  contracts:
+    uses: ./.github/workflows/contracts.yml
+  k8s:
+    uses: ./.github/workflows/k8s.yml
+  backend:
+    uses: ./.github/workflows/backend.yml
+  frontend:
+    uses: ./.github/workflows/frontend.yml
+  llm-service:
+    uses: ./.github/workflows/llm-service.yml
+  extractor:
+    uses: ./.github/workflows/extractor.yml
+  recommender:
+    uses: ./.github/workflows/recommender.yml
+  e2e:
+    uses: ./.github/workflows/e2e.yml
+
+  # -- 2. the model, when it changed -------------------------------------------------------
+  changes:
+    name: Did the ranking change?
+    runs-on: ubuntu-latest
+    outputs:
+      model: ${{ steps.diff.outputs.model }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+          FORCE: ${{ inputs.retrain }}
+        run: |
+          if [ "$FORCE" = "true" ]; then
+            echo "model=true" >> "$GITHUB_OUTPUT"; echo "Forced from the Run workflow button."; exit 0
+          fi
+          # The commits this push brought (a merged pull request's, all of them). A first
+          # push or a manual run has no `before`: compare with the previous commit.
+          if [ -n "$BEFORE" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            range="${BEFORE}..${GITHUB_SHA}"
+          else
+            range="HEAD~1..HEAD"
+          fi
+          changed=$(git diff --name-only "$range" | grep -E '^(recommender|synthetic|pipelines)/' || true)
+          if [ -n "$changed" ]; then
+            echo "model=true" >> "$GITHUB_OUTPUT"
+            printf 'The ranking changed (%s):\n%s\n' "$range" "$changed"
+          else
+            echo "model=false" >> "$GITHUB_OUTPUT"
+            echo "No change under recommender/, synthetic/ or pipelines/ in ${range}."
+          fi
+
+  ml:
+    needs: [changes, recommender]
+    if: needs.changes.outputs.model == 'true'
+    uses: ./.github/workflows/ml-pipeline.yml
+    with:
+      size: quick
+    permissions:
+      contents: read
+      id-token: write
+
+  # -- 3. deploy ----------------------------------------------------------------------------
+  deploy:
+    name: Build, push and roll out to GKE
+    needs: [lint, contracts, k8s, backend, frontend, llm-service, extractor, recommender, e2e, changes, ml]
+    # Every test passed, and the model's gate passed or had nothing to judge (skipped).
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: tag
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.GCP_PROJECT }}
+          install_components: gke-gcloud-auth-plugin
+
+      - name: Is the cluster up?
+        id: cluster
+        # Only a cluster that is not there skips the deploy. Any other error (a missing
+        # permission, a disabled API) fails the run, so it can never pass silently.
+        run: |
+          if out=$(gcloud container clusters describe "$GKE_CLUSTER" --region "$GKE_REGION" --format='value(status)' 2>&1); then
+            echo "Cluster status: ${out}"
+            case "$out" in
+              RUNNING|RECONCILING) echo "up=true" >> "$GITHUB_OUTPUT" ;;
+              STOPPING)            echo "up=false" >> "$GITHUB_OUTPUT"
+                                   echo "## Not deployed: the cluster is being torn down" >> "$GITHUB_STEP_SUMMARY" ;;
+              *)                   echo "The cluster is ${out}: not ready to deploy to. Run this workflow again once it is RUNNING."
+                                   exit 1 ;;
+            esac
+          elif printf '%s' "$out" | grep -qiE 'not.?found|404'; then
+            echo "up=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Not deployed: no cluster"
+              echo
+              echo "Every test passed, but the cluster \`$GKE_CLUSTER\` ($GKE_REGION) does not exist right now:"
+              echo "it is torn down between demos. \`./k8s/deploy-gke.sh cluster\` brings it back, and the"
+              echo "next merge (or **Run workflow** on this workflow) deploys to it."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Could not check the cluster:"; printf '%s\n' "$out"
+            exit 1
+          fi
+
+      - name: Cluster credentials
+        if: steps.cluster.outputs.up == 'true'
+        run: gcloud container clusters get-credentials "$GKE_CLUSTER" --region "$GKE_REGION"
+
+      - name: Build and push the images (linux/amd64, tagged with the commit)
+        if: steps.cluster.outputs.up == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: ./k8s/deploy-gke.sh build
+
+      - name: Apply the manifests
+        if: steps.cluster.outputs.up == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: ./k8s/deploy-gke.sh apply
+
+      - name: Roll out and check /health (undone on failure)
+        if: steps.cluster.outputs.up == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: ./k8s/deploy-gke.sh rollout
+
+      - name: Report the deploy in the run summary
+        if: always() && steps.cluster.outputs.up == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          {
+            echo "## Deployed \`${TAG}\` to GKE"
+            echo
+            echo "Public address: $(./k8s/deploy-gke.sh url)"
+            echo
+            echo '```'
+            kubectl -n yardbird get deploy,hpa -o wide
+            echo
+            kubectl -n yardbird get pods -o custom-columns='POD:.metadata.name,STATUS:.status.phase,IMAGE:.spec.containers[0].image'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

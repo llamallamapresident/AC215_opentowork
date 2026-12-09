@@ -160,6 +160,21 @@ def test_a_failed_send_is_logged_and_retried_on_the_next_run(client, auth, inges
     assert digest.run(user_id=opted_in, client=Gateway().client(), mail=mail)["sent"] == 1 and mail.sent
 
 
+def test_one_students_broken_email_is_recorded_and_the_rest_still_go(client, auth, ingest, opted_in, monkeypatch):
+    five_events(ingest)
+    real_build = digest.build
+    monkeypatch.setattr(digest, "build", lambda conn, client, user, now: (_ for _ in ()).throw(KeyError("boom")))
+    summary = digest.run(user_id=opted_in, client=Gateway().client(), mail=FakeMailer())
+    assert summary["failed"] == 1 and summary["errors"] == {"build": 1} and summary["sent"] == 0
+    with db.connect() as conn:
+        row = conn.execute("SELECT status, error FROM notifications WHERE user_id = %s", (opted_in,)).fetchone()
+        assert dict(row) == {"status": "failed", "error": "build"}
+    # Not marked as sent, so the next run tries again.
+    monkeypatch.setattr(digest, "build", real_build)
+    mail = FakeMailer()
+    assert digest.run(user_id=opted_in, client=Gateway().client(), mail=mail)["sent"] == 1 and mail.sent
+
+
 def test_without_a_model_the_email_carries_the_feeds_top(client, auth, ingest, opted_in):
     five_events(ingest)
     TASTE.update({"Book swap": 3.0})

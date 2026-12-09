@@ -1,11 +1,15 @@
 # ranker: the recommender's offline pass, nightly, after the embedder.
 #
 # Same image as the backend, different command: `python -m app.ranking --offline`
-# (see backend/app/ranking.py). It refits the engagement-signal weights against
-# the explicit outcomes (keeping the hand-set priors until enough pairs exist),
-# rebuilds every user's totals under those weights, and recomputes the population
-# tastes that new and thin users are ranked by. No model call: llm-service's mode
-# changes nothing here.
+# (see backend/app/ranking.py). It is the production half of the ML workflow
+# (docs/milestone5/ml-workflow.md): when the day brought new signals or decisions,
+# it retrains the engagement model on four fifths of the pairs, scores it on the
+# fifth it held out against the weights serving now and the priors, and deploys it
+# (into signal_weights, which the feed reads) only if every check of the gate
+# passes; every fit is recorded in engagement_models, deployed or rejected. Then it
+# rebuilds every user's totals under the serving weights and recomputes the
+# population tastes that new and thin users are ranked by. No model call:
+# llm-service's mode changes nothing here.
 #
 # Nothing persistent beyond the tables it owns: the totals are a cache of the
 # history and the signal log, so a crashed run is repaired by the next one.
@@ -13,6 +17,9 @@
 # Run it now instead of waiting:
 #   kubectl -n yardbird create job --from=cronjob/ranker ranker-manual
 #   kubectl -n yardbird logs -f job/ranker-manual
+# The model registry, and putting back the previous model:
+#   kubectl -n yardbird exec deploy/backend -- python -m app.ranking --models
+#   kubectl -n yardbird exec deploy/backend -- python -m app.ranking --rollback
 ---
 apiVersion: batch/v1
 kind: CronJob

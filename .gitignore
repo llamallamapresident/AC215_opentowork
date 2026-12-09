@@ -46,6 +46,7 @@ coverage/
 htmlcov/
 .coverage
 coverage.xml
+coverage.json
 # Playwright output
 test-results/
 playwright-report/
