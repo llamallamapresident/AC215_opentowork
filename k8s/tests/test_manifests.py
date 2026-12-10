@@ -169,3 +169,14 @@ def test_the_deploy_settings_keep_the_static_ip():
     assert set(settings) == {"STATIC_IP_NAME", "DOMAIN"}
     assert settings["STATIC_IP_NAME"] == "yardbird-ip"
     assert re.fullmatch(r"([a-z0-9-]+\.)+[a-z]{2,}|", settings["DOMAIN"])  # a hostname, or empty
+
+
+def test_the_ingress_serves_every_certificate_the_domain_asks_for():
+    """www.<domain> resolves to the site too: without a certificate naming it, a browser
+    there got the bare name's certificate and a privacy warning (2026-12-10)."""
+    certs = {obj["metadata"]["name"]: obj["spec"]["domains"]
+             for _, obj in objects(OPTIONAL) if obj["kind"] == "ManagedCertificate"}
+    assert sorted(d for domains in certs.values() for d in domains) == ["DOMAIN_NAME", "www.DOMAIN_NAME"]
+    annotated = re.search(r'"networking\.gke\.io/managed-certificates=([\w,-]+)"',
+                          (K8S / "deploy-gke.sh").read_text()).group(1)
+    assert set(annotated.split(",")) == set(certs)

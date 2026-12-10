@@ -85,7 +85,8 @@ domain of our own, served over HTTPS:
 2. A **Google-managed certificate** (`ManagedCertificate`) for the name: Google issues
    and renews it, with nothing to install. It is issued only once DNS answers with the
    IP, and takes 15 to 60 minutes; the command waits (up to 45 minutes) and can be run
-   again if it stops waiting first.
+   again if it stops waiting first. `www.<name>` gets a certificate of its own, so a
+   domain without a www record leaves only that one waiting, never the domain's.
 3. Once the certificate is Active: `http://` redirects to `https://` (a `FrontendConfig`,
    switched on only then, so the site never redirects to an https that does not work
    yet), the email links use the domain, and Meta's WhatsApp webhook moves to
@@ -106,7 +107,9 @@ controller takes the reserved address only when it *creates* the load balancer, 
 `apply` had added the static-IP annotation a moment after creating the Ingress, so the
 load balancer came up on an ephemeral IP. `apply` now writes the annotation into the
 Ingress before creating it (`k8s/tests` checks it), and the Ingress was recreated once by
-hand.
+hand. A second check that day found `https://www.yardbirdcampus.com` failing: the www
+record points at the same IP, but the certificate named only the bare domain. www now
+has its own (`yardbird-cert-www`), added by the next deploy like the first.
 
 ## Scaling
 

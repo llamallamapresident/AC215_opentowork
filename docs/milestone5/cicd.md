@@ -55,7 +55,7 @@ from anyone runs the same checks.
 | `crawler` | `crawler.yml` | 17 |
 | `synthetic` (the Vertex pipeline's image) | `synthetic.yml` | 31, plus `pipelines.yml`'s 15 |
 
-Plus the 14 system tests (`e2e.yml`), the 17 deployment checks (`k8s.yml`) and the
+Plus the 14 system tests (`e2e.yml`), the 19 deployment checks (`k8s.yml`) and the
 source browser's 30 (`browser.yml`, no container of its own).
 
 ## On every merge to main: deploy.yml

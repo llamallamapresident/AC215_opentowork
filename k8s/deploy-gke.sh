@@ -105,7 +105,7 @@ ingress_extras() {
   if [ -n "$domain" ]; then
     sed "s|DOMAIN_NAME|${domain}|" k8s/optional/domain.yaml | kubectl apply -f - >/dev/null
     kubectl -n yardbird annotate ingress yardbird --overwrite \
-      "networking.gke.io/managed-certificates=yardbird-cert" >/dev/null
+      "networking.gke.io/managed-certificates=yardbird-cert,yardbird-cert-www" >/dev/null
     if [ "$redirect" = "true" ]; then
       kubectl -n yardbird annotate ingress yardbird --overwrite \
         "networking.gke.io/v1beta1.FrontendConfig=yardbird-https" >/dev/null
@@ -408,6 +408,7 @@ except OSError:
   else
     echo "  DNS already answers ${ip}."
   fi
+  echo "  www.${name} has its own certificate: give it an A record to ${ip} too, or ignore it."
 
   # 3. Remember the settings, so every later apply keeps them: the domain and the IP
   #    in git (commit k8s/deploy-settings.env; CI deploys from the repository), the
