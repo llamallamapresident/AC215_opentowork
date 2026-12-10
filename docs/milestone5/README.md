@@ -30,7 +30,7 @@ deployed.
 | CI/CD | Coverage gates at 70% (backend; llm-service newly measured); a coverage-gaps report in each run; `k8s.yml` checks the manifests and scripts without a cluster |
 | Kubernetes | The backend autoscales (1 to 4 pods), migrations take a Postgres advisory lock so several pods never race, deploys keep every serving pod until its replacement is ready, the migration container has resource requests (it was sizing every backend pod at Autopilot's 2 GiB default) |
 | Kubernetes | `deploy-gke.sh` gained `cluster`, `github-iam`, `rollout` and `domain` (a domain of our own with a Google-managed certificate, replacing the quick tunnel) |
-| Tests | 584 backend tests (new: the gated retraining, the real SMTP mailer, now 98% covered, and the coverage tool), 7 new gate tests in the recommender, 7 for the pipeline's verdict, 19 for the manifests, the deploy script and the load generator |
+| Tests | 584 backend tests (new: the gated retraining, the real SMTP mailer, now 98% covered, and the coverage tool), 7 new gate tests in the recommender, 7 for the pipeline's verdict, 20 for the manifests, the deploy script and the load generator |
 
 ## Bringing the cluster up for the demo
 

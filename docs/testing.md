@@ -24,7 +24,7 @@ machine. CI runs all of it on every push and pull request (`.github/workflows/`)
 | synthetic | 31 | — |
 | browser | 30 | — |
 | crawler | 17 | — |
-| k8s (manifests, scripts, load generator) | 19 | — |
+| k8s (manifests, scripts, load generator) | 20 | — |
 | pipelines | 15 | — |
 
 What no test reaches, function by function: [`docs/milestone5/coverage.md`](milestone5/coverage.md).

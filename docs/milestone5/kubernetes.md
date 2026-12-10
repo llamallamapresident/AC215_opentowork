@@ -109,7 +109,12 @@ load balancer came up on an ephemeral IP. `apply` now writes the annotation into
 Ingress before creating it (`k8s/tests` checks it), and the Ingress was recreated once by
 hand. A second check that day found `https://www.yardbirdcampus.com` failing: the www
 record points at the same IP, but the certificate named only the bare domain. www now
-has its own (`yardbird-cert-www`), added by the next deploy like the first.
+has its own (`yardbird-cert-www`), added by the next deploy like the first. The same
+check found that Autopilot had moved the database pod twice overnight (1:57 and 3:38 AM)
+while removing underused nodes: each move kept the disk, so no data was lost, but the
+site failed while Postgres restarted elsewhere. Its pod now carries
+`cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, which Autopilot honours for
+up to seven days at a time, at no extra cost (billing stays by the pod's requests).
 
 ## Scaling
 

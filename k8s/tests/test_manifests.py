@@ -180,3 +180,9 @@ def test_the_ingress_serves_every_certificate_the_domain_asks_for():
     annotated = re.search(r'"networking\.gke\.io/managed-certificates=([\w,-]+)"',
                           (K8S / "deploy-gke.sh").read_text()).group(1)
     assert set(annotated.split(",")) == set(certs)
+
+
+def test_the_autoscaler_never_moves_the_database():
+    """One Postgres pod: an eviction for a node scale-down is an outage (2026-12-10)."""
+    template = by_kind("StatefulSet")["postgres"]["spec"]["template"]["metadata"]
+    assert template["annotations"]["cluster-autoscaler.kubernetes.io/safe-to-evict"] == "false"
