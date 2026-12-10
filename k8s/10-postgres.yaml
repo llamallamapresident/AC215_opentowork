@@ -41,6 +41,13 @@ spec:
     metadata:
       labels:
         app: postgres
+      # Autopilot removes underused nodes and moves their pods elsewhere. For the one
+      # database pod a move is an outage: every request fails while the disk detaches,
+      # attaches and Postgres restarts. On 2026-12-10 it was moved twice in one night.
+      # This annotation keeps the autoscaler from evicting it (Autopilot honours it for
+      # up to seven days at a time); its data was never at risk, only the uptime.
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
     spec:
       containers:
         - name: postgres

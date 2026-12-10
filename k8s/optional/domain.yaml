@@ -12,6 +12,12 @@
 # the Ingress's IP, and it takes 15-60 minutes after that: `kubectl -n yardbird get
 # managedcertificate yardbird-cert` reads Provisioning, then Active.
 #
+# www.<domain> has a certificate of its own (yardbird-cert-www), not a second name on
+# the first: a name that does not resolve keeps its certificate from being issued, so
+# a domain with no www record leaves only that one waiting, never the domain's own.
+# Until 2026-12-10 there was none, and https://www.yardbirdcampus.com, whose www
+# record points at the same IP, failed with the bare name's certificate.
+#
 # FrontendConfig: sends http:// to https://. It exists from the start but does nothing
 # until the Ingress names it, which the domain command does only once the certificate
 # is Active (and records as HTTPS_REDIRECT=true in the cluster's yardbird-deploy ConfigMap):
@@ -26,6 +32,15 @@ metadata:
 spec:
   domains:
     - DOMAIN_NAME
+---
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: yardbird-cert-www
+  namespace: yardbird
+spec:
+  domains:
+    - www.DOMAIN_NAME
 ---
 apiVersion: networking.gke.io/v1beta1
 kind: FrontendConfig

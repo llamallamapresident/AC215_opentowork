@@ -13,7 +13,7 @@ deployed.
 | **2. CI/CD with GitHub Actions** | [`.github/workflows/`](../../.github/workflows). [cicd.md](cicd.md) |
 | Unit tests for every container | One workflow per container: backend, frontend, llm-service, extractor, crawler, synthetic (and the recommender package, the pipelines). [cicd.md § Every container](cicd.md#unit-tests-for-every-container) |
 | Integration tests of the API on every pull request | `backend.yml` (every route through FastAPI against a real Postgres) and `e2e.yml` (the whole stack over HTTP and in a browser), both on `pull_request`. [cicd.md § Pull requests](cicd.md#on-every-pull-request) |
-| Deploy to the cluster when a change merges into `main` | [`deploy.yml`](../../.github/workflows/deploy.yml): the tests, then (if the ranking changed) the ML gate, then build, push, apply, roll out and check `/health`, with the rollout undone on failure. [cicd.md § Merging](cicd.md#on-every-merge-to-main-deployyml) |
+| Deploy to the cluster when a change merges into `main` | [`deploy.yml`](../../.github/workflows/deploy.yml): the tests, then (if the ranking changed) the ML gate, then build, push, apply, roll out and check `/health`, with the rollout undone on failure. [cicd.md § Merging](cicd.md#on-every-merge-to-main-deployyml), and a recorded run that deployed to the live cluster: [`evidence/deploy-run.png`](evidence/deploy-run.png) |
 | Coverage of at least 70% of lines on the API and backend, and what is not tested | Backend **95%** and llm-service **93%**, both failing CI under 70%. Every module and every untested function is listed in [coverage.md](coverage.md), and each CI run lists them again |
 | **3. ML workflow** | [ml-workflow.md](ml-workflow.md) |
 | Preprocessing, training and evaluation in the pipeline | Nightly: the pairs cut at the decision → features → split → fit → held-out evaluation ([`backend/app/ranking.py` `retrain`](../../backend/app/ranking.py)). Vertex AI: simulate and train → evaluate and gate → publish ([`pipelines/recommender_pipeline.py`](../../pipelines/recommender_pipeline.py)) |
@@ -30,7 +30,7 @@ deployed.
 | CI/CD | Coverage gates at 70% (backend; llm-service newly measured); a coverage-gaps report in each run; `k8s.yml` checks the manifests and scripts without a cluster |
 | Kubernetes | The backend autoscales (1 to 4 pods), migrations take a Postgres advisory lock so several pods never race, deploys keep every serving pod until its replacement is ready, the migration container has resource requests (it was sizing every backend pod at Autopilot's 2 GiB default) |
 | Kubernetes | `deploy-gke.sh` gained `cluster`, `github-iam`, `rollout` and `domain` (a domain of our own with a Google-managed certificate, replacing the quick tunnel) |
-| Tests | 584 backend tests (new: the gated retraining, the real SMTP mailer, now 98% covered, and the coverage tool), 7 new gate tests in the recommender, 7 for the pipeline's verdict, 17 for the manifests and the load generator |
+| Tests | 584 backend tests (new: the gated retraining, the real SMTP mailer, now 98% covered, and the coverage tool), 7 new gate tests in the recommender, 7 for the pipeline's verdict, 20 for the manifests, the deploy script and the load generator |
 
 ## Bringing the cluster up for the demo
 

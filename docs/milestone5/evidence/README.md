@@ -22,7 +22,8 @@ account; the load only reads) and screenshots of the GKE console.
 
 | File | What it shows |
 |---|---|
-| `deploy-run.png` | A `deploy` run on a merge to `main` that deployed to the live cluster: the tests, the ML gate when the ranking changed, the rollout and the `/health` check |
+| `deploy-run.png` | The deploy run of the #46 merge (2026-12-10, 7 min): every test job green, the ML gate skipped because no ranking code changed, then build, push and roll out to the live cluster |
+| `deploy-run.log` | That run's deploy job: the cluster RUNNING, `deploy-gke.sh apply` (new images tagged `6f178a4`, the Ingress kept on the static IP and the domain), `rollout` waiting for each Deployment, `/health` through https://yardbirdcampus.com, `Deployed 6f178a4` |
 | `ml-pipeline-run.png` | The deploy run of the #45 merge: every test job and the Vertex AI pipeline job (8 min 57 s) green, then the deploy job, which found no cluster that day and stopped green, as designed |
 
 ## ML workflow
