@@ -75,11 +75,48 @@ two counted as different sites -- a duplicate in the buffer, and an exclusion
 list that misses whichever spelling it was not given. Fixed: `host()` now drops
 a leading `www.` (`tests/test_verify.py::test_www_and_bare_are_one_host`).
 
+## 5. The steering works
+
+A controlled run, same day. The brief named **two** regions on purpose --
+"university event calendars in California and Massachusetts" -- so that a
+reviewer's decisions and the brief itself would pull in opposite directions.
+
+Round 1 came back evenly split. Every Massachusetts candidate was accepted and
+every California one rejected, which left:
+
+```
+region:massachusetts   +0.60   3 kept, 0 refused
+kind:university        -0.11   3 kept, 4 refused
+language:en            -0.11   3 kept, 4 refused
+region:california      -0.67   0 kept, 4 refused
+```
+
+Only `region` passed the +/-0.25 threshold, so only `region` entered the next
+prompt. `kind` and `language` were on every candidate, so they carried no
+signal and correctly said nothing -- the facet model isolating the one thing
+that actually varied.
+
+Rounds 2 and 3 then ran with those two sentences appended, and the brief
+unchanged:
+
+| | Massachusetts | California | California share |
+|---|---|---|---|
+| Round 1, before any decisions | 3 | 4 | 57% |
+| Rounds 2-3, after | 18 | 1 | **5%** |
+
+One-tailed Fisher exact **p = 0.010** (n = 26). The reviewer's decisions
+measurably changed what came back, **against a brief still asking for
+California by name**.
+
+Two honest qualifications. The effect is a prompt hint, not a filter: UCLA
+still came through in round 2. And this measures one facet over one brief on
+one day; it is evidence the mechanism works, not a characterisation of how
+strongly it works in general.
+
 ## What is still unmeasured
 
-- **Whether the steering works.** Rounds A and B had no accepts or rejects
-  behind them, so neither carried a `prefer` or `avoid` sentence. Whether a
-  reviewer's decisions measurably change what comes back needs several rounds
-  with real decisions between them.
 - **Whether the candidates are good sources**, as opposed to live pages. That
   judgement is the crawler's and a reviewer's, not this component's.
+- **How the steering behaves over many rounds** -- whether it narrows usefully
+  or collapses onto one region and stops exploring. `EXPLORE_SHARE` exists to
+  prevent that, and is itself untested at length.

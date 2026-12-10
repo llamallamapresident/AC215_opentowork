@@ -99,11 +99,12 @@ source.
   a plausible URL, with no outward sign. Every candidate is fetched before it is
   kept, which is what catches it (22% dropped on the first live rounds). Measured
   in [`LIVE_REPORT.md`](LIVE_REPORT.md).
-- **The steering is unmeasured.** The counts and preferences are tested, but
-  whether a reviewer's decisions visibly change what comes back has not been
-  measured against a live model. The honest next step is `synthetic/`'s trick:
-  script a reviewer who accepts by a known rule, run twenty rounds, and chart
-  the acceptance rate.
+- **The steering is measured once, not characterised.** Accepting Massachusetts
+  and rejecting California took California from 57% of kept candidates to 5%
+  over the next two rounds, against a brief still naming it (Fisher p = 0.010,
+  n = 26; [`LIVE_REPORT.md`](LIVE_REPORT.md) section 5). That is one facet, one
+  brief, one day. How it behaves over twenty rounds -- whether it narrows
+  usefully or collapses onto one region -- is untested.
 - **`exclude_domains` is Vertex-only**, capped at 200 here, and a hint rather
   than a filter: a live round got back 9 of the ~52 hosts it excluded. Known
   hosts are dropped locally, which is what actually keeps them out. On AI Studio
