@@ -145,6 +145,23 @@ def test_the_deploy_script_documents_every_command():
         assert f"deploy-gke.sh {command}" in usage, f"{command} is missing from the usage at the top"
 
 
+def test_apply_puts_the_static_ip_on_the_ingress_before_creating_it():
+    """GKE takes the reserved address only when it creates the load balancer, so
+    `deploy-gke.sh apply` inserts the annotation after the ingress-class line; if that
+    line changed, the insertion would silently do nothing and a fresh cluster would come
+    up on an ephemeral IP (as it did on 2026-12-10)."""
+    text = (K8S / "deploy-gke.sh").read_text(encoding="utf-8")
+    apply = re.search(r"^apply\)$(.*?)^\s*;;$", text, flags=re.M | re.S).group(1)
+    assert "global-static-ip-name" in apply
+    assert apply.index("global-static-ip-name") < apply.index('kubectl apply -f "$tmp/"')
+    program = ('{ print } /^    kubernetes\\.io\\/ingress\\.class: gce$/ '
+               '{ print "    kubernetes.io/ingress.global-static-ip-name: " ip }')
+    out = subprocess.run(["awk", "-v", "ip=yardbird-ip", program, str(K8S / "60-ingress.yaml")],
+                         check=True, capture_output=True, text=True).stdout
+    ingress = next(d for d in yaml.safe_load_all(out) if d and d["kind"] == "Ingress")
+    assert ingress["metadata"]["annotations"]["kubernetes.io/ingress.global-static-ip-name"] == "yardbird-ip"
+
+
 def test_the_deploy_settings_keep_the_static_ip():
     """k8s/deploy-settings.env outlives the cluster; deploy-gke.sh reads KEY=value lines."""
     settings = dict(line.split("=", 1) for line in (K8S / "deploy-settings.env").read_text().splitlines()
