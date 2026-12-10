@@ -94,9 +94,18 @@ source.
   (`crawler/classify.py`: English month names and event words). The browser will
   happily propose a Japanese or Catalan calendar that the crawler then cannot
   judge. Scaling past English means that file, not this one.
-- **No evaluation yet.** The loop is tested, not measured. The honest next step
-  is `synthetic/`'s trick: script a reviewer who accepts by a known rule, run
-  twenty rounds, and chart the acceptance rate.
-- **`exclude_domains` is Vertex-only** and capped at 200 here. On AI Studio the
-  gateway drops it, so known hosts come back and are filtered locally instead.
+- **Grounding is intermittent.** Against a live model the search runs about two
+  times in three; the rest of the time the model answers from memory and invents
+  a plausible URL, with no outward sign. Every candidate is fetched before it is
+  kept, which is what catches it (22% dropped on the first live rounds). Measured
+  in [`LIVE_REPORT.md`](LIVE_REPORT.md).
+- **The steering is unmeasured.** The counts and preferences are tested, but
+  whether a reviewer's decisions visibly change what comes back has not been
+  measured against a live model. The honest next step is `synthetic/`'s trick:
+  script a reviewer who accepts by a known rule, run twenty rounds, and chart
+  the acceptance rate.
+- **`exclude_domains` is Vertex-only**, capped at 200 here, and a hint rather
+  than a filter: a live round got back 9 of the ~52 hosts it excluded. Known
+  hosts are dropped locally, which is what actually keeps them out. On AI Studio
+  the gateway drops the field entirely.
 - **No admin page.** Review is the CLI, matching `extractor --pending/--accept`.

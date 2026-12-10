@@ -23,7 +23,15 @@ _CLOSED = ("sign in", "log in", "login", "enable javascript", "access denied",
 
 
 def host(url: str) -> str:
-    return (urlsplit(url).hostname or "").lower()
+    """The comparable host: lowercased, without a leading "www.".
+
+    A site reached both ways is one site. Without this the same listing
+    enters the buffer twice (the live run of 2026-12-10 returned
+    thebostoncalendar.com and www.thebostoncalendar.com in one batch) and
+    the exclusion list misses whichever spelling it was not given.
+    """
+    name = (urlsplit(url).hostname or "").lower()
+    return name[4:] if name.startswith("www.") else name
 
 
 def looks_like_a_url(url: str) -> bool:

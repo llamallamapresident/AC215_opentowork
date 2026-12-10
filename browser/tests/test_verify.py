@@ -45,3 +45,12 @@ def test_a_login_wall_is_dropped(web):
 def test_a_url_that_is_not_a_url_never_leaves_the_process(web):
     kept, dropped = verify.verify_all([candidate("not a url at all")], client=web())
     assert kept == [] and dropped[0]["dropped_because"] == "not an http(s) URL"
+
+
+def test_www_and_bare_are_one_host():
+    """A site reached both ways is one site, so one copy reaches the buffer."""
+    assert verify.host("https://www.thebostoncalendar.com/events") == "thebostoncalendar.com"
+    assert verify.host("https://thebostoncalendar.com/") == "thebostoncalendar.com"
+    assert verify.host("https://www.bpl.org") == verify.host("https://bpl.org")
+    # A host that merely starts with those letters is untouched.
+    assert verify.host("https://wwwipedia.org") == "wwwipedia.org"
