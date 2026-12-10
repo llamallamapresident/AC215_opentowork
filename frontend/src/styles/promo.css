@@ -254,9 +254,17 @@
 .promo-pill-wrap.promo-pill-docked { position: static; transform: none; animation-name: promo-pill-dock; }
 .promo-pill-docked .promo-pill { box-shadow: none; }
 @keyframes promo-pill-dock { from { opacity: 0; transform: scale(0.9); } }
-/* Tablet widths: the four tabs need the bar, so the pill keeps its mark and count only
-   (its name stays in the label and the tooltip). */
-@media (min-width: 601px) and (max-width: 899px) {
+/* Docked beside the tabs it is their size, not a floating button's: 36px tall, a touch
+   tighter, so it reads as part of the bar and leaves the tabs their room (phones keep
+   the full fingertip height, below). */
+@media (min-width: 601px) {
+  .promo-pill-docked .promo-pill-open { height: 36px; gap: 6px; padding: 0 2px 0 12px; font-size: 13px; }
+  .promo-pill-docked .promo-pill-count { min-width: 20px; height: 20px; font-size: 11px; }
+  .promo-pill-docked .promo-pill-x { width: 30px; height: 36px; }
+}
+/* Below the bar's full width (--page-width, 960px) the five tabs need the room, so the
+   pill keeps its mark and count only (its name stays in the label and the tooltip). */
+@media (min-width: 601px) and (max-width: 959px) {
   .promo-pill-docked .promo-pill-long { display: none; }
   .promo-pill-docked .promo-pill-open { padding-left: 12px; }
 }
