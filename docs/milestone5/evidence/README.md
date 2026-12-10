@@ -11,7 +11,7 @@ Dec 9), with yardbirdcampus.com live over HTTPS, quoted by the Milestone 5 docum
 | `scaling-20261209-2334.log` | Scaling run 2, after the fix: one pod 11.2 req/s, three pods 15.0 req/s (+34%) with the median 43% lower, no errors; then the autoscaler 1 → 4 under load and 4 → 3 → 2 → 1 after it, 2 server-side errors in about 2,770 requests |
 | `gke-autoscaler-run2.png` | The GKE console during run 2's load: the HorizontalPodAutoscaler active, 4 of 4 pods, min 1, max 4 |
 | `gke-autoscaler-4-pods.jpg` | The GKE console during run 1's load: the autoscaler at 4 of 4 pods, CPU at 578% of the 60% target |
-| `gke-backend-under-load.jpg` | The backend Deployment during the same load: 4 updated, 4 ready, and the CPU spike |
+| `gke-backend-both-runs.png` | The backend Deployment's last hour in the GKE console: CPU, memory and disk, with a spike for each scaling run (about 11:25 and 11:40 PM) and back to one pod after |
 | `gke-workloads.png` | Every workload in the `yardbird` namespace healthy (Deployments, the StatefulSet, the CronJobs), the backend at 4/4 under run 2's load |
 | `hpa-during-data-pass.log` | The autoscaler acting on its own before any load test: the first data pass kept the backend busy and it went 1 → 3 → 2 (`describe hpa`, with the reason for each rescale) |
 
