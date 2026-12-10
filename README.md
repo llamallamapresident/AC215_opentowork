@@ -239,7 +239,7 @@ cd extractor   && cp .env.example .env && uv sync && uv run python main.py
 cd llm-service && uv sync && uv run uvicorn main:app --port 8001 --env-file .env
 ```
 
-**Tests.** `uv run pytest` in `backend/` (against `docker compose up -d postgres`; it runs in its own `yardbird_test` database), `extractor/`, `llm-service/`, `recommender/`, `crawler/`, `synthetic/` and `pipelines/`; `npm test` in `frontend/`; `uvx ruff@0.17.6 check .` and `npm run lint` for lint. The same suites run in CI, with coverage. Every suite: [`docs/testing.md`](docs/testing.md). The browser system tests run on a throwaway copy of the stack, never the one you develop against:
+**Tests.** `uv run pytest` in `backend/` (against `docker compose up -d postgres`; it runs in its own `yardbird_test` database), `extractor/`, `llm-service/`, `recommender/`, `crawler/`, `browser/`, `synthetic/` and `pipelines/`; `uv run --no-project --with pytest --with pyyaml pytest k8s/tests` for the manifests and deploy scripts; `npm test` in `frontend/`; `uvx ruff@0.17.6 check .` and `npm run lint` for lint. The same suites run in CI, with coverage. Every suite: [`docs/testing.md`](docs/testing.md). The browser system tests run on a throwaway copy of the stack, never the one you develop against:
 
 ```bash
 cd e2e && npm ci && npx playwright install chromium
@@ -268,8 +268,8 @@ npm run stack:up && npx playwright test && npm run stack:down
 4. **Deployment and operations (done, Milestone 3).** The engagement model trained and gated in a Vertex AI pipeline and tracked in W&B; the app on GKE; structured request logs; a crawler that proposes new sources every two weeks.
 5. **Design and development (done, Milestone 4).** The design document, CI that builds, lints and tests every push, system tests in a real browser, 94% backend coverage, consistent READMEs.
 6. **Notifications (done).** The daily picks by email (opt-in, 7:30 AM New York time, with I'll go, Interested and Not for me buttons) and WhatsApp: the assistant as a chatbot and reminders before events you're going to, run for real on Meta's test number ([`docs/decisions/0010-notifications.md`](docs/decisions/0010-notifications.md), setup in [`docs/notifications-setup.md`](docs/notifications-setup.md)).
-7. **Deployment, CI/CD and the ML workflow (Milestone 5).** Every merge to `main` tested and deployed to GKE (rolled back if unhealthy), the API autoscaling with load, the engagement model retrained nightly on new data and on Vertex AI when its code changes, deployed only past its gate ([`docs/milestone5/README.md`](docs/milestone5/README.md)).
-8. **Next.** Crawling beyond Harvard, weighted by location and by how often a source fails; a recommender that adapts faster and explains itself more clearly; a cleaner frontend, starting with the filters; splitting the frontend into smaller modules.
+7. **Deployment, CI/CD and the ML workflow (done, Milestone 5).** Live at https://yardbirdcampus.com; every merge to `main` tested and deployed to GKE (rolled back if unhealthy), the API autoscaling with load (two recorded runs), the engagement model retrained nightly on new data and on Vertex AI when its code changes, deployed only past its gate ([`docs/milestone5/README.md`](docs/milestone5/README.md)).
+8. **Next.** Sources beyond Harvard (the browser agent already proposes them; reading them needs a listing test beyond English), weighted by location and by how often a source fails; a recommender that adapts faster and explains itself more clearly; a cleaner frontend, starting with the filters; splitting the frontend into smaller modules.
 
 ---
 
