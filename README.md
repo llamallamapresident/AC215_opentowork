@@ -22,11 +22,20 @@ Each milestone's deliverables, as submitted, are on their own branch; `main` has
 | 4 · Design and development: the design document, CI, unit, integration and system tests | [`milestone4`](https://github.com/llamallamapresident/AC215_opentowork/tree/milestone4) | [`docs/milestone4/README.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/docs/milestone4/README.md), [`docs/testing.md`](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/docs/testing.md), [demo](https://github.com/llamallamapresident/AC215_opentowork/blob/milestone4/docs/milestone4/screenshots/demo.gif) |
 | 5 · Kubernetes with scaling, CI/CD (deploy on merge), the gated ML workflow | `main` | [`docs/milestone5/README.md`](docs/milestone5/README.md): [kubernetes](docs/milestone5/kubernetes.md), [CI/CD](docs/milestone5/cicd.md), [coverage](docs/milestone5/coverage.md), [ML workflow](docs/milestone5/ml-workflow.md) |
 
+**Live:** https://yardbirdcampus.com, on Google Kubernetes Engine, while the cluster is up (it is torn down between demos to save the course credit; see [Deployment](#deployment)).
+
 ---
 
-## Quick start
+## Prerequisites
 
-You need Docker Desktop (or Docker Engine with the Compose plugin). Nothing else.
+| To | You need |
+|---|---|
+| Run the whole app on your machine | Docker Desktop (or Docker Engine with the Compose plugin). Nothing else: without Google credentials the model runs in stub mode, and the app still works |
+| Use the real model locally | The gcloud CLI, `gcloud auth application-default login` once, and the Vertex AI User role on the project (`yardbird-ac215`); or your own AI Studio key in the root `.env` |
+| Work on one service outside Docker | [uv](https://docs.astral.sh/uv/) (Python 3.12) for the Python services, Node 22 for the frontend |
+| Deploy to GKE | The gcloud CLI and `kubectl` with `gke-gcloud-auth-plugin`, a Google Cloud project with billing, and a domain whose A record points at the project's static IP |
+
+## Quick start
 
 ```bash
 git clone https://github.com/llamallamapresident/AC215_opentowork.git
@@ -87,6 +96,45 @@ Try them with no accounts (`docker compose --profile notify run --rm digest`, th
 WhatsApp phone with `--profile whatsapp-dev`), or set them up for real, free for a demo:
 [`docs/notifications-setup.md`](docs/notifications-setup.md).
 
+## Using Yardbird
+
+New accounts answer a short quiz (what you're into, what to skip), then land on Discover.
+
+| Screen | What you do there |
+|---|---|
+| **Discover** (`/`) | The For You feed: one full-screen card at a time, scrolled like Reels. ♥ for Interested, ✕ for Not for me, or keep scrolling; the feed learns from all of it, how long a card held you included. Tap the line under a card's tags to see why it is there |
+| **Catalog** (`/catalog`) | Every upcoming event: search, a date range, filters by topic, time, format and perks, a For you sort, and a map (`?view=map`) |
+| **Chat** (`/chat`) | Ask in plain English and get real events back, for example "any free food this week?", "something fun tonight", "what are my friends going to?", "Python workshops" |
+| **Social** (`/social`) | The events your friends are going to, and friend requests |
+| **Saved** (`/saved`) | Your own plans: I'll go, Maybe and your hearts |
+| **Profile** (`/profile`) | Your quiz picks, and what Yardbird has learned about you |
+
+There are also a pop-up of today's picks, a monthly recap at `/recap`, and, once configured, the morning email and the WhatsApp bot. The API's interactive docs are at `/docs` (http://localhost:8000/docs locally), and the full contract is [`contracts/openapi.yaml`](contracts/openapi.yaml); the `curl` lines above are working examples.
+
+## Deployment
+
+Production runs on GKE Autopilot (us-east1), behind a Google load balancer with a Google-managed certificate for **yardbirdcampus.com**. Every merge to `main` is tested and deployed by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): all the test suites, the Vertex AI gate when the ranking changed, then build, apply and a rollout that is undone if `/health` fails. The full guide is [`k8s/README.md`](k8s/README.md); the Milestone 5 walkthrough, with the scaling demonstration, is [`docs/milestone5/`](docs/milestone5/README.md).
+
+```bash
+# Once per project (already done for yardbird-ac215)
+./k8s/deploy-gke.sh vertex-iam          # llm-service may call Vertex AI (Workload Identity, no key)
+./k8s/deploy-gke.sh github-iam          # GitHub Actions may deploy (Workload Identity Federation, no key)
+
+# Bring it up: about an hour, mostly waiting for the certificate
+gcloud auth login && gcloud config set project yardbird-ac215
+./k8s/deploy-gke.sh cluster             # the Autopilot cluster (~10 min); this is what spends credit
+kubectl apply -f k8s/00-namespace.yaml  # then the Secret, generated on the spot: k8s/SECRETS.md
+gh workflow run deploy.yml --ref main   # or Actions -> deploy -> Run workflow (or: build, apply, rollout by hand)
+./k8s/deploy-gke.sh domain yardbirdcampus.com   # certificate, then http -> https once it is Active
+kubectl -n yardbird create job extractor-now --from=cronjob/extractor   # first events now, not at 07:00 UTC
+
+# Afterwards: merging a pull request deploys it. The scaling demonstration:
+YARDBIRD_EMAIL=you@college.edu YARDBIRD_PASSWORD=... ./k8s/load/scale-demo.sh
+
+# After the demo (a teardown also deletes the database)
+./k8s/deploy-gke.sh destroy
+```
+
 ## How it fits together
 
 ```
@@ -124,15 +172,16 @@ opentowork/
 ├── synthetic/            simulated users with known tastes, run against the recommender to measure it
 ├── pipelines/            Vertex AI pipeline definitions: the recommender's (README.md) and the extractor's (EXTRACTOR.md)
 ├── crawler/              finds new event listings every two weeks and proposes them as sources
+├── browser/              finds event calendars anywhere on the web (Gemini with Google Search) for a person to accept
 ├── e2e/                  Playwright system tests against the running stack, on a throwaway copy of it
 ├── k8s/                  Kubernetes manifests, one per service, and the GKE deploy script
 ├── docs/decisions/       numbered decision records (LLM serving, tagging, RAG, Vertex AI, retrieval, engagement signals, reasons, the revamp, the assistant, notifications)
 ├── docs/notifications-setup.md   the accounts and steps the daily email and WhatsApp need (free for a demo)
 ├── docs/data-versioning.md   which data version each container uses, and how to trace a row to its run
 ├── docs/monitoring.md, docs/testing.md   what is logged and where; every test suite and how to run it
-├── docs/milestone2/, docs/milestone3/, docs/milestone4/   the milestone write-ups
+├── docs/milestone2/ … docs/milestone5/   the milestone write-ups (milestone5: kubernetes, CI/CD, coverage, the ML workflow, evidence/)
 ├── assets/logo/          brand assets (mark, wordmark, icon)
-├── .github/workflows/    lint, frontend, contracts, backend (with Postgres and coverage), e2e, extractor, llm-service, recommender, crawler, synthetic and pipelines checks; the crawl
+├── .github/workflows/    lint, frontend, contracts, k8s, backend (with Postgres and coverage), llm-service (coverage), e2e, extractor, recommender, crawler, browser, synthetic and pipelines checks; deploy (every merge to main), ml-pipeline (the Vertex AI gate); the crawl
 ├── docker-compose.yml    the whole stack for local development
 ├── CLAUDE.md             project context, conventions, stub-vs-real list
 └── README.md             this file
@@ -152,6 +201,7 @@ is, how to run it, where the code is, configuration, tests, and its container.
 | **llm-service** | The model gateway: OpenAI-compatible in, Gemini (Vertex AI or AI Studio) out; schemas, retries, cache, stub mode | `llm-service/Dockerfile`, :8001 | [`llm-service/README.md`](llm-service/README.md) | pytest |
 | **extractor** | Reads every source (APIs, feeds, pages through the LLM), normalizes, validates, geocodes, posts to the backend | `extractor/Dockerfile` (one-shot) | [`extractor/README.md`](extractor/README.md) | pytest on saved pages |
 | **crawler** | Finds new event listings every two weeks and proposes them as sources | `crawler/Dockerfile` (`--profile crawl`) | [`crawler/README.md`](crawler/README.md) | pytest |
+| **browser** | Finds event calendars anywhere on the web (Gemini with Google Search grounding), checks every link, learns from what a person keeps | none (a CLI) | [`browser/README.md`](browser/README.md) | pytest |
 | **recommender** | Pecking Order and the engagement model, a pure Python package the backend imports | none (inside the backend image) | [`recommender/README.md`](recommender/README.md) | pytest |
 | **synthetic** | Simulated students that measure the ranking; the pipeline's training step | `synthetic/Dockerfile` (the pipeline's steps) | [`synthetic/README.md`](synthetic/README.md) | pytest + quick simulation |
 | **pipelines** | Vertex AI Pipelines: training and gating the engagement model, and the extractor's run | runs the synthetic and extractor images | [`pipelines/README.md`](pipelines/README.md), [`pipelines/EXTRACTOR.md`](pipelines/EXTRACTOR.md) | pytest |
@@ -196,9 +246,19 @@ cd e2e && npm ci && npx playwright install chromium
 npm run stack:up && npx playwright test && npm run stack:down
 ```
 
-**Training, the pipeline, deploying and monitoring** are in the [Milestone 3 write-up](docs/milestone3/README.md).
+**Deploying** is in [Deployment](#deployment) above; **training and the Vertex AI pipeline** in [`docs/milestone5/ml-workflow.md`](docs/milestone5/ml-workflow.md) and [`pipelines/README.md`](pipelines/README.md); **monitoring** in [`docs/monitoring.md`](docs/monitoring.md).
 
 **Conventions** and the full status list live in [`CLAUDE.md`](CLAUDE.md). Which data version each container uses, and how to trace any stored event back to the run and commit that produced it, is in [`docs/data-versioning.md`](docs/data-versioning.md).
+
+## Known issues and limitations
+
+- **Sources.** Events come from 15 Harvard calendars. Some sites refuse automated requests (HSPH and Kempner refuse every Python client; Innovation Labs answered HTTP 403 on 2026-12-10), and we don't disguise the client to get past them. A paginated listing is read up to 25 pages. An event's own page fills in only its description and place, not images or registration links. Ingest adds and updates but never deletes, so an event a source takes down stays until it is cleaned up by hand.
+- **New sources need a person.** The crawler and the browser agent only propose; a teammate accepts each one. The crawler's "is this a listing?" test reads English only.
+- **The recommender is measured on simulated students.** With no real users yet, the engagement model's nightly refit has too little data, so the gate keeps the hand-set starting weights (it needs 300 decision pairs). The ranked feed comes back in one response, not paged.
+- **The assistant** passes 30 of 31 live checks. When a planning call runs past its 8-second limit, the answer comes from keyword matching instead of the model.
+- **Notifications.** WhatsApp runs on Meta's test number, which reaches at most five phones until Meta's business verification, and the reminder template outside the 24-hour window still awaits Meta's approval. The daily email is sent from a Gmail account for the demo; real users need a domain sender ([`docs/notifications-setup.md`](docs/notifications-setup.md)).
+- **Deployment.** The cluster costs about $5–6 a day of credit, so it is torn down between demos and https://yardbirdcampus.com is not always live; a teardown also deletes the database. Postgres is a single pod with no replica or automatic backup. Kubernetes Secrets are base64-encoded, not encrypted ([`k8s/SECRETS.md`](k8s/SECRETS.md)). The ingest route takes no credential; it is reachable only inside the cluster, never through the Ingress.
+- **The recap** counts a Going RSVP on an event that has started as "went"; there is no check-in.
 
 ## Roadmap
 
