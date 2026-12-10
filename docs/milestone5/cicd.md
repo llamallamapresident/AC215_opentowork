@@ -93,6 +93,16 @@ These are the same three commands a person runs from a laptop, so CI and a manua
 cannot drift apart. Deploys are serialized (`concurrency: deploy-main`): a second merge
 waits for the first to finish rather than racing it.
 
+**Recorded runs.** The merge of #46 on 2026-12-10 (run
+[48629061007](https://github.com/llamallamapresident/AC215_opentowork/actions/runs/48629061007),
+7 minutes): every test job green, the ML gate skipped (no ranking code changed), then build,
+apply and rollout to the live cluster, ending `Deployed 6f178a4: https://yardbirdcampus.com`
+after `/health` answered through the domain
+([`deploy-run.png`](evidence/deploy-run.png), [`deploy-run.log`](evidence/deploy-run.log)).
+The merge of #45 the day before ran the ML gate, the Vertex AI pipeline at that commit,
+and passed it; that day there was no cluster, so the deploy job said so and stopped green
+([`ml-pipeline-run.png`](evidence/ml-pipeline-run.png)).
+
 ### Keyless access to Google Cloud
 
 There is no service account key anywhere, in GitHub or elsewhere. Each run asks GitHub

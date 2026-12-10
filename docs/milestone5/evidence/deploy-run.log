@@ -1,0 +1,51 @@
+# deploy.yml run 48629061007, the merge of #46 (commit 6f178a4), job "Build, push and roll out to GKE"
+# https://github.com/llamallamapresident/AC215_opentowork/actions/runs/48629061007
+# The cluster check, apply and rollout steps' output (the image build's 1,600 lines left out).
+
+## Is the cluster up?
+2026-12-10T19:34:01.5120135Z Cluster status: RUNNING
+
+## Apply the manifests
+2026-12-10T19:36:47.8382650Z ./k8s/deploy-gke.sh apply
+2026-12-10T19:36:47.8495060Z Applying to yardbird with images from us-central1-docker.pkg.dev/yardbird-ac215/yardbird:6f178a4
+2026-12-10T19:36:51.6844650Z namespace/yardbird unchanged
+2026-12-10T19:36:53.3228396Z namespace/yardbird unchanged
+2026-12-10T19:36:53.4996341Z service/postgres unchanged
+2026-12-10T19:36:53.7997140Z statefulset.apps/postgres configured
+2026-12-10T19:36:53.9682381Z serviceaccount/llm-service unchanged
+2026-12-10T19:36:54.1443493Z service/llm-service unchanged
+2026-12-10T19:36:54.4428227Z deployment.apps/llm-service configured
+2026-12-10T19:36:54.6190695Z service/backend unchanged
+2026-12-10T19:36:55.0015246Z deployment.apps/backend configured
+2026-12-10T19:36:55.1263027Z horizontalpodautoscaler.autoscaling/backend unchanged
+2026-12-10T19:36:55.3041540Z service/frontend unchanged
+2026-12-10T19:36:55.5962402Z Warning: autopilot-default-resources-mutator:Autopilot updated Deployment yardbird/frontend: adjusted 'cpu' resource to meet requirements for containers [frontend] (see http://g.co/gke/autopilot-defaults).
+2026-12-10T19:36:55.5963613Z deployment.apps/frontend configured
+2026-12-10T19:36:55.7687998Z persistentvolumeclaim/extractor-cache unchanged
+2026-12-10T19:36:56.0751292Z cronjob.batch/extractor configured
+2026-12-10T19:36:56.3393351Z cronjob.batch/enricher configured
+2026-12-10T19:36:56.6039279Z cronjob.batch/embedder configured
+2026-12-10T19:36:56.8800207Z cronjob.batch/ranker configured
+2026-12-10T19:36:57.1552841Z cronjob.batch/digest configured
+2026-12-10T19:36:57.4158394Z Warning: autopilot-default-resources-mutator:Autopilot updated CronJob yardbird/reminders: adjusted 'cpu' resource to meet requirements for containers [reminders] (see http://g.co/gke/autopilot-defaults).
+2026-12-10T19:36:57.4159679Z cronjob.batch/reminders configured
+2026-12-10T19:36:57.5386738Z ingress.networking.k8s.io/yardbird unchanged
+2026-12-10T19:37:00.8254615Z Ingress: yardbirdcampus.com on the static IP yardbird-ip, http redirects to https
+2026-12-10T19:37:00.8255472Z Applied. Watch it come up:
+2026-12-10T19:37:00.8255894Z   kubectl -n yardbird get pods -w      (or: ./k8s/deploy-gke.sh rollout)
+
+## Roll out and check /health (undone on failure)
+2026-12-10T19:37:00.8297279Z ./k8s/deploy-gke.sh rollout
+2026-12-10T19:37:00.8407617Z Waiting for llm-service
+2026-12-10T19:37:01.2968077Z Waiting for deployment "llm-service" rollout to finish: 1 old replicas are pending termination...
+2026-12-10T19:37:20.9727145Z Waiting for deployment "llm-service" rollout to finish: 1 old replicas are pending termination...
+2026-12-10T19:37:21.0658552Z deployment "llm-service" successfully rolled out
+2026-12-10T19:37:21.0683494Z Waiting for backend
+2026-12-10T19:37:21.5463014Z Waiting for deployment "backend" rollout to finish: 1 old replicas are pending termination...
+2026-12-10T19:37:51.6180651Z Waiting for deployment "backend" rollout to finish: 1 old replicas are pending termination...
+2026-12-10T19:37:51.7291422Z deployment "backend" successfully rolled out
+2026-12-10T19:37:51.7315781Z Waiting for frontend
+2026-12-10T19:37:52.1674614Z deployment "frontend" successfully rolled out
+2026-12-10T19:37:52.1698077Z Checking /health through the public address (up to 600 s)
+2026-12-10T19:37:57.1941470Z {"status":"ok"}
+2026-12-10T19:37:57.1942390Z Deployed 6f178a4: https://yardbirdcampus.com
