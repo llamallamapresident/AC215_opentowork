@@ -1,0 +1,40 @@
+# The autoscaler on its own during the first data pass (2026-12-10), before any load test:
+# the extractor's ingest and the embedder kept the backend busy, and the HPA added pods.
+
+$ kubectl -n yardbird describe hpa backend
+Name:                                                  backend
+Namespace:                                             yardbird
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Wed, 09 Dec 2026 22:29:53 -0500
+Reference:                                             Deployment/backend
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  8% (8m) / 60%
+Min replicas:                                          1
+Max replicas:                                          4
+Behavior:
+  Scale Up:
+    Stabilization Window: 0 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods  Value: 2  Period: 30 seconds
+  Scale Down:
+    Stabilization Window: 60 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods  Value: 1  Period: 30 seconds
+Deployment pods:    2 current / 2 desired
+Conditions:
+  Type            Status  Reason               Message
+  ----            ------  ------               -------
+  AbleToScale     True    ScaleDownStabilized  recent recommendations were higher than current one, applying the highest recent recommendation
+  ScalingActive   True    ValidMetricFound     the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  False   DesiredWithinRange   the desired count is within the acceptable range
+Events:
+  Type     Reason                   Age                   From                       Message
+  ----     ------                   ----                  ----                       -------
+  Warning  FailedGetResourceMetric  3m31s (x6 over 38m)   horizontal-pod-autoscaler  No recommendation
+  Warning  FailedGetResourceMetric  3m31s (x19 over 38m)  horizontal-pod-autoscaler  did not receive metrics for targeted pods (pods might be unready)
+  Normal   SuccessfulRescale        2m16s                 horizontal-pod-autoscaler  New size: 3; reason: cpu resource utilization (percentage of request) above target
+  Normal   HpaProfilePerformance    37s (x2 over 2m16s)   horizontal-pod-autoscaler  The HPA rescaled target based on performance profile
+  Normal   SuccessfulRescale        37s                   horizontal-pod-autoscaler  New size: 2; reason: cpu resource utilization (percentage of request) below target

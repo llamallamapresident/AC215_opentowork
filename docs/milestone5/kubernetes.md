@@ -99,6 +99,15 @@ cluster's certificate to be Active, is kept in the cluster (the `yardbird-deploy
 ConfigMap); after a teardown, `domain` is run once more when the new certificate is
 Active.
 
+**Live since 2026-12-10: https://yardbirdcampus.com.** The certificate (Google Trust
+Services) went Active about 25 minutes after `domain` asked for it, and `http://` has
+redirected to `https://` since. The first deploy to the fresh cluster found one bug: GKE's
+controller takes the reserved address only when it *creates* the load balancer, and
+`apply` had added the static-IP annotation a moment after creating the Ingress, so the
+load balancer came up on an ephemeral IP. `apply` now writes the annotation into the
+Ingress before creating it (`k8s/tests` checks it), and the Ingress was recreated once by
+hand.
+
 ## Scaling
 
 ### What scales, and why only that
@@ -182,7 +191,45 @@ Part 2: `kubectl get hpa` shows the CPU target crossed and the replica count ris
 then falling after the load ends; `describe hpa` lists each `SuccessfulRescale` event
 with its reason ("cpu resource utilization (percentage of request) above target").
 
-The recorded run and its numbers: [evidence/](evidence/).
+### The recorded runs
+
+Both on 2026-12-10 against https://yardbirdcampus.com, 24 concurrent readers of the
+ranked feed, `/tags` and `/health`, from a laptop. Logs, with every command and its output,
+and GKE console screenshots: [evidence/](evidence/).
+
+**Run 1 found a real fault** ([`scaling-20261209-2321.log`](evidence/scaling-20261209-2321.log)).
+Scaling the backend from one pod to three raised throughput only from 10.5 to 12.1
+requests a second, and under the autoscaler's heavy load (4 pods, CPU at 578% of the 60%
+target, [`gke-autoscaler-4-pods.jpg`](evidence/gke-autoscaler-4-pods.jpg)) the site
+returned 500s and 503s for 30 seconds: 420 failed requests. The load balancer's logs put
+the 500s on the backend, and the backend's on Postgres ("Connection refused"); Postgres's
+own log and events showed why. It requested 100m of CPU, so on a busy node it got a
+tenth of a core, its `pg_isready` liveness probe missed Kubernetes' default 1-second
+timeout six times in a row, and the kubelet restarted the database in the middle of the
+load. The database, not the backend, had been the bottleneck all along, which is also why
+three pods barely beat one. Fixed in [`k8s/10-postgres.yaml`](../../k8s/10-postgres.yaml):
+a 500m CPU request (512 MiB, Autopilot's 1:1 ratio), an explicit 10-second liveness
+timeout, and a readiness probe that tolerates 30 seconds of slow answers, since "not
+ready" on the only database pod is itself an outage.
+
+**Run 2, after the fix** ([`scaling-20261209-2334.log`](evidence/scaling-20261209-2334.log)):
+
+| | Pods | Requests/s | Median | p95 | Failed requests |
+|---|---|---|---|---|---|
+| Part 1: load on one pod | 1 | 11.2 | 1,672 ms | 4,454 ms | 0 |
+| Part 1: the same load after `kubectl scale --replicas=3` | 3 | **15.0** (+34%) | **954 ms** (−43%) | 4,920 ms | 0 |
+| Part 2: the autoscaler under 4 minutes of load | 1 → 4 | 11.3 overall, 16 to 19 once all four served | 1,045 ms | 5,331 ms | 2 from the server, 37 from the client (below) |
+
+The autoscaler's own record (`describe hpa`, end of the log):
+`New size: 4; reason: cpu resource utilization (percentage of request) above target`
+when the load began, then `New size: 3`, `2` and `1`, each "below target", within two
+and a half minutes of the load stopping. The console showed the same:
+[`gke-autoscaler-run2.png`](evidence/gke-autoscaler-run2.png) (HPA active, 4 of 4 pods,
+min 1, max 4). Of part 2's 39 failed requests, the load balancer logged two, 502s at the
+moment new pods joined; the other 37 came in a 20-second stall in which the load
+balancer received almost no requests at all and logged no failures, so they never left
+the laptop's network. Before either run, the autoscaler had already scaled by itself
+during the first data pass (1 → 3 → 2, [`hpa-during-data-pass.log`](evidence/hpa-during-data-pass.log)).
 
 ## Checks without a cluster
 

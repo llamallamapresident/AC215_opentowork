@@ -1,0 +1,114 @@
+# First data pass on the fresh cluster, 2026-12-10: the four CronJobs run once by hand
+# (kubectl create job <name>-now --from=cronjob/<name>), in their nightly order:
+# extractor -> enricher (classification) -> embedder (RAG index) -> ranker (nightly pass).
+
+## extractor
+[extractor] llm-service at http://llm-service:8001/v1 is in proxy mode
+[extractor] 15 target(s) from /app/contracts/fixtures/targets.json -> http://backend:8000
+[extractor] harvard_seas: ok details: 3 event pages read, 0 reused; 3 descriptions, 0 places added
+[extractor] harvard_hbs: ok geocoding: 1 placed on the map
+[extractor] harvard_library: ok details: 1 event pages read, 0 reused; 0 descriptions, 1 places added; geocoding: 2 placed on the map
+[extractor] harvard_ocs: ok 11 pages; details: 80 event pages read, 0 reused; 80 descriptions, 8 places added; geocoding: 23 placed on the map, 15 from cache, 2 not found, 2 read by the model
+[extractor] harvard_hks: ok 4 pages; details: 28 event pages read, 0 reused; 28 descriptions, 27 places added; geocoding: 6 placed on the map, 1 from cache, 7 not found, 8 read by the model
+[extractor] harvard_ilab: failed HTTP 403 fetching https://innovationlabs.harvard.edu/events/upcoming
+[extractor] harvard_art_museums: ok details: 21 event pages read, 0 reused; 21 descriptions, 0 places added; geocoding: 20 placed on the map, 18 from cache
+[extractor] harvard_radcliffe: ok details: 13 event pages read, 0 reused; 13 descriptions, 0 places added; geocoding: 9 placed on the map, 6 from cache
+[extractor] harvard_bkc: ok 25 pages; stopped after MAX_LISTING_PAGES=25 pages; later pages not read; details: 1 event pages read, 0 reused; 25 descriptions, 25 places added
+[extractor] harvard_hdsi: ok details: 2 event pages read, 0 reused; 2 descriptions, 0 places added; geocoding: 2 placed on the map, 1 from cache, 1 not found, 1 read by the model
+[extractor] harvard_salata: ok details: 2 event pages read, 0 reused; 1 descriptions, 0 places added
+[extractor] harvard_countway: ok 
+[extractor] harvard_jchs: ok 25 pages; stopped after MAX_LISTING_PAGES=25 pages; later pages not read
+[extractor] geocoding '324 Main St, Petersham, MA, 01366' gave a place 90 km away; dropped
+[extractor] harvard_forest: ok geocoding: 0 placed on the map, 1 not found, 1 read by the model
+[extractor] harvard_gazette: ok geocoding: 36 placed on the map, 18 from cache
+[extractor] report: /cache/runs/20261210T034406Z (LLM tokens this run: 819011)
+[extractor] 1 target(s) failed; re-run them with: python main.py --targets /cache/runs/20261210T034406Z/failed.json
+
+source               method    status  found  ok  rejected  merged  new  updated  detail
+harvard_seas         localist  ok      15     12  0         3       12   0        details: 3 event pages read, 0 reused; 3 descriptions, 0 places added
+harvard_hbs          localist  ok      3      2   0         1       2    0        geocoding: 1 placed on the map
+harvard_library      ics       ok      59     3   30        26      3    0        details: 1 event pages read, 0 reused; 0 descriptions, 1 places added;
+harvard_ocs          llm       ok      100    89  0         11      89   0        11 pages; details: 80 event pages read, 0 reused; 80 descriptions, 8 p
+harvard_hks          llm       ok      40     29  0         11      29   0        4 pages; details: 28 event pages read, 0 reused; 28 descriptions, 27 p
+harvard_ilab         -         failed  0      0   0         0       0    0        HTTP 403 fetching https://innovationlabs.harvard.edu/events/upcoming
+harvard_art_museums  llm       ok      37     20  0         17      20   0        details: 21 event pages read, 0 reused; 21 descriptions, 0 places adde
+harvard_radcliffe    llm       ok      17     17  0         0       17   0        details: 13 event pages read, 0 reused; 13 descriptions, 0 places adde
+harvard_bkc          llm       ok      403    0   402       1       0    0        25 pages; stopped after MAX_LISTING_PAGES=25 pages; later pages not re
+harvard_hdsi         llm       ok      13     3   10        0       3    0        details: 2 event pages read, 0 reused; 2 descriptions, 0 places added;
+harvard_salata       llm       ok      2      1   0         1       1    0        details: 2 event pages read, 0 reused; 1 descriptions, 0 places added
+harvard_countway     llm       ok      5      3   2         0       3    0        
+harvard_jchs         llm       ok      248    0   248       0       0    0        25 pages; stopped after MAX_LISTING_PAGES=25 pages; later pages not re
+harvard_forest       tribe     ok      1      1   0         0       1    0        geocoding: 0 placed on the map, 1 not found, 1 read by the model
+harvard_gazette      trumba    ok      463    38  0         425     38   0        geocoding: 36 placed on the map, 18 from cache
+
+
+
+## enricher (exit 0)
+[enrich] event 80: refused subcategory 'panel-discussion'
+[enrich] event 81: refused keyword 'networking'
+[enrich] event 87: refused keyword 'mental-health'
+[enrich] event 178: refused keyword 'mental-health'
+[enrich] event 91: refused keyword 'grad-students'
+[enrich] event 101: refused keyword 'networking'
+{
+  "mode": "proxy",
+  "note": null,
+  "rules_backfilled": 0,
+  "considered": 201,
+  "pending": 201,
+  "classified": 201,
+  "cache_hits": 0,
+  "calls": 21,
+  "failed_batches": 0,
+  "prompt_tokens": 88037,
+  "completion_tokens": 23985,
+  "gateway_retries": 0,
+  "model": "gemini-3.5-flash-lite",
+  "prompt_version": 1,
+  "taxonomy_version": 2,
+  "vocabulary": 1,
+  "git_commit": "345c676"
+}
+## embedder (exit 0)
+{
+  "mode": "proxy",
+  "note": null,
+  "pruned": 0,
+  "considered": 201,
+  "pending": 201,
+  "embedded_events": 201,
+  "chunks": 244,
+  "calls": 21,
+  "failed_batches": 0,
+  "prompt_tokens": 0,
+  "model": "gemini-embedding-2",
+  "chunk_version": 1,
+  "git_commit": "345c676"
+}
+## ranker (exit 0)
+[ranking] offline pass: {"commit": "345c676", "model": {"trained": false, "reason": "too_few_pairs", "pairs": 0, "train": 0, "positives": 0}, "weights": "priors", "rebuild": {"users": 0, "outcomes": 0
+{
+  "commit": "345c676",
+  "model": {
+    "trained": false,
+    "reason": "too_few_pairs",
+    "pairs": 0,
+    "train": 0,
+    "positives": 0
+  },
+  "weights": "priors",
+  "rebuild": {
+    "users": 0,
+    "outcomes": 0,
+    "signal_pairs": {
+      "pairs": 0,
+      "dropped": 0
+    },
+    "as_of": "2026-12-10T04:07:02.513408+00:00"
+  },
+  "population_tags": 0,
+  "similar_pairs": 421,
+  "neighbour_links": 0,
+  "as_of": "2026-12-10T04:07:02.513408+00:00"
+}
+

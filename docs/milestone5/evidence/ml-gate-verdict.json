@@ -1,0 +1,36 @@
+{
+    "job": "projects/725646092420/locations/us-central1/pipelineJobs/yardbird-recommender-20261209174831",
+    "pipeline_state": "PIPELINE_STATE_SUCCEEDED",
+    "passed": true,
+    "console": "https://console.cloud.google.com/vertex-ai/locations/us-central1/pipelines/runs/yardbird-recommender-20261209174831?project=yardbird-ac215",
+    "verdict": {
+        "passed": true,
+        "checks": [
+            {
+                "name": "beats_population",
+                "passed": true,
+                "value": 0.3846,
+                "bar": 0.1
+            },
+            {
+                "name": "beats_chronological",
+                "passed": true,
+                "value": 1.75,
+                "bar": 0.0
+            },
+            {
+                "name": "fit_no_worse_than_priors",
+                "passed": true,
+                "value": 0.7672,
+                "bar": 0.7538
+            },
+            {
+                "name": "totals_rebuild",
+                "passed": true,
+                "value": 2.1316282072803006e-14,
+                "bar": 1e-06
+            }
+        ],
+        "wandb": "https://forge.coreweave.com/wandb/dwang22-harvard-university/yardbird/runs/0z7u7ywm"
+    }
+}
