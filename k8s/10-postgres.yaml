@@ -76,25 +76,37 @@ spec:
           # one. pg_isready returns success only once Postgres is actually
           # accepting connections, so the backend will not be pointed at a
           # database that is still starting up.
+          # There is one database pod, so "not ready" takes the only endpoint away
+          # and every backend connection fails: a slow answer under load is given
+          # 5 s, and it takes 6 misses in a row (30 s) to be marked not ready.
           readinessProbe:
             exec:
               command: ["pg_isready", "-U", "yardbird", "-d", "yardbird"]
             initialDelaySeconds: 5
             periodSeconds: 5
-            timeoutSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 6
           # Liveness controls whether the pod gets restarted. It is deliberately
           # slower and more forgiving than readiness: a database briefly too
-          # busy to answer should be taken out of rotation, not killed.
+          # busy to answer should be taken out of rotation, not killed. The
+          # timeout is explicit because Kubernetes' default is 1 s: in the
+          # 2026-12-10 scaling demo, pg_isready missed 1 s six times while four
+          # backend pods were busy, and the database was restarted mid-load.
           livenessProbe:
             exec:
               command: ["pg_isready", "-U", "yardbird", "-d", "yardbird"]
             initialDelaySeconds: 30
             periodSeconds: 20
+            timeoutSeconds: 10
             failureThreshold: 6
+          # Half a CPU: the CPU it gets when the node is busy is shared in
+          # proportion to requests, and at 100m four backend pods starved it
+          # (the same scaling demo). Memory stays 1:1 with CPU, Autopilot's
+          # minimum ratio.
           resources:
             requests:
-              memory: 256Mi
-              cpu: 100m
+              memory: 512Mi
+              cpu: 500m
             limits:
               memory: 1Gi
 

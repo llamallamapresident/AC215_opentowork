@@ -289,6 +289,17 @@ apply)
         "$f" > "$tmp/$(basename "$f")"
   done
 
+  # The static IP goes on the Ingress before it is first created: GKE's controller
+  # takes the address only when it creates the load balancer, and an annotation
+  # added a moment later (ingress_extras) left a fresh cluster on an ephemeral IP
+  # (2026-12-10). awk, not sed, so the inserted line works with BSD and GNU alike.
+  ip_name=$(deploy_setting STATIC_IP_NAME)
+  if [ -n "$ip_name" ]; then
+    awk -v ip="$ip_name" '{ print }
+      /^    kubernetes\.io\/ingress\.class: gce$/ { print "    kubernetes.io/ingress.global-static-ip-name: " ip }' \
+      "$tmp/60-ingress.yaml" > "$tmp/ingress.tmp" && mv "$tmp/ingress.tmp" "$tmp/60-ingress.yaml"
+  fi
+
   kubectl apply -f "$tmp/00-namespace.yaml"
   kubectl -n yardbird get secret yardbird-secrets >/dev/null 2>&1 || {
     echo

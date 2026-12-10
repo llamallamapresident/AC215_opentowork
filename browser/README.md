@@ -1,5 +1,16 @@
 # browser — finding sources anywhere on the web
 
+**At a glance**
+
+| | |
+|---|---|
+| **What it is** | Finds event calendars anywhere on the web: Gemini with Google Search grounding proposes pages, every link is fetched before it is believed, a person accepts or rejects each one, and the next round asks for more of what was kept |
+| **Run it** | `uv run python main.py --brief "Boston and Cambridge, MA"`, then `--pending`, `--accept <id>`, `--reject <id>`, `--export-seeds ../crawler/seeds.new.json` |
+| **Code** | `main.py` (the CLI), `browse.py` (the grounded call), `verify.py` (fetch before believing), `tastes.py` (what was kept, scored), `buffer.py` (the review queue) |
+| **Configuration** | [`.env.example`](.env.example): `LLM_BASE_URL`, `CHAT_MODEL`, `BROWSER_BUFFER_SIZE`, `BROWSER_EXPLORE_SHARE` (20%), `BROWSER_VERIFY` |
+| **Tests** | `uv run pytest -q` (30 tests: a fake gateway and a fake web, no network); [`browser.yml`](../.github/workflows/browser.yml) in CI |
+| **Container** | None: a CLI run by a person, since every proposal needs one to review it |
+
 The crawler walks sites it is given and cannot leave them: `crawler/seeds.json`
 lists the hosts, and `crawl.py` drops every link outside them. That makes it
 very good at finding a new *page* at Harvard and structurally unable to find a

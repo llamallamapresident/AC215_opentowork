@@ -1,0 +1,270 @@
+
+==== 2026-12-09 23:21:11  Scaling demonstration on gke_yardbird-ac215_us-east1_yardbird against https://yardbirdcampus.com
+$ kubectl -n yardbird get deploy,hpa
+NAME                          READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/backend       1/1     1            1           51m
+deployment.apps/frontend      1/1     1            1           51m
+deployment.apps/llm-service   1/1     1            1           51m
+
+NAME                                          REFERENCE            TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/backend   Deployment/backend   cpu: 9%/60%   1         4         1          51m
+$ kubectl -n yardbird get deploy backend
+NAME      READY   UP-TO-DATE   AVAILABLE   AGE
+backend   1/1     1            1           51m
+NAME      REFERENCE            TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+backend   Deployment/backend   cpu: 9%/60%   1         4         1          51m
+$ kubectl -n yardbird get pods -l app=backend -o wide
+NAME                       READY   STATUS    RESTARTS   AGE   IP           NODE                                      NOMINATED NODE   READINESS GATES
+backend-5b54bb6fb4-sfx2q   1/1     Running   0          16m   10.96.0.24   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+NAME                       CPU(cores)   MEMORY(bytes)   
+backend-5b54bb6fb4-sfx2q   9m           91Mi            
+
+==== 2026-12-09 23:21:12  PART 1: manual scaling. The autoscaler is removed for this part, so only kubectl changes the count.
+$ kubectl -n yardbird delete hpa backend --ignore-not-found
+horizontalpodautoscaler.autoscaling "backend" deleted from yardbird namespace
+$ kubectl -n yardbird scale deploy/backend --replicas=1
+deployment.apps/backend scaled
+$ kubectl -n yardbird get deploy backend
+NAME      READY   UP-TO-DATE   AVAILABLE   AGE
+backend   1/1     1            1           51m
+(no autoscaler)
+$ kubectl -n yardbird get pods -l app=backend -o wide
+NAME                       READY   STATUS    RESTARTS   AGE   IP           NODE                                      NOMINATED NODE   READINESS GATES
+backend-5b54bb6fb4-sfx2q   1/1     Running   0          16m   10.96.0.24   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+NAME                       CPU(cores)   MEMORY(bytes)   
+backend-5b54bb6fb4-sfx2q   9m           91Mi            
+
+==== 2026-12-09 23:21:15  1a. Load on ONE backend pod: 24 concurrent readers for 60 s
+$ python3 k8s/load/loadtest.py --url https://yardbirdcampus.com --concurrency 24 --duration 60 --every 10
+23:21:15 load: 24 workers for 60 s on https://yardbirdcampus.com (/feed, /tags, /health)
+23:21:25     9.9 req/s   p50    855 ms   p95  4,902 ms   errors 0
+23:21:35    12.1 req/s   p50  1,475 ms   p95  5,016 ms   errors 0
+23:21:45     9.8 req/s   p50  1,564 ms   p95  5,013 ms   errors 0
+23:21:55     9.5 req/s   p50  1,978 ms   p95  4,904 ms   errors 0
+23:22:05    11.5 req/s   p50  1,684 ms   p95  4,452 ms   errors 0
+23:22:15     9.8 req/s   p50  1,991 ms   p95  4,408 ms   errors 0
+23:22:17 done: 650 ok, 0 errors, 10.5 req/s, p50 1,684 ms, p95 4,878 ms
+$ kubectl -n yardbird get deploy backend
+NAME      READY   UP-TO-DATE   AVAILABLE   AGE
+backend   1/1     1            1           52m
+(no autoscaler)
+$ kubectl -n yardbird get pods -l app=backend -o wide
+NAME                       READY   STATUS    RESTARTS   AGE   IP           NODE                                      NOMINATED NODE   READINESS GATES
+backend-5b54bb6fb4-sfx2q   1/1     Running   0          17m   10.96.0.24   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+NAME                       CPU(cores)   MEMORY(bytes)   
+backend-5b54bb6fb4-sfx2q   629m         164Mi           
+
+==== 2026-12-09 23:22:19  Scale UP: 1 -> 3
+$ kubectl -n yardbird scale deploy/backend --replicas=3
+deployment.apps/backend scaled
+$ kubectl -n yardbird rollout status deploy/backend --timeout=600s
+Waiting for deployment "backend" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "backend" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "backend" rollout to finish: 2 of 3 updated replicas are available...
+deployment "backend" successfully rolled out
+$ kubectl -n yardbird get deploy backend
+NAME      READY   UP-TO-DATE   AVAILABLE   AGE
+backend   3/3     3            3           52m
+(no autoscaler)
+$ kubectl -n yardbird get pods -l app=backend -o wide
+NAME                       READY   STATUS    RESTARTS   AGE   IP           NODE                                      NOMINATED NODE   READINESS GATES
+backend-5b54bb6fb4-2xjfd   1/1     Running   0          21s   10.96.2.8    gk3-yardbird-nap-zh1xupbn-22e1a4a3-9q8v   <none>           1/1
+backend-5b54bb6fb4-sfx2q   1/1     Running   0          17m   10.96.0.24   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+backend-5b54bb6fb4-zx29h   1/1     Running   0          21s   10.96.0.27   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+NAME                       CPU(cores)   MEMORY(bytes)   
+backend-5b54bb6fb4-sfx2q   386m         151Mi           
+
+==== 2026-12-09 23:22:41  1b. The same load on 3 backend pods
+$ python3 k8s/load/loadtest.py --url https://yardbirdcampus.com --concurrency 24 --duration 60 --every 10
+23:22:41 load: 24 workers for 60 s on https://yardbirdcampus.com (/feed, /tags, /health)
+23:22:51     8.3 req/s   p50  1,364 ms   p95  7,425 ms   errors 0
+23:23:01    10.5 req/s   p50  1,366 ms   p95  6,148 ms   errors 0
+23:23:11    14.0 req/s   p50  1,100 ms   p95  4,946 ms   errors 0
+23:23:21    13.7 req/s   p50  1,488 ms   p95  4,943 ms   errors 0
+23:23:31    13.3 req/s   p50  1,269 ms   p95  4,321 ms   errors 0
+23:23:41    13.4 req/s   p50  1,165 ms   p95  4,864 ms   errors 0
+23:23:44 done: 756 ok, 0 errors, 12.1 req/s, p50 1,343 ms, p95 5,433 ms
+$ kubectl -n yardbird get deploy backend
+NAME      READY   UP-TO-DATE   AVAILABLE   AGE
+backend   3/3     3            3           53m
+(no autoscaler)
+$ kubectl -n yardbird get pods -l app=backend -o wide
+NAME                       READY   STATUS    RESTARTS   AGE   IP           NODE                                      NOMINATED NODE   READINESS GATES
+backend-5b54bb6fb4-2xjfd   1/1     Running   0          86s   10.96.2.8    gk3-yardbird-nap-zh1xupbn-22e1a4a3-9q8v   <none>           1/1
+backend-5b54bb6fb4-sfx2q   1/1     Running   0          19m   10.96.0.24   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+backend-5b54bb6fb4-zx29h   1/1     Running   0          86s   10.96.0.27   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+NAME                       CPU(cores)   MEMORY(bytes)   
+backend-5b54bb6fb4-2xjfd   284m         114Mi           
+backend-5b54bb6fb4-sfx2q   345m         160Mi           
+backend-5b54bb6fb4-zx29h   331m         129Mi           
+
+==== 2026-12-09 23:23:46  Scale DOWN: 3 -> 1
+$ kubectl -n yardbird scale deploy/backend --replicas=1
+deployment.apps/backend scaled
+$ kubectl -n yardbird get deploy backend
+NAME      READY   UP-TO-DATE   AVAILABLE   AGE
+backend   1/1     1            1           53m
+(no autoscaler)
+$ kubectl -n yardbird get pods -l app=backend -o wide
+NAME                       READY   STATUS        RESTARTS   AGE   IP           NODE                                      NOMINATED NODE   READINESS GATES
+backend-5b54bb6fb4-2xjfd   1/1     Running       0          88s   10.96.2.8    gk3-yardbird-nap-zh1xupbn-22e1a4a3-9q8v   <none>           1/1
+backend-5b54bb6fb4-sfx2q   1/1     Terminating   0          19m   10.96.0.24   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+backend-5b54bb6fb4-zx29h   1/1     Terminating   0          88s   10.96.0.27   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+NAME                       CPU(cores)   MEMORY(bytes)   
+backend-5b54bb6fb4-2xjfd   284m         114Mi           
+
+==== 2026-12-09 23:23:51  PART 2: autoscaling. The HorizontalPodAutoscaler is back (1 to 4 pods, target 60% CPU).
+$ kubectl apply -f k8s/35-backend-autoscaler.yaml
+horizontalpodautoscaler.autoscaling/backend created
+$ kubectl -n yardbird get deploy backend
+NAME      READY   UP-TO-DATE   AVAILABLE   AGE
+backend   1/1     1            1           54m
+NAME      REFERENCE            TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+backend   Deployment/backend   cpu: 10%/60%   1         4         3          46s
+$ kubectl -n yardbird get pods -l app=backend -o wide
+NAME                       READY   STATUS    RESTARTS   AGE     IP          NODE                                      NOMINATED NODE   READINESS GATES
+backend-5b54bb6fb4-2xjfd   1/1     Running   0          2m18s   10.96.2.8   gk3-yardbird-nap-zh1xupbn-22e1a4a3-9q8v   <none>           1/1
+NAME                       CPU(cores)   MEMORY(bytes)   
+backend-5b54bb6fb4-2xjfd   9m           113Mi           
+
+==== 2026-12-09 23:24:37  Load UP: 24 concurrent readers for 240 s; the autoscaler should add pods
+23:24:38 load: 24 workers for 240 s on https://yardbirdcampus.com (/feed, /tags, /health)
+23:24:58    10.6 req/s   p50  1,594 ms   p95  4,225 ms   errors 0
+-- 23:25:07
+backend   Deployment/backend   cpu: 606%/60%   1     4     4     77s
+backend-5b54bb6fb4-2xjfd   1/1   Running    0     2m49s
+backend-5b54bb6fb4-hctbs   0/1   Init:1/2   0     14s
+backend-5b54bb6fb4-p9d59   0/1   Init:1/2   0     15s
+backend-5b54bb6fb4-rvrxq   0/1   Init:1/2   0     14s
+23:25:18     8.9 req/s   p50  2,193 ms   p95  5,968 ms   errors 0
+-- 23:25:38
+23:25:38     7.3 req/s   p50  2,296 ms   p95  6,845 ms   errors 0
+backend   Deployment/backend   cpu: 529%/60%   1     4     4     108s
+backend-5b54bb6fb4-2xjfd   1/1   Running   0     3m21s
+backend-5b54bb6fb4-hctbs   1/1   Running   0     46s
+backend-5b54bb6fb4-p9d59   1/1   Running   0     47s
+backend-5b54bb6fb4-rvrxq   1/1   Running   0     46s
+23:25:58    13.1 req/s   p50  1,208 ms   p95  5,578 ms   errors 0
+-- 23:26:10
+backend   Deployment/backend   cpu: 262%/60%   1     4     4     2m19s
+backend-5b54bb6fb4-2xjfd   1/1   Running   0     3m51s
+backend-5b54bb6fb4-hctbs   1/1   Running   0     76s
+backend-5b54bb6fb4-p9d59   1/1   Running   0     77s
+backend-5b54bb6fb4-rvrxq   1/1   Running   0     76s
+23:26:18    13.2 req/s   p50  1,334 ms   p95  4,853 ms   errors 0
+23:26:38    13.0 req/s   p50  1,286 ms   p95  4,589 ms   errors 0
+-- 23:26:40
+backend   Deployment/backend   cpu: 235%/60%   1     4     4     2m50s
+backend-5b54bb6fb4-2xjfd   1/1   Running   0     4m22s
+backend-5b54bb6fb4-hctbs   1/1   Running   0     107s
+backend-5b54bb6fb4-p9d59   1/1   Running   0     108s
+backend-5b54bb6fb4-rvrxq   1/1   Running   0     107s
+23:26:58    11.9 req/s   p50  1,450 ms   p95  4,838 ms   errors 0
+-- 23:27:11
+backend   Deployment/backend   cpu: 216%/60%   1     4     4     3m20s
+backend-5b54bb6fb4-2xjfd   1/1   Running   0     4m52s
+backend-5b54bb6fb4-hctbs   1/1   Running   0     2m17s
+backend-5b54bb6fb4-p9d59   1/1   Running   0     2m18s
+backend-5b54bb6fb4-rvrxq   1/1   Running   0     2m17s
+23:27:18    13.4 req/s   p50  1,143 ms   p95  4,573 ms   errors 0
+23:27:38    12.3 req/s   p50  1,346 ms   p95  4,604 ms   errors 0
+-- 23:27:42
+backend   Deployment/backend   cpu: 232%/60%   1     4     4     3m51s
+backend-5b54bb6fb4-2xjfd   1/1   Running   0     5m23s
+backend-5b54bb6fb4-hctbs   1/1   Running   0     2m48s
+backend-5b54bb6fb4-p9d59   1/1   Running   0     2m49s
+backend-5b54bb6fb4-rvrxq   1/1   Running   0     2m48s
+23:27:58     8.4 req/s   p50  1,412 ms   p95  5,450 ms   errors 148
+-- 23:28:12
+23:28:18     9.8 req/s   p50  1,024 ms   p95  4,609 ms   errors 261
+backend   Deployment/backend   cpu: 146%/60%   1     4     4     4m41s
+backend-5b54bb6fb4-2xjfd   1/1   Running   0     6m17s
+backend-5b54bb6fb4-hctbs   1/1   Running   0     3m42s
+backend-5b54bb6fb4-p9d59   1/1   Running   0     3m43s
+backend-5b54bb6fb4-rvrxq   1/1   Running   0     3m42s
+23:28:38     4.8 req/s   p50    525 ms   p95 11,126 ms   errors 0
+23:28:45 done: 2551 ok, 420 errors, 10.3 req/s, p50 1,404 ms, p95 5,276 ms
+-- 23:29:06
+backend   Deployment/backend   cpu: 9%/60%   1     4     4     5m15s
+backend-5b54bb6fb4-2xjfd   1/1   Running   0     6m47s
+backend-5b54bb6fb4-hctbs   1/1   Running   0     4m12s
+backend-5b54bb6fb4-p9d59   1/1   Running   0     4m13s
+backend-5b54bb6fb4-rvrxq   1/1   Running   0     4m12s
+$ kubectl -n yardbird get deploy backend
+NAME      READY   UP-TO-DATE   AVAILABLE   AGE
+backend   4/4     4            4           59m
+NAME      REFERENCE            TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+backend   Deployment/backend   cpu: 9%/60%   1         4         4          5m16s
+$ kubectl -n yardbird get pods -l app=backend -o wide
+NAME                       READY   STATUS    RESTARTS   AGE     IP           NODE                                      NOMINATED NODE   READINESS GATES
+backend-5b54bb6fb4-2xjfd   1/1     Running   0          6m48s   10.96.2.8    gk3-yardbird-nap-zh1xupbn-22e1a4a3-9q8v   <none>           1/1
+backend-5b54bb6fb4-hctbs   1/1     Running   0          4m13s   10.96.0.30   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+backend-5b54bb6fb4-p9d59   1/1     Running   0          4m14s   10.96.0.28   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+backend-5b54bb6fb4-rvrxq   1/1     Running   0          4m13s   10.96.0.29   gk3-yardbird-nap-zh1xupbn-f3d49cf0-nwg4   <none>           1/1
+NAME                       CPU(cores)   MEMORY(bytes)   
+backend-5b54bb6fb4-2xjfd   36m          134Mi           
+backend-5b54bb6fb4-hctbs   40m          101Mi           
+backend-5b54bb6fb4-p9d59   48m          111Mi           
+backend-5b54bb6fb4-rvrxq   44m          113Mi           
+
+==== 2026-12-09 23:29:08  Load DOWN: no traffic; the autoscaler should remove pods after its one-minute window
+-- 23:29:38
+backend   Deployment/backend   cpu: 9%/60%   1     4     4     5m47s
+-- 23:30:08
+backend   Deployment/backend   cpu: 12%/60%   1     4     3     6m18s
+-- 23:30:39
+backend   Deployment/backend   cpu: 12%/60%   1     4     3     6m48s
+-- 23:31:10
+backend   Deployment/backend   cpu: 8%/60%   1     4     2     7m19s
+$ kubectl -n yardbird get deploy backend
+NAME      READY   UP-TO-DATE   AVAILABLE   AGE
+backend   1/1     1            1           61m
+NAME      REFERENCE            TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+backend   Deployment/backend   cpu: 8%/60%   1         4         2          7m20s
+$ kubectl -n yardbird get pods -l app=backend -o wide
+NAME                       READY   STATUS    RESTARTS   AGE     IP          NODE                                      NOMINATED NODE   READINESS GATES
+backend-5b54bb6fb4-2xjfd   1/1     Running   0          8m52s   10.96.2.8   gk3-yardbird-nap-zh1xupbn-22e1a4a3-9q8v   <none>           1/1
+NAME                       CPU(cores)   MEMORY(bytes)   
+backend-5b54bb6fb4-2xjfd   10m          134Mi           
+
+==== 2026-12-09 23:31:12  What the autoscaler decided, and why
+$ kubectl -n yardbird describe hpa backend
+Name:                                                  backend
+Namespace:                                             yardbird
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Wed, 09 Dec 2026 23:23:51 -0500
+Reference:                                             Deployment/backend
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  8% (8m) / 60%
+Min replicas:                                          1
+Max replicas:                                          4
+Behavior:
+  Scale Up:
+    Stabilization Window: 0 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods  Value: 2  Period: 30 seconds
+  Scale Down:
+    Stabilization Window: 60 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods  Value: 1  Period: 30 seconds
+Deployment pods:    1 current / 1 desired
+Conditions:
+  Type            Status  Reason              Message
+  ----            ------  ------              -------
+  AbleToScale     True    ReadyForNewScale    recommended size matches current size
+  ScalingActive   True    ValidMetricFound    the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  False   DesiredWithinRange  the desired count is within the acceptable range
+Events:
+  Type     Reason                   Age                 From                       Message
+  ----     ------                   ----                ----                       -------
+  Warning  FailedGetResourceMetric  7m6s                horizontal-pod-autoscaler  No recommendation
+  Normal   SuccessfulRescale        6m19s               horizontal-pod-autoscaler  New size: 4; reason: cpu resource utilization (percentage of request) above target
+  Normal   SuccessfulRescale        74s                 horizontal-pod-autoscaler  New size: 3; reason: cpu resource utilization (percentage of request) below target
+  Normal   SuccessfulRescale        36s                 horizontal-pod-autoscaler  New size: 2; reason: cpu resource utilization (percentage of request) below target
+  Normal   HpaProfilePerformance    4s (x4 over 6m19s)  horizontal-pod-autoscaler  The HPA rescaled target based on performance profile
+  Normal   SuccessfulRescale        4s                  horizontal-pod-autoscaler  New size: 1; reason: cpu resource utilization (percentage of request) below target
+
+==== 2026-12-09 23:31:12  Done. Log: docs/milestone5/evidence/scaling-20261209-2321.log
