@@ -305,8 +305,9 @@ user touched anything, with no dialog or event open and no text field focused, a
 waits up to 1.2 s for the first photo (`ART_WAIT_MS`); never in the visit that first
 finished the quiz, which gets the pill (`picks.markFirstVisit`).
 Otherwise a "✦ Today's picks" pill offers it, docked in the top bar left of Settings at
-every width (Layout's slot): "Today's picks" from 900px, the mark and count at 601 to
-899px, "Picks" on phones; not on Chat, whose header has its own button. Closing the
+every width (Layout's slot): "Today's picks" from 960px, the mark and count at 601 to
+959px, "Picks" on phones, and Settings only its gear beside it, so no tab is cut off;
+not on Chat, whose header has its own button. Closing the
 pop-up with picks unanswered leaves the pill until they are answered or it is waved away. `?picks=1` opens it
 anywhere but `/welcome` and `/manage`. The server keeps that it was shown
 (`POST /me/picks/seen`); this browser keeps, per account and day, that it was opened or

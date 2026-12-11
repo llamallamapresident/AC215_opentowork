@@ -616,8 +616,9 @@ waits up to 1.2 s for the first photo (`ART_WAIT_MS`), which started loading wit
 picks (`preloadArt`). The visit that first finishes the quiz never gets it by itself, only
 the pill: a new user sees the deck first (`picks.markFirstVisit`).
 Otherwise a pill offers it, docked in the top bar left of Settings at every width:
-"✦ Today's picks" from 900px, the mark and count at 601 to 899px (Settings then shows
-only its gear), "Picks" on phones; never on Chat, whose header has its own button.
+"✦ Today's picks" from 960px (the bar's full width), the mark and count at 601 to 959px,
+"Picks" on phones; while it is there Settings shows only its gear, so the five tabs keep
+their room at every width; never on Chat, whose header has its own button.
 Closing the dialog with picks unanswered leaves the pill. Every pick shows its date as a
 poster ("THU · NOV / 19 / 9 AM–2 PM") over the art at once, so the dialog never opens on
 a blank band; a photo fades in over it once loaded, whole (never cropped) over a blurred

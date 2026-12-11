@@ -84,10 +84,22 @@ body:has(.prof-savebar.shown) .to-top { opacity: 0; visibility: hidden; pointer-
 /* Where the daily picks' pill docks, left of Settings (DailyPicks.jsx, styles/promo.css).
    No box of its own, so an empty slot adds no gap. */
 .topbar-slot { display: contents; }
-/* Tablet widths: the pill shows only its mark and count, and Settings only its gear, so
-   the five tabs keep their room. */
-@media (min-width: 601px) and (max-width: 899px) {
+/* While the pill is there, Settings shows only its gear at every width (its name stays
+   in the button's aria-label), so the five tabs keep their room: the bar is capped at --page-width,
+   so a wider window never makes space, and with the word as well the tab row scrolled
+   Saved out of sight at every desktop width (62px short, 2026-12-10). Below the bar's
+   full width the pill is its mark and count (styles/promo.css) and the tabs sit closer,
+   and the narrowest tablets drop the tabs' icons, keeping their names. Measured at every
+   width from 601px, with the pill and without: no tab cut off. */
+@media (min-width: 601px) {
   .topbar-right:has(.promo-pill) .topbar-settings-label { display: none; }
+}
+@media (min-width: 860px) and (max-width: 959px) {
+  .topbar-inner:has(.promo-pill) { gap: 12px; }
+  .topbar-inner:has(.promo-pill) .nav a { padding: 6px 10px; }
+}
+@media (min-width: 601px) and (max-width: 759px) {
+  .topbar-inner:has(.promo-pill) .nav a .nav-icon { display: none; }
 }
 
 /* The logo (BrandMark.jsx): cream branch on dark, ink on light; the bird a crimson that
