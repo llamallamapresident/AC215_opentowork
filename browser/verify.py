@@ -39,32 +39,42 @@ def looks_like_a_url(url: str) -> bool:
     return parts.scheme in ("http", "https") and bool(parts.hostname) and "." in parts.hostname
 
 
-def check(url: str, *, client: httpx.Client) -> tuple[bool, str]:
-    """(reachable, why not). The reason is kept for the reviewer to read."""
+def check(url: str, *, client: httpx.Client) -> tuple[bool, str, str]:
+    """(reachable, why not, the URL it actually landed on).
+
+    The landing URL matters, not the one we were given. A grounded answer
+    sometimes returns Google's own wrapper
+    (vertexaisearch.cloud.google.com/grounding-api-redirect/...), which is
+    opaque, expires, and would put Google's host into the crawler's
+    allowed_domains if a reviewer accepted it. Following the redirect and
+    keeping where it ended recovers the real site instead of crawling the
+    redirector. Found by running browser -> crawler end to end, 2026-12-10.
+    """
     if not looks_like_a_url(url):
-        return False, "not an http(s) URL"
+        return False, "not an http(s) URL", url
     try:
         response = client.get(url, follow_redirects=True, timeout=config.FETCH_TIMEOUT_S)
     except httpx.HTTPError as exc:
-        return False, f"could not be fetched: {type(exc).__name__}"
+        return False, f"could not be fetched: {type(exc).__name__}", url
 
+    landed = str(response.url) or url
     if response.status_code >= 400:
         # 403 is its own answer: the site exists and refuses robots, so it is a
         # candidate for a person to look at, not something to crawl (SOURCES.md
         # records several of these at Harvard).
-        return False, f"answered {response.status_code}"
+        return False, f"answered {response.status_code}", landed
 
     kind = response.headers.get("content-type", "")
     if "html" not in kind.lower():
-        return False, f"is not a web page ({kind.split(';')[0] or 'unknown type'})"
+        return False, f"is not a web page ({kind.split(';')[0] or 'unknown type'})", landed
 
     text = response.text[:config.MAX_PAGE_BYTES].lower()
     if len(text) < 500:
-        return False, "answered an all but empty page"
+        return False, "answered an all but empty page", landed
     hit = next((word for word in _CLOSED if word in text[:4000]), None)
     if hit:
-        return False, f"looks closed to us ({hit!r} near the top)"
-    return True, ""
+        return False, f"looks closed to us ({hit!r} near the top)", landed
+    return True, "", landed
 
 
 def verify_all(candidates: list[dict], *, client: httpx.Client | None = None) -> tuple[list[dict], list[dict]]:
@@ -74,9 +84,10 @@ def verify_all(candidates: list[dict], *, client: httpx.Client | None = None) ->
     kept, dropped = [], []
     try:
         for candidate in candidates:
-            ok, why = check(candidate.get("url", ""), client=client)
+            ok, why, landed = check(candidate.get("url", ""), client=client)
             if ok:
-                kept.append(candidate)
+                # Keep where the fetch landed, not what the model said.
+                kept.append({**candidate, "url": landed} if landed else candidate)
             else:
                 dropped.append({**candidate, "dropped_because": why})
     finally:

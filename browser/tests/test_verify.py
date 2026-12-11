@@ -1,4 +1,6 @@
 """Nothing the model invented reaches the buffer."""
+import httpx
+
 import verify
 from conftest import candidate
 
@@ -54,3 +56,25 @@ def test_www_and_bare_are_one_host():
     assert verify.host("https://www.bpl.org") == verify.host("https://bpl.org")
     # A host that merely starts with those letters is untouched.
     assert verify.host("https://wwwipedia.org") == "wwwipedia.org"
+
+
+def test_a_redirect_is_followed_and_its_landing_url_kept():
+    """A grounded answer sometimes returns Google's redirect wrapper.
+
+    Accepting it would put vertexaisearch.cloud.google.com into the crawler's
+    allowed_domains. What matters is where the fetch landed.
+    """
+    page = "<html>" + "upcoming events " * 60 + "</html>"
+
+    def handler(request):
+        if request.url.host == "vertexaisearch.cloud.google.com":
+            return httpx.Response(302, headers={"location": "https://events.example.edu/calendar"})
+        return httpx.Response(200, text=page, headers={"content-type": "text/html"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    wrapper = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZxYQ"
+    kept, dropped = verify.verify_all([{"url": wrapper, "name": "Example"}], client=client)
+
+    assert not dropped
+    assert kept[0]["url"] == "https://events.example.edu/calendar"
+    assert verify.host(kept[0]["url"]) == "events.example.edu"

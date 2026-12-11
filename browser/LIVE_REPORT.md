@@ -113,6 +113,35 @@ still came through in round 2. And this measures one facet over one brief on
 one day; it is evidence the mechanism works, not a characterisation of how
 strongly it works in general.
 
+## 6. The handoff to the crawler works
+
+Run end to end on 2026-12-10: a browser round, a reviewer's accepts, the seed
+export, then the crawler pointed at that file.
+
+```
+browser  --brief ...            7 accepted over 7 hosts
+browser  --export-seeds S       allowed_domains + seeds, crawler/seeds.json's shape
+crawler  SEEDS_FILE=S           30 pages in 27s, 10 listings, 4 candidates
+```
+
+The four candidates validate against `contracts/target.schema.json`, which is
+what `extractor --discover-from` reads, so the chain is browser -> reviewer ->
+crawler -> extractor proposals with no manual editing in between.
+
+The crawler also improved on what the browser found: given
+`umass.edu/events` it proposed `events.umass.edu/calendar`, the actual Localist
+listing. That is the division of labour working -- the browser finds the
+institution, the crawler finds the right page on it.
+
+**One bug this found.** A grounded answer sometimes returns Google's own
+wrapper URL (`vertexaisearch.cloud.google.com/grounding-api-redirect/...`),
+which verification passed, since the redirect resolves to a live page. Had a
+reviewer accepted it, `vertexaisearch.cloud.google.com` would have gone into
+the crawler's `allowed_domains` and the crawler would have crawled Google's
+redirector. Fixed generally rather than by blocklist: `verify.check` now
+returns the URL the fetch landed on, and `verify_all` keeps that instead of
+what the model said (`tests/test_verify.py::test_a_redirect_is_followed_and_its_landing_url_kept`).
+
 ## What is still unmeasured
 
 - **Whether the candidates are good sources**, as opposed to live pages. That
