@@ -229,9 +229,13 @@ def test_when_and_where_read_like_the_app():
 
 
 def test_friends_lines():
+    # friends_going holds Friend objects, as the cards carry them
+    maya, sam, lee = ({"id": i, "username": n} for i, n in enumerate(["maya", "sam", "lee"], 1))
+    assert emails.friends_line({"friends_going": [maya]}) == "@maya is going"
+    assert emails.friends_line({"friends_going": [maya, sam]}) == "@maya and @sam are going"
+    assert emails.friends_line({"friends_going": [maya, sam, lee]}) == "@maya and 2 friends are going"
     assert emails.friends_line({"friends_going": ["maya"]}) == "@maya is going"
-    assert emails.friends_line({"friends_going": ["maya", "sam"]}) == "@maya and @sam are going"
-    assert emails.friends_line({"friends_going": ["maya", "sam", "lee"]}) == "@maya and 2 friends are going"
+    assert emails.friends_line({"friends_going": []}) == ""
 
 
 def test_smtp_urls():
