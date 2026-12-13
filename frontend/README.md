@@ -89,7 +89,7 @@ cd frontend && VITE_USE_MOCK=false npm run dev
 
 ## Admin area
 
-Accounts with the `admin` role get an **Admin** item in the Settings menu (the gear at the
+Accounts with the `admin` role get an **Admin** item in the Settings menu (the avatar at the
 right end of the top bar) and the pages under `/manage`. The frontend learns the role from `GET /me` after sign-in (and once more on
 every reload); the backend checks it on every `/admin/*` call regardless and answers 403
 to anyone else, so a signed-in user who types `/manage` sees "You need an admin account",
