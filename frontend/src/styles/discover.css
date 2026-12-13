@@ -141,14 +141,19 @@
 /* A card outside the few around the one in view: its art only (Discover.jsx WINDOW_*). */
 .deck2-placeholder { pointer-events: none; }
 
-/* "More →" in the details sheet: a link's look, a button's job (it opens the panel). */
+/* "More →" in the details sheet: a link's look, a button's job (it opens the panel).
+   "Event page ↗" beside it is a real link in the same look. */
 .deck2-more {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0;
   border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
   text-decoration: underline; text-underline-offset: 3px;
 }
+.deck2-more + .deck2-source { margin-left: 18px; }
 
-/* The small corner buttons (details, next, the event page) reach 44px on phones and
+/* The organizer is the line under the title: the art's own foot would say it twice. */
+.deck-art .art-source { display: none; }
+
+/* The small corner buttons (details, next) reach 44px on phones and
    touch screens, centred on the decisions as before. */
 @media (max-width: 600px), (pointer: coarse) {
   .deck2-tap { width: 44px; height: 44px; }

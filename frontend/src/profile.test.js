@@ -22,7 +22,7 @@ import api from './api.js'
 import { PreferencesForm, QUIZ_STEPS } from './components/ProfileForm.jsx'
 import TasteSummary from './components/TasteSummary.jsx'
 import Onboarding from './pages/Onboarding.jsx'
-import Profile from './pages/Profile.jsx'
+import Profile, { sectionOf } from './pages/Profile.jsx'
 
 // The session the quiz reads, and the two API calls it makes.
 const auth = vi.hoisted(() => ({ session: { onboarded: false }, markOnboarded: () => {} }))
@@ -695,10 +695,11 @@ describe('the profile page', () => {
   const flush = (ms = 0) => act(async () => {
     await vi.advanceTimersByTimeAsync(ms)
   })
-  async function open() {
-    const router = createMemoryRouter([{ path: '/profile', element: h(Profile) }], { initialEntries: ['/profile'] })
+  async function open(path = '/profile') {
+    const router = createMemoryRouter([{ path: '/profile', element: h(Profile) }], { initialEntries: [path] })
     const view = await render(h(RouterProvider, { router }))
     await flush()
+    view.router = router
     return view
   }
 
@@ -724,5 +725,38 @@ describe('the profile page', () => {
     const view = await open()
     const order = [...view.querySelectorAll('#preferences, #notifications, #account-title')].map((el) => el.id)
     expect(order).toEqual(['preferences', 'notifications', 'account-title'])
+  })
+
+  it('shows one section at a time, named by the hash, with a menu to the others', async () => {
+    api.getMyTaste.mockRejectedValue(new TypeError('Failed to fetch'))
+    const view = await open()
+    const tabs = [...view.querySelectorAll('.prof-tabs a')]
+    expect(tabs.map(text)).toEqual(['Your taste', 'Preferences', 'Notifications', 'Account'])
+    expect(tabs[0].getAttribute('aria-current')).toBe('page')
+    // Your taste is open; the others stay mounted (unsaved edits survive a switch) but hidden.
+    expect(view.querySelector('#preferences').hidden).toBe(true)
+    expect(view.querySelector('#notifications').closest('[hidden]')).not.toBeNull()
+    await click(tabs[1])
+    expect(view.router.state.location.hash).toBe('#preferences')
+    expect(view.querySelector('#preferences').hidden).toBe(false)
+    expect(view.querySelector('.prof-tabs a[aria-current="page"]').textContent).toBe('Preferences')
+  })
+
+  it('opens the section the address names, as the email\'s "Email settings" link does, without waiting for the taste', async () => {
+    api.getMyTaste.mockReturnValue(new Promise(() => {})) // still loading
+    const view = await open('/profile#notifications')
+    expect(view.querySelector('#notifications').closest('[hidden]')).toBeNull()
+    expect(view.querySelector('#preferences').hidden).toBe(true)
+    expect(sectionOf('#account')).toBe('account')
+    expect(sectionOf('#nonsense')).toBe('taste')
+    expect(sectionOf('')).toBe('taste')
+  })
+
+  it('marks Preferences in the menu while it has unsaved changes', async () => {
+    api.getMyTaste.mockRejectedValue(new TypeError('Failed to fetch'))
+    const view = await open('/profile#preferences')
+    expect(view.querySelector('.prof-tab-dot')).toBeNull()
+    await click(buttons(view, 'Social')[0])
+    expect(view.querySelector('.prof-tab-dot')).not.toBeNull()
   })
 })

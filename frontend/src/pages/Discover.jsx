@@ -18,9 +18,11 @@
 // full event panel over the deck (?event=<id>, so Back closes it).
 //
 // Every card stands on the event's art (components/EventArt.jsx: its category's colors,
-// pattern and icon, its date and source in the room above the words), the same art as
-// on every other surface; a card with a photo shows it there, over the art, under a
-// gradient scrim.
+// pattern and icon, its date in the room above the words), the same art as on every
+// other surface; a card with a photo shows it there, over the art, under a gradient
+// scrim. Each fact is said once: the art's date stands for the date chip until a photo
+// covers it, and the organizer is the line under the title, not also the art's foot.
+// The event's own page is in the details sheet, beside More.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { loadFeed, useEventList } from '../useEventList.js'
@@ -32,7 +34,7 @@ import {
 } from '../format.js'
 import { chipLabel } from '../filters.js'
 import {
-  ArrowDownIcon, BirdIcon, CheckIcon, ChevronRightIcon, ClockIcon, CloseIcon, CompassIcon, ExternalLinkIcon, FlameIcon,
+  ArrowDownIcon, BirdIcon, CheckIcon, ChevronRightIcon, ClockIcon, CloseIcon, CompassIcon, FlameIcon,
   HeartIcon, InfoIcon, NotForMeIcon, PeopleIcon, SparkleIcon, StarIcon, UndoIcon, UserIcon,
 } from '../components/icons.jsx'
 import { recordSignal, useCardSignals } from '../signals.js'
@@ -1175,10 +1177,15 @@ function DeckCard({
 
       <header className="deck-top" ref={topRef}>
         <span className="deck-chips">
-          <span className="deck-when">
-            <span className="deck-cal" aria-hidden="true"><b>{when.tile.month}</b>{when.tile.day}</span>
-            {when.line}
-          </span>
+          {/* The art already prints the date and time as its poster: the chip is for a
+              photo, which covers the art. */}
+          {hasPhoto && (
+            <span className="deck-when">
+              <span className="deck-cal" aria-hidden="true"><b>{when.tile.month}</b>{when.tile.day}</span>
+              {when.line}
+            </span>
+          )}
+          {!hasPhoto && <span className="sr-only">{when.line}</span>}
           {live && (
             <span className={`deck2-live${live === 'Ended' ? ' deck2-live-ended' : ''}`}>
               <i aria-hidden="true" />
@@ -1194,23 +1201,6 @@ function DeckCard({
           )}
           {chip}
         </span>
-        {event.source_url && (
-          <a
-            className="deck-action deck-action-small deck2-tap"
-            href={event.source_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Open the event page"
-            title="Event page"
-            onClick={(e) => {
-              e.stopPropagation()
-              acted.add(event.id)
-              recordSignal({ event_id: event.id, kind: 'link', surface: 'deck', position })
-            }}
-          >
-            <ExternalLinkIcon />
-          </a>
-        )}
       </header>
 
       <div className="deck-body" ref={bodyRef}>
@@ -1330,12 +1320,29 @@ function DeckCard({
             </p>
           )}
           {event.description ? <p>{event.description}</p> : <p className="muted">No description. Try the event page.</p>}
-          {/* The full panel (the decisions, calendar buttons, every tag), over the deck. */}
-          {onMore && (
+          {/* The full panel (the decisions, calendar buttons, every tag), over the deck,
+              and the event's own page (no longer a corner button on the card). */}
+          {(onMore || event.source_url) && (
             <p className="deck-detail-more">
-              <button type="button" className="deck2-more" onClick={() => onMore(event)}>
-                More →
-              </button>
+              {onMore && (
+                <button type="button" className="deck2-more" onClick={() => onMore(event)}>
+                  More →
+                </button>
+              )}
+              {event.source_url && (
+                <a
+                  className="deck2-more deck2-source"
+                  href={event.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => {
+                    acted.add(event.id)
+                    recordSignal({ event_id: event.id, kind: 'link', surface: 'deck', position })
+                  }}
+                >
+                  Event page ↗
+                </a>
+              )}
             </p>
           )}
         </div>

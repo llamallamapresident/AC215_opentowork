@@ -10,8 +10,9 @@
 // make it the containing block of anything fixed inside it, and it steps aside while a
 // text field has focus, when the phone's keyboard needs the room.
 //
-// The right end of the top bar is one Settings menu: who is signed in, the theme, the
-// profile, the recap, the quiz again, the admin pages for admins, sign out. Just left of it is a
+// The right end of the top bar is one Settings menu, behind the account's avatar: who is
+// signed in, the theme, the profile and its notifications, the admin pages for admins,
+// sign out. Just left of it is a
 // slot where the daily picks' pill docks (DailyPicksGate), so it never covers a page;
 // the pop-up itself and Back to top float over every page.
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -26,7 +27,7 @@ import { DailyPicksGate } from './DailyPicks.jsx'
 import Dropdown from './Dropdown.jsx'
 import Segmented from './Segmented.jsx'
 import {
-  BookmarkIcon, ChatIcon, CompassIcon, GearIcon, GridIcon, LogOutIcon, MoonIcon, PeopleIcon, ResetIcon, SlidersIcon, SparkleIcon,
+  BookmarkIcon, ChatIcon, ChevronIcon, CompassIcon, GridIcon, LogOutIcon, MailIcon, MoonIcon, PeopleIcon, SlidersIcon,
   SunIcon, UserIcon,
 } from './icons.jsx'
 import '../styles/shell.css'
@@ -122,17 +123,16 @@ function MainNav({ tabbar, requests }) {
   )
 }
 
-/** The Settings menu. Links close it as they navigate; the theme switch keeps it open
- *  so the change can be seen. "Retake the quiz" is also on Profile; it is here too because
- *  this menu is where people look for their account's settings. */
+/** The Settings menu, behind the account's avatar: the same small round button on every
+ *  page, with or without the daily picks' pill beside it. Links close it as they navigate;
+ *  the theme switch keeps it open so the change can be seen. The recap is on Saved and
+ *  "Retake the quiz" on Profile, each in one place. */
 function SettingsMenu({ session, signOut, current }) {
   const [theme, setTheme] = useTheme()
-  const { pathname, search } = useLocation()
-  const here = `${pathname}${search}`
   const label = (
     <>
-      <GearIcon />
-      <span className="topbar-settings-label">Settings</span>
+      <Avatar username={session.username ?? session.email} size={28} />
+      <ChevronIcon size={14} />
     </>
   )
   return (
@@ -158,17 +158,11 @@ function SettingsMenu({ session, signOut, current }) {
           </div>
           <Link to="/profile" className="menu-item" onClick={close} viewTransition>
             <UserIcon size={15} />
-            Profile
+            Profile &amp; preferences
           </Link>
-          {/* The month (or year) of events they went to, Wrapped-style (pages/Recap.jsx). */}
-          <Link to="/recap" className="menu-item" onClick={close} viewTransition>
-            <SparkleIcon size={15} />
-            Your recap
-          </Link>
-          {/* The quiz again, prefilled from the saved answers; Finish comes back here. */}
-          <Link to="/welcome" state={{ from: here }} className="menu-item" onClick={close}>
-            <ResetIcon size={15} />
-            Retake the quiz
+          <Link to="/profile#notifications" className="menu-item" onClick={close} viewTransition>
+            <MailIcon size={15} />
+            Notifications
           </Link>
           {/* Shown from the role /me reported. Hiding the link is a courtesy, not
               security: the backend refuses every /admin call from a non-admin. */}

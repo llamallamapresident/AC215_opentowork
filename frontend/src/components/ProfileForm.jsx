@@ -513,9 +513,9 @@ function PrefGroup({ title, hint, children }) {
 }
 
 /**
- * A kind's More of list and its Less of twin: side by side on a wide screen; on a narrow
- * one, one at a time behind a More of | Less of switch that counts each side's picks,
- * so a phone does not scroll past every choice twice. Both lists stay mounted, so a pick
+ * A kind's More of list and its Less of twin, one at a time behind a More of | Less of
+ * switch that counts each side's picks, so the page does not show every choice twice.
+ * Both lists stay mounted, so a pick
  * on one side still shows as taken ("In your More of list") on the other.
  */
 function Twin({ label, counts, more, less }) {

@@ -1,35 +1,55 @@
 // The profile page (/profile): how Yardbird sees the user, and what they have told it.
+// One section at a time, chosen from a short menu beside it (a row above it on phones)
+// and named in the address's hash, so links can open any of them:
 //
-//   What Yardbird's          GET /me/taste, drawn by TasteSummary: the written profile the
-//   assistant knows about    assistant reads (worded to the user, the exact text folded),
-//   you, What shapes your    the tastes that move the Discover order, and the crowd's
-//   feed, Popular on campus  favourites
-//   Your preferences         the quiz's questions, all on one page (ProfileForm
+//   Your taste (no hash)     GET /me/taste, drawn by TasteSummary: the written profile the
+//                            assistant reads (worded to the user, the exact text folded),
+//                            the tastes that move the Discover order, and the crowd's
+//                            favourites
+//   #preferences             the quiz's questions, all on one page (ProfileForm
 //                            PreferencesForm), saved with PUT /me/profile; the contract
 //                            replaces, so every field travels every time. A sticky bar
-//                            appears once something changed, and leaving with unsaved
-//                            changes asks first. Saving refreshes the taste area above.
-//   Notifications            the daily email and WhatsApp (components/NotificationSettings.jsx,
-//                            #notifications, where the email's "Email settings" link lands)
-//   Account                  the username, a different thing entirely (PATCH /me), with
+//                            appears once something changed (and a dot on the menu's
+//                            Preferences), and leaving with unsaved changes asks first.
+//                            Saving refreshes the taste area.
+//   #notifications           the daily email and WhatsApp (components/NotificationSettings.jsx;
+//                            the email's "Email settings" link lands here)
+//   #account                 the username, a different thing entirely (PATCH /me), with
 //                            its own form and button
+//
+// Every section stays mounted (the others `hidden`), so switching keeps unsaved edits.
 //
 // "Retake the quiz" opens /welcome prefilled with the saved answers; it comes back here.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useBlocker } from 'react-router-dom'
+import { Link, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import api from '../api.js'
 import { useAuth } from '../AuthContext.jsx'
 import Modal, { ModalHeader } from '../components/Modal.jsx'
 import { CheckIcon } from '../components/icons.jsx'
 import NotificationSettings from '../components/NotificationSettings.jsx'
 import { PreferencesForm } from '../components/ProfileForm.jsx'
-import TasteSummary, { jumpToPreferences } from '../components/TasteSummary.jsx'
+import TasteSummary from '../components/TasteSummary.jsx'
 import { dropInvalid, friendlyError, fromSaved, sameProfile, toSaved } from '../profile.js'
 import '../styles/profile.css'
 
 const USERNAME_RULE = 'Use 3 to 20 characters: letters, digits or underscore.'
 // How long the preferences wait for the taste area above them (see Profile).
 const TASTE_WAIT_MS = 1500
+
+// The page's sections, one shown at a time; the address's hash names the open one.
+export const SECTIONS = [
+  { id: 'taste', label: 'Your taste' },
+  { id: 'preferences', label: 'Preferences' },
+  { id: 'notifications', label: 'Notifications' },
+  { id: 'account', label: 'Account' },
+]
+
+/** The open section for a location hash: '#notifications' → 'notifications'; anything
+ *  else (none, an old anchor) → 'taste'. */
+export function sectionOf(hash) {
+  const id = String(hash ?? '').replace(/^#/, '')
+  return SECTIONS.some((s) => s.id === id) ? id : 'taste'
+}
 
 /** The username's errors in plain words: the backend's 422 is a validator's list. */
 function usernameError(err) {
@@ -155,6 +175,9 @@ function useLeaveGuard(dirty) {
 
 export default function Profile() {
   const { markOnboarded } = useAuth()
+  const { hash } = useLocation()
+  const navigate = useNavigate()
+  const section = sectionOf(hash)
   const [saved, setSaved] = useState(null) // the profile as last loaded or saved (form shape)
   const [form, setForm] = useState(null) // null until the saved profile has loaded
   const [loadError, setLoadError] = useState(null)
@@ -250,6 +273,8 @@ export default function Profile() {
   }
 
   const barShown = dirty || save.busy || save.done || Boolean(save.error)
+  // Show the other sections at once when one of them is open: nothing above them to wait for.
+  const prefsReady = prefsShown || section !== 'taste'
 
   return (
     <>
@@ -257,23 +282,45 @@ export default function Profile() {
         {/* Named, and its text fixed for the page, so saving never redraws it. */}
         <div style={{ viewTransitionName: 'page-title-profile', viewTransitionClass: 'page-title' }}>
           <h1>Your profile</h1>
-          <p className="subtitle">
-            How Yardbird reads your taste. To change what you see, edit{' '}
-            <a href="#preferences" className="prof-jump" onClick={jumpToPreferences}>
-              your preferences
-            </a>
-            .
-          </p>
         </div>
         <Link to="/welcome" state={{ from: '/profile' }} className="btn prof-retake">
           Retake the quiz
         </Link>
       </div>
 
-      <TasteSummary taste={taste} error={tasteError} onRetry={loadTaste} />
+      <div className="prof-layout">
+        {/* One section at a time, named in the address (#preferences, #notifications,
+            #account), so the email's "Email settings" link and Settings' Notifications open
+            the right one, and Back steps through them. */}
+        <nav className="prof-tabs" aria-label="Profile sections">
+          {SECTIONS.map(({ id, label }) => (
+            <Link
+              key={id}
+              to={{ hash: id === 'taste' ? '' : `#${id}` }}
+              replace
+              preventScrollReset
+              className={`prof-tab${section === id ? ' on' : ''}`}
+              aria-current={section === id ? 'page' : undefined}
+            >
+              {label}
+              {id === 'preferences' && dirty && <span className="prof-tab-dot" aria-label="unsaved changes" />}
+            </Link>
+          ))}
+        </nav>
 
-      {prefsShown && (
-        <section id="preferences" className="prof-prefs-section" aria-labelledby="preferences-title" tabIndex={-1}>
+        <div className="prof-panes">
+          <div className="prof-pane" hidden={section !== 'taste'}>
+            <TasteSummary taste={taste} error={tasteError} onRetry={loadTaste} />
+          </div>
+
+          {prefsReady && (
+            <section
+              id="preferences"
+              className="prof-pane prof-prefs-section"
+              aria-labelledby="preferences-title"
+              tabIndex={-1}
+              hidden={section !== 'preferences'}
+            >
           <div className="prof-prefs-head">
             <h2 id="preferences-title" className="prof-section-title">
               Your preferences
@@ -323,12 +370,22 @@ export default function Profile() {
           ) : (
             <PreferencesSkeleton />
           )}
-        </section>
-      )}
+            </section>
+          )}
 
-      {/* After the preferences: shown under their skeleton they would jump a screen down when they load. */}
-      {prefsShown && (form || loadError) && <NotificationSettings />}
-      {prefsShown && (form || loadError) && <AccountCard />}
+          {/* Each in its own section; in the page they come after the preferences. */}
+          {prefsReady && (
+            <div className="prof-pane" hidden={section !== 'notifications'}>
+              <NotificationSettings />
+            </div>
+          )}
+          {prefsReady && (
+            <div className="prof-pane" hidden={section !== 'account'}>
+              <AccountCard />
+            </div>
+          )}
+        </div>
+      </div>
 
       <Modal
         open={blocker.state === 'blocked'}
@@ -351,7 +408,8 @@ export default function Profile() {
             ref={keepEditing}
             onClick={() => {
               blocker.reset?.()
-              document.getElementById('preferences')?.querySelector('.prof-savebar button[type="submit"]')?.focus()
+              if (section !== 'preferences') navigate({ hash: '#preferences' }, { replace: true, preventScrollReset: true })
+              requestAnimationFrame(() => document.getElementById('preferences')?.querySelector('.prof-savebar button[type="submit"]')?.focus())
             }}
           >
             Keep editing

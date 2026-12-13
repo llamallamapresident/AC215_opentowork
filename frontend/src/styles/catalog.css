@@ -165,6 +165,30 @@
 .cat-tile-friends { margin-top: 3px; }
 .btn.cat-go { min-width: 84px; }
 
+/* The list as rows (EventTile.jsx): one column, each row the thumbnail, the words, and
+   the decisions at its right end, so a screen holds about twice the events the old
+   two-line cards did. On phones the decisions drop under the words, right-aligned. */
+.event-list .grid, .split-open .event-list .grid, .cat-skeleton.grid { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.event-list .tile { align-items: center; gap: 14px; padding: 10px 12px; }
+.event-list .tile-media { align-self: center; }
+.event-list .tile-date { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.event-list .tile-date .cat-tier { font-size: 11px; padding: 1px 7px; }
+.tile-meta { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 5px; }
+.tile-meta .cat-tile-friends { flex: none; margin-top: 0; }
+.tile-meta .tile-tags { flex: 1; min-width: 0; margin: 0; }
+.tile-tags .badge { font-size: 11px; line-height: 16px; padding: 1px 7px; white-space: nowrap; }
+.tile-error { margin: 4px 0 0; }
+.event-list .tile-foot { flex: none; margin: 0; padding: 0; }
+.event-list .tile-actions { margin-left: 0; }
+.cat-skeleton .cat-skel-thumb { width: 64px; height: 64px; }
+.event-list .day-header { margin-top: 10px; padding: 8px 2px 6px; }
+.event-list .day-header:first-child { margin-top: 0; }
+@media (max-width: 600px) {
+  .event-list .tile { flex-wrap: wrap; align-items: flex-start; row-gap: 6px; }
+  .event-list .tile-media { align-self: flex-start; }
+  .event-list .tile-foot { flex-basis: 100%; display: flex; justify-content: flex-end; }
+}
+
 /* Ongoing & multi-day: one bar, opening into small cards (a sideways row on phones). */
 .cat-strip { margin: 0 0 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .cat-strip-head {

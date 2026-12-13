@@ -45,7 +45,9 @@ function TasteCard({ id, title, intro, className = '', children }) {
 /** Down to the preferences on the same page, without touching the URL (the router owns it). */
 export function jumpToPreferences(event) {
   const target = document.getElementById('preferences')
-  if (!target) return
+  // On /profile the preferences are a section of their own, opened by the address's hash:
+  // the link's own navigation to #preferences opens it.
+  if (!target || target.closest('[hidden]')) return
   event.preventDefault()
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   target.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })

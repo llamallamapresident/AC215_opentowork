@@ -81,8 +81,8 @@ test('a new account answers both steps, and the feed and the profile page use th
   const labels = (card.reasons ?? []).map((r) => `${r.kind}: ${r.label}`)
   expect(labels.some((l) => l.startsWith('profile: You asked for')), `reasons: ${labels.join(' | ')}`).toBe(true)
 
-  // /profile reads the saved answers back as picked chips.
-  await page.goto('/profile')
+  // /profile reads the saved answers back as picked chips (its Preferences section).
+  await page.goto('/profile#preferences')
   await expect(page.getByRole('heading', { level: 1, name: 'Your profile' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'More of: kinds of events' }).getByRole('button', { name: 'Academic', exact: true }))
     .toHaveAttribute('aria-pressed', 'true')

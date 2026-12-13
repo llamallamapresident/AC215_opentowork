@@ -48,17 +48,19 @@ the one that may be sliding in, so nothing changes under the thumb (`retune.js`)
 **Catalog** (`/catalog`, redesigned 2026-11-18: `pages/Catalog.jsx`, `components/catalog/`).
 The toolbar has Search (each word must start a word of the event; accents and case
 ignored), When (presets with their counts plus a month calendar with per-day counts; the
-default is the next 2 weeks), Filters (n) and Sort; View sits on the results line below.
-Filters opens a sheet with When,
-Match, Type, Time of day, Format, Cost & access, Perks, Audience and Organizer; each
-choice shows its count with every other group applied, "Show N events" applies the
+default is the next 2 weeks), Filters (n) and List | Map at the end of the row
+(decluttered 2026-12-12: two rows of controls, not three). Filters opens a sheet with
+Match, Type, Time of day, Format, Cost & access, Perks, Audience and Organizer (the date
+window is the toolbar's When, not repeated in the sheet; the sheet's Reset leaves it);
+each choice shows its count with every other group applied, "Show N events" applies the
 sheet, and closing it any other way discards it. Sort is Date (day groups under sticky
 headers, "Happening now" first) or For you (by match tier, then score; while searching,
 whole-word title matches first, then whole words elsewhere, then word starts,
-`filters.searchRank`). Quick chips (Top picks, Free, Food provided, In person, Evenings,
-This weekend, Saved) and the chips of other active filters sit under the toolbar. The
-results line under them gives the count, then "↺ Reset filters" whenever anything differs
-from the defaults, then List | Map at its end, so neither can wrap onto a row of its own.
+`filters.searchRank`). Quick chips (Top picks, Free, Food provided, This weekend, Saved;
+In person and Evenings only while on, since the sheet has them) and the chips of other
+active filters sit under the toolbar. The results line under them gives the count, then
+"↺ Reset filters" whenever anything differs from the defaults, then "Sort: Date ▾" at its
+end, so neither can wrap onto a row of its own.
 On phones the controls take two rows: Search with a Filters button, then one scrolling
 chip row that starts with the date and, second, a dashed Reset whenever it applies, so it
 is always in view; Sort sits in the results line and the sheet, and List / Map is a
@@ -72,8 +74,12 @@ Discover to unlock matches". When the date window hides events, the list ends wi
 more after <date> · Show all dates". All of it filters the feed the browser already has,
 kept in the URL (`filters.js`, `useFilters.js`), so no backend call is involved.
 
-A tile shows the date line, title, place, the category's name and color, its taxonomy
-tags (as many as fit on one line), the friends going, its match badge, and **I'll go**
+A tile is one row (2026-12-12; one column of rows, about twice the events per screen of
+the old two-column cards): a 64px square of art, then the date line (under a day header
+the time alone, `EventTile.tileWhen`; the day header no longer counts its events) with
+its match badge, the title, organizer and place, then one line of the friends going, the
+category's name and color and its taxonomy tags (as many as fit), and at the row's right
+end (under it, right-aligned, on phones) **I'll go**
 as a toggle beside the ♥ **Interested** heart: outlined when off, solid crimson with a
 check when on (**Going**), and pressed again it undoes itself (the RSVP is removed; the
 heart is left alone). That is the one I'll go style everywhere (`styles.css .btn-go`; the
@@ -182,37 +188,38 @@ both themes, decorative (aria-hidden), and CSS and SVG only, with no request of 
 
 ```
   +------------------------------------------------------------+
-  |  < back                         Copy link    Event page ^  |
-  |                 +--------------------+                     |
-  |                 |      thumbnail     |                     |
-  |                 +--------------------+                     |
-  |  Fall Career Fair: Tech & Engineering                      |
-  |  Career Center >                                 organizer |
+  |  < Close                              Event page ^   [...] |
+  |  +------+  Career                                          |
+  |  | art  |  Fall Career Fair: Tech & Engineering            |
+  |  +------+  Career Center                                   |
   |                                                            |
   |  [cal]  Wednesday, October 14                              |
   |         11 AM–3 PM                                         |
   |  [pin]  Student Center Ballroom                            |
   |         45 Campus Way, Cambridge, MA                       |
-  |  [ppl]  42 people going, including you                     |
-  |         (M)(S)(J) @maya and 2 friends going                |
-  |  Career fairs   Free   Registration required               |
-  |                                                            |
   |  +------------------------------------------------------+  |
-  |  |  [ I'll go · RSVP ^ ]   [ Maybe ]                     |  |
+  |  |  [ I'll go · RSVP ^ ] [ Maybe ] (♥)       x Not for me |  |
   |  |  RSVP required. I'll go opens the sign-up page ...   |  |
-  |  |  [ ♥ Interested ]  More like this in your feed.      |  |
-  |  |  [ Not for me ]    Hide it and see fewer like it.    |  |
   |  +------------------------------------------------------+  |
-  |                                                            |
-  |  Original listing   Harvard Career Services · ocs... ^    |
   |                                                            |
   |  About                                                     |
   |  Meet recruiters from 60+ companies hiring for ...         |
   |                                                            |
-  |  Add to calendar  [G Google] [O Outlook] [ Apple / iOS]  |
+  |  [ppl]  42 people going, including you                     |
+  |         (M)(S)(J) @maya and 2 friends going                |
+  |  [ small map ]                                             |
+  |  Career fairs   Free   Registration required               |
+  |  Listed by Harvard Career Services ^ · ocs...              |
   +------------------------------------------------------------+
+  [...] menu: Copy link · Add to calendar: Google Calendar, Outlook, Apple / iOS (.ics)
 ```
 
+Decluttered 2026-12-12: the decisions come right after when and where, in one row (the
+heart as a round icon, Not for me as a quiet link at the row's end; what each does is in
+its tooltip, no notes under them), then About, then who is going, the map, the tags and
+one line naming the listing. The art is a small square beside the title rather than a
+banner that printed the date a second time. Copy link and the calendars sit in the bar's
+⋯ menu (`Dropdown`; Copy link keeps it open to say Copied).
 The friends going sit in the headcount line (nothing when no friend is going); there is no
 separate Friends going section. As a sheet (phones, tablets, and over Discover, Social and
 Chat) the panel pins a bar of **I'll go**, **Maybe** and the heart, 44px each, to its
@@ -220,7 +227,7 @@ bottom edge while the panel's own decision buttons are out of view, so the decis
 thumb away on first open; it steps aside once they scroll in (`EventPanel` `quickBar`).
 The buttons have no heading (each says what it does); their box is a group named "Your
 plans for this event" for screen readers. "Why you should come" and "Who should come" show only when
-a card carries `why_for_you` or `audience`, which no backend sends. The bar's Copy link
+a card carries `why_for_you` or `audience`, which no backend sends. The ⋯ menu's Copy link
 always copies `/catalog?event=<id>`; outside Catalog's list the panel opens as a sheet over
 the page.
 
@@ -450,11 +457,16 @@ bar lives outside the top bar (whose blur would trap anything fixed inside it) a
 away while a text field has focus, when the keyboard needs the room; `--tabbar-h` is 0
 meanwhile, so a composer pinned above it sits on the keyboard.
 
-**Settings** is one menu at the right end of the top bar: the user's avatar and
-`@username` (the email in its tooltip), Dark | Light, Profile, Retake the quiz (it comes
-back to the page it was opened on), Admin (admins only) and Sign out. The gear is lit
+**Settings** is one menu at the right end of the top bar, behind the user's avatar and a
+small chevron (2026-12-12: the same button on every page and width, where it used to be
+a gear that grew or lost a "Settings" label): the avatar and `@username` (the email in its
+tooltip), Dark | Light, Profile & preferences, Notifications (`/profile#notifications`),
+Admin (admins only) and Sign out. The recap is reached from Saved and "Retake the quiz"
+from Profile, each in one place. The button is lit
 while Profile or the admin pages are shown, since no tab is. The daily picks' pill docks
-just left of it (section 11).
+just left of it (section 11). Catalog's and Saved's titles stand alone, with no subtitle under
+them (Social keeps "See where your friends are going."), and Chat's title sits on the
+same left edge as the others.
 
 **Back to top** is a crimson pill on wide screens, placed so it never rests on a tile's
 buttons: from 1320px it sits in the right margin, clear of every tile, whenever the page
@@ -570,8 +582,12 @@ a search of friends' plans reads "Friends going" or one "@maya's plans" chip per
 named, a popularity search "Popular"); what the search had to drop, struck through, only
 where a pick breaks it, with the backend's line under the chips (`AskResult.note`: how
 many fit what was asked and what the search did instead; none when nothing fits and the
-answer says so); the picks laid out by how many (one hero, a row of two or three, a grid
-of four to six; a snap carousel on phones), each with its provenance chip (For you,
+answer says so); the picks laid out by how many (one hero with its art; two to six as a
+list of rows, one under the other, on every width: a date tile in the category's colors,
+then a small line with the category in its color and where the pick came from, the
+title, one plain line "Sat Dec 19 · 12 PM · Union Plaza" with no clock or pin icons, the
+friends going and the why, and I'll go with a round heart at the row's end, under the
+words on phones; the whole row opens the details, 2026-12-12), each with its provenance (For you,
 Matches your question, For you & your question, From your last answer; "Coming up" in
 place of For you when the student asked to leave their taste out, "Popular" on a
 popularity search for an event at least two people are going to; each with a tooltip;
@@ -635,17 +651,22 @@ the size a score counts them, with one to three dots and where each comes from: 
 your profile", "From what you did", "From campus"; `components/TasteSummary.jsx`),
 "Popular on campus", then "Your preferences" (the
 questionnaire's pickers, all on one page, with a sticky Save bar while anything changed
-and a guard against leaving unsaved; at 760px and under each kind shows its More of or
-Less of list behind a switch that counts both sides), the username, and "Retake the
-quiz". The preferences and the account appear once the taste area has loaded or failed,
-or after 1.5 s, so nothing shifts under the reader. The
+and a guard against leaving unsaved; each kind shows its More of or Less of list behind
+a switch that counts both sides, on every screen since 2026-12-12), the notifications,
+the username, and "Retake the quiz". Since 2026-12-12 the page shows one section at a
+time from a short menu beside it (a scrolling row above it on phones): Your taste,
+Preferences, Notifications, Account, named in the hash (`#preferences`,
+`#notifications`, `#account`) so the email's link and Settings open the right one; the
+others stay mounted, hidden, so unsaved edits survive a switch, and Preferences carries a
+dot while they are unsaved. On Your taste the preferences and the account appear once the
+taste area has loaded or failed, or after 1.5 s; opened by their own hash, at once. The
 questionnaire (`/welcome`, `pages/Onboarding.jsx`) is two short screens of taps, nothing
 to type: what you're into (six category cards, and "I'm a…"), then when and how you like
 to go (2026-12-08: students found the four-step version, with subcategories, Less of and
 schools, too long). Those finer choices are `/profile`'s, where every kind has a More of
 and a Less of list of plain chips (`components/ProfileForm.jsx`); a chip on in one shows
 disabled in the other ("In your More of list"). On a first run every step has a Skip, and Skip never fails; a
-retake (from Profile or Settings) has Cancel instead, which saves nothing, and its Finish
+retake (from Profile) has Cancel instead, which saves nothing, and its Finish
 reads "Save my answers". The draft (picks and step) survives a reload (sessionStorage,
 per account and run); a last step with nothing picked says "Nothing picked yet: your feed
 will start with what's popular on campus." and its button reads "See what's popular"

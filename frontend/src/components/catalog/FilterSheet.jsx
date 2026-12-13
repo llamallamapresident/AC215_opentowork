@@ -2,7 +2,9 @@
 // the bottom on phones). It edits a draft: a tap changes only the draft and the live
 // count on the button, "Show N events" applies the whole draft in one URL update, and
 // closing it any other way (×, the backdrop, Escape) leaves the filters as they were.
-// Its Reset clears the draft's filters (the search, which has its own box, stays).
+// Its Reset clears the draft's filters (the search and the date window, which have their
+// own controls in the toolbar, stay). The date window is not in the sheet: the toolbar's
+// When menu (the first chip on phones) holds it, with its calendar.
 //
 // Each choice shows how many events picking it would give, with every other group
 // applied (filters.js contextualCounts), so a chip never promises what it cannot show; a
@@ -10,9 +12,8 @@
 import { useId, useMemo, useState } from 'react'
 import Modal, { ModalHeader } from '../Modal.jsx'
 import Segmented from '../Segmented.jsx'
-import MonthCalendar from '../JumpToDay.jsx'
 import { SORT_OPTIONS } from './FilterBar.jsx'
-import { CalendarIcon, ResetIcon } from '../icons.jsx'
+import { ResetIcon } from '../icons.jsx'
 import {
   ACCESS_OPTIONS,
   AUDIENCE_OPTIONS,
@@ -24,16 +25,10 @@ import {
   MATCH_OPTIONS,
   PERK_OPTIONS,
   TIME_OPTIONS,
-  WHEN_PRESETS,
   choiceLabel,
   contextualCounts,
-  eventsPerDay,
-  filterContext,
-  isDayKey,
   isDefault,
-  matchesFilters,
   toggleValue,
-  whenLabel,
 } from '../../filters.js'
 
 const GROUP_SECTIONS = [
@@ -79,7 +74,6 @@ export default function FilterSheet({ open, onClose, events, filters, sort, pers
   const titleId = useId()
   const [draft, setDraft] = useState(filters)
   const [draftSort, setDraftSort] = useState(sort)
-  const [pickDay, setPickDay] = useState(false)
   // Every opening starts from what is in force.
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
@@ -87,16 +81,11 @@ export default function FilterSheet({ open, onClose, events, filters, sort, pers
     if (open) {
       setDraft(filters)
       setDraftSort(sort)
-      setPickDay(false)
     }
   }
 
   const now = useMemo(() => new Date(), [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => contextualCounts(events, draft, { now, personalized }), [events, draft, now, personalized])
-  const dayCounts = useMemo(() => {
-    const ctx = filterContext(draft, { now, personalized })
-    return eventsPerDay((events ?? []).filter((e) => matchesFilters(e, draft, ctx, ['when'])), now)
-  }, [events, draft, now, personalized])
   const sources = useMemo(() => {
     const ids = new Set([...(events ?? []).map((e) => e.source_id).filter(Boolean), ...draft.src])
     return [...ids].sort((a, b) => choiceLabel('src', a).localeCompare(choiceLabel('src', b)))
@@ -104,13 +93,13 @@ export default function FilterSheet({ open, onClose, events, filters, sort, pers
 
   const set = (changes) => setDraft((d) => ({ ...d, ...changes }))
   const toggle = (group, value) => set({ [group]: toggleValue(draft[group], value) })
-  const sheetIsDefault = isDefault({ ...draft, q: '' })
+  const sheetIsDefault = isDefault({ ...draft, q: '', when: DEFAULT_FILTERS.when })
 
   return (
     <Modal open={open} onClose={onClose} variant="sheet" labelledBy={titleId} className="cat-sheet">
       <ModalHeader title="Filters" id={titleId} onClose={onClose} closeLabel="Close without applying">
         {!sheetIsDefault && (
-          <button type="button" className="btn btn-small btn-ghost cat-reset" onClick={() => setDraft({ ...DEFAULT_FILTERS, q: draft.q })}>
+          <button type="button" className="btn btn-small btn-ghost cat-reset" onClick={() => setDraft({ ...DEFAULT_FILTERS, q: draft.q, when: draft.when })}>
             <ResetIcon size={14} />
             Reset
           </button>
@@ -123,36 +112,6 @@ export default function FilterSheet({ open, onClose, events, filters, sort, pers
             <Segmented ariaLabel="Sort" value={draftSort} onChange={setDraftSort} options={SORT_OPTIONS} className="cat-seg-wide" />
           </Section>
         )}
-
-        <Section title="When">
-          {WHEN_PRESETS.map((preset) => (
-            <Option key={preset.value} on={draft.when === preset.value} count={counts.when[preset.value]} onClick={() => set({ when: preset.value })}>
-              {preset.label}
-            </Option>
-          ))}
-          {isDayKey(draft.when) && (
-            <Option on count={null} onClick={() => setPickDay((v) => !v)}>
-              <CalendarIcon size={14} />
-              {whenLabel(draft.when)}
-            </Option>
-          )}
-          <button type="button" className="chip cat-opt cat-opt-ghost" aria-expanded={pickDay} onClick={() => setPickDay((v) => !v)}>
-            <CalendarIcon size={14} />
-            {pickDay ? 'Hide calendar' : 'Pick a day'}
-          </button>
-          {pickDay && (
-            <div className="cat-sheet-calendar">
-              <MonthCalendar
-                counts={dayCounts}
-                selected={isDayKey(draft.when) ? draft.when : null}
-                onPick={(key) => {
-                  set({ when: key })
-                  setPickDay(false)
-                }}
-              />
-            </div>
-          )}
-        </Section>
 
         <Section
           title="Match"

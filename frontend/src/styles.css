@@ -823,8 +823,6 @@ button.chip:hover, a.chip:hover { border-color: var(--muted); background: var(--
 .tile-dismissed .tile-media, .tile-dismissed .tile-date, .tile-dismissed .tile-title,
 .tile-dismissed .tile-where, .tile-dismissed .tile-tags, .tile-dismissed .badge { opacity: 0.4; filter: grayscale(0.8); }
 .tile-undo { gap: 10px; animation: fade-in 220ms ease-out both; }
-.not-for-me-btn.on { border-color: rgba(255, 107, 107, 0.55); background: rgba(255, 107, 107, 0.1); }
-.not-for-me-btn.on svg { color: var(--danger); }
 
 /* I'll go, the primary decision: one look on every surface (Catalog's tiles, the event
    panel, Chat's cards, the daily pop-up), used as `btn btn-go` (+ btn-small) with
@@ -966,37 +964,43 @@ a.fact-main:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   .panel-quick, .panel-quick-away { transform: none; }
 }
-/* Interested above Not for me, buttons in one column of equal width, notes beside. */
-.signal-rows {
-  display: grid; grid-template-columns: minmax(150px, max-content) 1fr; align-items: center; gap: 8px 12px;
-  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+/* In the decisions' row: the heart as a round icon, and Not for me as a quiet link at
+   the row's end (what each does is in its tooltip). */
+.decision-buttons { align-items: center; }
+.decision-buttons .spacer { flex: 1; }
+.decision-heart { width: 36px; height: 36px; }
+.decision-heart:disabled { opacity: 0.5; }
+.link-button.not-for-me-link {
+  display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 6px 4px;
+  color: var(--muted); font-size: 13px; text-decoration: none;
 }
-.signal-rows .btn { justify-content: flex-start; }
-.signal-rows .decision-note { margin: 0; }
-.not-for-me-btn svg { color: var(--muted); transition: color var(--quick) ease, transform var(--quick) var(--ease); }
-.not-for-me-btn:hover { border-color: rgba(255, 107, 107, 0.5); }
-.not-for-me-btn:hover svg { color: var(--danger); transform: scale(1.15); }
-.interest-btn svg { color: var(--muted); transition: color var(--quick) ease; }
-.interest-btn.on { border-color: rgba(255, 92, 122, 0.45); background: rgba(255, 92, 122, 0.12); }
-.interest-btn.on svg { color: var(--heart); }
+.not-for-me-link:hover { color: var(--danger-text); }
+.not-for-me-link.on { color: var(--danger-text); font-weight: 600; }
+.not-for-me-link:disabled { opacity: 0.5; }
+@media (pointer: coarse) {
+  .decision-heart { width: var(--touch); height: var(--touch); }
+  .link-button.not-for-me-link { min-height: var(--touch); }
+}
 .section { margin-bottom: 22px; }
 .section h3 { margin: 0 0 6px; font-size: 15px; }
 .section p { margin: 0; white-space: pre-line; line-height: 1.55; }
-.calendar-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.calendar-btn { gap: 8px; }
-.calendar-btn svg { flex: none; transition: transform var(--quick) var(--ease); }
-.calendar-btn:hover svg { transform: scale(1.12); }
+/* The panel's head: a small square of the art beside the category, title and organizer. */
+.panel-head { display: flex; align-items: flex-start; gap: 16px; margin: 0 0 18px; }
+.panel-head-text { min-width: 0; flex: 1; }
+.panel-head .panel-label { margin-bottom: 6px; }
+.panel-head .panel-organizer { margin: 0; }
+.panel-content .panel-head h2 { font-size: 24px; }
 
-/* The original listing, right above About */
-.source-link {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  margin: 0 0 22px; padding: 12px 16px;
-  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
-}
-.source-link:hover { background: var(--surface-hover); border-color: var(--muted); }
-.source-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.source-name { margin-top: 2px; overflow-wrap: anywhere; }
-.source-host { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+/* The bar's ⋯ menu: Copy link, then the three calendars. */
+.panel-more { width: 34px; padding: 0; justify-content: center; }
+.panel-menu { width: 230px; padding: 6px; }
+.panel-menu .menu-heading { padding: 10px 10px 4px; }
+@media (pointer: coarse) { .panel-more { width: var(--touch); } }
+
+/* Where it was listed: one line at the end. */
+.panel-source { margin: 0 0 8px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.panel-source a { color: var(--text); font-weight: 600; }
+.panel-source a:hover { text-decoration: underline; }
 
 /* Back to top (BackToTop.jsx): a crimson pill centered at the bottom of the list (at the
    bottom right on phones, below). It rises in once the page is scrolled down. */
@@ -1371,10 +1375,13 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
   .deck-details, .deck-why { animation: none; }
 }
 
-/* The settings menu (Layout.jsx SettingsMenu): who is signed in, the theme, the profile,
-   the admin pages for admins, sign out. Under 720px the button is the gear alone. Lit
+/* The settings menu (Layout.jsx SettingsMenu), behind the account's avatar and a small
+   chevron: who is signed in, the theme, the profile, its notifications, the admin pages
+   for admins, sign out. The same button on every page and width. Lit
    while the page shown is one it leads to (the profile, the admin pages), since no tab is. */
-.topbar-settings { gap: 6px; }
+.topbar-settings { gap: 4px; padding: 0 6px 0 4px; border-radius: 999px; }
+.topbar-settings .avatar { box-shadow: 0 0 0 2px var(--bg); }
+.topbar-settings > svg { color: var(--muted); }
 .dropdown-open > .topbar-settings, .topbar-settings-current { color: var(--text); }
 .topbar-settings-current { background: var(--pill); }
 .settings-menu { width: 260px; padding: 6px; }

@@ -17,20 +17,24 @@
 //
 // I'll go is styles.css .btn-go, its one look everywhere. The decision buttons need no
 // heading (each says what it does); their box is a group named "Your plans for this
-// event" for screen readers. In the sheet, where that box sits below the picture, the
-// facts and the map, a compact bar (I'll go, Maybe, the heart)
+// event" for screen readers. The panel reads top down: the title beside a small square of
+// the event's art, when, where, then the decisions in one row (I'll go, Maybe, the heart,
+// and Not for me as a quiet link), then what it is about, who is going, the map, the
+// tags and where it was listed. Copy link and the three calendars sit in the bar's ⋯
+// menu, beside Event page ↗. In the sheet, a compact bar (I'll go, Maybe, the heart)
 // stays pinned to the sheet's bottom while those buttons are out of view, and slides
 // away once they scroll in (PanelContent `quickBar`).
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import Modal, { isModalOpen } from './Modal.jsx'
+import Dropdown from './Dropdown.jsx'
 import Thumbnail from './Thumbnail.jsx'
 import FriendsGoing from './FriendsGoing.jsx'
 import PlaceMap, { hasCoordinates } from './PlaceMap.jsx'
 import { celebrate } from '../celebrate.js'
 import {
-  AppleIcon, CheckIcon, CloseIcon, CopyIcon, GoogleCalendarIcon, HeartIcon, NotForMeIcon, OutlookIcon, PeopleIcon,
-  PinIcon, StarIcon,
+  AppleIcon, CheckIcon, CloseIcon, CopyIcon, DotsIcon as MoreIcon, GoogleCalendarIcon, HeartIcon, NotForMeIcon, OutlookIcon,
+  PeopleIcon, PinIcon, StarIcon,
 } from './icons.jsx'
 import { mustGo, mightGo, notForMe, toggleInterest, undoMightGo, undoMustGo, undoNotForMe } from '../decisions.js'
 import { recordSignal } from '../signals.js'
@@ -252,19 +256,40 @@ export default function EventPanel({ event, onChange, onClose, variant = 'split'
     setCopied((await copyText(eventLink(event.id), barRef.current)) ? 'ok' : 'failed')
   }
 
-  const links = (
+  // The bar keeps the event page in sight and puts the rest (the link to share, the three
+  // calendars) in one menu, so the panel's own content starts with the event.
+  const links = event && (
     <>
-      {event && (
-        <button type="button" className="btn btn-small" onClick={copyLink}>
-          {copied === 'ok' ? <CheckIcon size={13} /> : <CopyIcon size={14} />}
-          {copied === 'ok' ? 'Copied' : copied === 'failed' ? "Couldn't copy" : 'Copy link'}
-        </button>
-      )}
-      {event?.source_url && (
+      {event.source_url && (
         <a className="btn btn-small" href={event.source_url} target="_blank" rel="noopener noreferrer" onClick={linkSignal}>
           Event page ↗
         </a>
       )}
+      <Dropdown label={<MoreIcon size={16} />} ariaLabel="Share or add to calendar" buttonClassName="btn btn-small panel-more" align="right" menuClassName="panel-menu">
+        {(close) => (
+          <>
+            {/* Copying keeps the menu open, so "Copied" can be seen. */}
+            <button type="button" className="menu-item" onClick={copyLink}>
+              {copied === 'ok' ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+              {copied === 'ok' ? 'Copied' : copied === 'failed' ? "Couldn't copy" : 'Copy link'}
+            </button>
+            <p className="menu-heading">Add to calendar</p>
+            <a className="menu-item" href={googleCalendarUrl(event)} target="_blank" rel="noopener noreferrer" onClick={close}>
+              <GoogleCalendarIcon />
+              Google Calendar
+            </a>
+            <a className="menu-item" href={outlookCalendarUrl(event)} target="_blank" rel="noopener noreferrer" onClick={close}>
+              <OutlookIcon />
+              Outlook
+            </a>
+            {/* A file: Apple Calendar on iPhone and Mac opens it, as does any other calendar app. */}
+            <a className="menu-item menu-item-last" href={icsDataUrl(event)} download={icsFileName(event)} onClick={close}>
+              <AppleIcon />
+              Apple / iOS (.ics)
+            </a>
+          </>
+        )}
+      </Dropdown>
     </>
   )
   // The split panel closes from its left end, toward the list; the sheet from its top
@@ -389,16 +414,22 @@ function PanelContent({ event, titleId, busy, error, decide, interest, linkSigna
 
   return (
     <div className="panel-content" key={event.id}>
-      <Thumbnail event={event} banner />
-      {(event.category || span.multiDay || recurring) && (
-        <p className="panel-label">
-          {event.category && <span className={`badge badge-${event.category}`}>{categoryLabel(event.category)}</span>}
-          {span.multiDay && <span className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</span>}
-          {recurring && <span className="badge badge-recurring">Recurring</span>}
-        </p>
-      )}
-      <h2 id={titleId}>{event.title}</h2>
-      <p className="panel-organizer">{organizer}</p>
+      {/* The art as a small square beside the title: the date is said once, in the facts
+          below, not also baked into a banner over them. */}
+      <div className="panel-head">
+        <Thumbnail event={event} size={72} />
+        <div className="panel-head-text">
+          {(event.category || span.multiDay || recurring) && (
+            <p className="panel-label">
+              {event.category && <span className={`badge badge-${event.category}`}>{categoryLabel(event.category)}</span>}
+              {span.multiDay && <span className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</span>}
+              {recurring && <span className="badge badge-recurring">Recurring</span>}
+            </p>
+          )}
+          <h2 id={titleId}>{event.title}</h2>
+          <p className="panel-organizer">{organizer}</p>
+        </div>
+      </div>
 
       <div className="fact">
         <div className="fact-icon">
@@ -440,39 +471,10 @@ function PanelContent({ event, titleId, busy, error, decide, interest, linkSigna
           </div>
         </div>
       )}
-      {/* A small map, only when the extractor found the place's coordinates (geocode.py). */}
-      {place && !place.online && hasCoordinates(event) && <PlaceMap events={[event]} className="place-map-panel" />}
 
-      {/* Who is going. The headcount is hidden at zero: "0 going" reads as a warning, and
-          a brand new event having nobody yet is not news. Friends come with faces: "maya
-          and 2 friends going" is the line people act on, the headcount its context. */}
-      {(event.going_count > 0 || friends.length > 0) && (
-        <div className="fact">
-          <div className="fact-icon">
-            <PeopleIcon size={18} />
-          </div>
-          <div className="fact-people">
-            {event.going_count > 0 && (
-              <div className="fact-main">
-                {event.going_count} {event.going_count === 1 ? 'person' : 'people'} going
-                {going && <span className="fact-you">, including you</span>}
-              </div>
-            )}
-            <FriendsGoing event={event} />
-          </div>
-        </div>
-      )}
-
-      {tags.length > 0 && (
-        <ul className="tags" aria-label="Tags">
-          {tags.map((tag) => (
-            <li key={tag.key} className="tag">
-              {tag.label}
-            </li>
-          ))}
-        </ul>
-      )}
-
+      {/* The decisions, right under when and where, in one row: I'll go and Maybe, the
+          heart, and Not for me as a quiet link at the end. What each one does is in its
+          tooltip. Neither the heart nor Not for me adds the event to the user's plans. */}
       <div className="decision-box" role="group" aria-label="Your plans for this event">
         <div className="decision-buttons" ref={choicesRef}>
           <button
@@ -497,38 +499,33 @@ function PanelContent({ event, titleId, busy, error, decide, interest, linkSigna
             {interested && <StarIcon size={13} />}
             {maybeLabel}
           </button>
-        </div>
-        <p className="decision-note">{signUp}</p>
-        {/* The two signals for the recommender, one under the other, each with a short
-            note. Neither adds the event to the user's plans. */}
-        <div className="signal-rows">
           <button
             type="button"
-            className={`btn interest-btn${event.liked ? ' on' : ''}`}
+            className={`icon-btn heart decision-heart${event.liked ? ' on' : ''}`}
             aria-pressed={Boolean(event.liked)}
+            aria-label={L.liked.action}
+            title={event.liked ? `${L.liked.state}. Press again to take it back.` : `${L.liked.action}: more like this in your feed`}
             disabled={dismissed}
             onClick={interest}
           >
             <HeartIcon filled={event.liked} />
-            {L.liked.action}
           </button>
-          <span className="decision-note">More like this in your feed.</span>
+          <span className="spacer" />
           {/* Not for me does not hide the event at once: it stays until the user leaves
               the page, and pressing it again undoes it. */}
           <button
             type="button"
-            className={`btn not-for-me-btn${dismissed ? ' on' : ''}`}
+            className={`link-button not-for-me-link${dismissed ? ' on' : ''}`}
             aria-pressed={dismissed}
+            title={dismissed ? 'Hidden from your feed. Press again to undo.' : 'Hide it and see fewer like it'}
             disabled={busy !== null}
             onClick={() => decide('hide', dismissed ? undoNotForMe : notForMe)}
           >
-            <NotForMeIcon size={14} />
-            {L.dismissed.action}
+            <NotForMeIcon size={13} />
+            {dismissed ? `${L.dismissed.state} · Undo` : L.dismissed.action}
           </button>
-          <span className="decision-note">
-            {dismissed ? 'Hidden from your feed. Press again to undo.' : 'Hide it and see fewer like it.'}
-          </span>
         </div>
+        <p className="decision-note">{signUp}</p>
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -541,14 +538,6 @@ function PanelContent({ event, titleId, busy, error, decide, interest, linkSigna
           <h3>Why you should come</h3>
           <p>{event.why_for_you}</p>
         </section>
-      )}
-
-      {event.source_url && (
-        <a className="source-link" href={event.source_url} target="_blank" rel="noopener noreferrer" onClick={linkSignal}>
-          <span className="source-label">Original listing</span>
-          <strong className="source-name">{sourceLabel(event.source_id)} ↗</strong>
-          <span className="source-host">{hostOf(event.source_url)}</span>
-        </a>
       )}
 
       {event.description && (
@@ -565,24 +554,49 @@ function PanelContent({ event, titleId, busy, error, decide, interest, linkSigna
         </section>
       )}
 
-      <section className="section">
-        <h3>Add to calendar</h3>
-        <div className="calendar-buttons">
-          <a className="btn calendar-btn" href={googleCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
-            <GoogleCalendarIcon />
-            Google
-          </a>
-          <a className="btn calendar-btn" href={outlookCalendarUrl(event)} target="_blank" rel="noopener noreferrer">
-            <OutlookIcon />
-            Outlook
-          </a>
-          {/* A file: Apple Calendar on iPhone and Mac opens it, as does any other calendar app. */}
-          <a className="btn calendar-btn" href={icsDataUrl(event)} download={icsFileName(event)}>
-            <AppleIcon />
-            Apple / iOS (.ics)
-          </a>
+      {/* Who is going. The headcount is hidden at zero: "0 going" reads as a warning, and
+          a brand new event having nobody yet is not news. Friends come with faces: "maya
+          and 2 friends going" is the line people act on, the headcount its context. */}
+      {(event.going_count > 0 || friends.length > 0) && (
+        <div className="fact">
+          <div className="fact-icon">
+            <PeopleIcon size={18} />
+          </div>
+          <div className="fact-people">
+            {event.going_count > 0 && (
+              <div className="fact-main">
+                {event.going_count} {event.going_count === 1 ? 'person' : 'people'} going
+                {going && <span className="fact-you">, including you</span>}
+              </div>
+            )}
+            <FriendsGoing event={event} />
+          </div>
         </div>
-      </section>
+      )}
+
+      {/* A small map, only when the extractor found the place's coordinates (geocode.py). */}
+      {place && !place.online && hasCoordinates(event) && <PlaceMap events={[event]} className="place-map-panel" />}
+
+      {tags.length > 0 && (
+        <ul className="tags" aria-label="Tags">
+          {tags.map((tag) => (
+            <li key={tag.key} className="tag">
+              {tag.label}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Where it was listed, in one line (the bar's Event page ↗ opens the same page). */}
+      {event.source_url && (
+        <p className="panel-source">
+          Listed by{' '}
+          <a href={event.source_url} target="_blank" rel="noopener noreferrer" onClick={linkSignal}>
+            {sourceLabel(event.source_id)} ↗
+          </a>
+          <span className="panel-source-host"> · {hostOf(event.source_url)}</span>
+        </p>
+      )}
 
       {/* The sheet's quick bar: last in the content and sticky to the bottom, so it rides
           the sheet's bottom edge until the end is reached. Out of the way (and of the Tab

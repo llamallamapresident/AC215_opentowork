@@ -14,9 +14,10 @@
 // many and offers all dates. The event panel opens beside the list (?event=<id>), which
 // is then one column of tiles.
 //
-// The results line under the toolbar says how many match and, on wide screens, holds
-// Reset (whenever a filter differs from the defaults) and List | Map: one fixed place for
-// both, whatever the chips above do (phones keep Reset second in the chip row). Every count (the line, the date presets, the
+// The results line under the toolbar says how many match and holds Sort (Date | For you,
+// a small menu) and, on wide screens, Reset (whenever a filter differs from the
+// defaults): one fixed place for both, whatever the chips above do (phones keep Reset
+// second in the chip row). List | Map ends the toolbar's first row. Every count (the line, the date presets, the
 // calendar, the sheet's button) counts an event on each day any part of it is on.
 //
 // A refresh that fails over the list from earlier keeps it on screen under a small
@@ -35,7 +36,7 @@ import { loadFeed, useEventList } from '../useEventList.js'
 import { useFilters } from '../useFilters.js'
 import EventList from '../components/EventList.jsx'
 import EventPanel, { useOpenEvent } from '../components/EventPanel.jsx'
-import FilterBar, { SORT_OPTIONS, ViewSwitch } from '../components/catalog/FilterBar.jsx'
+import FilterBar, { SORT_OPTIONS } from '../components/catalog/FilterBar.jsx'
 import { ResetButton } from '../components/catalog/ActiveChips.jsx'
 import RefreshNotice from '../components/RefreshNotice.jsx'
 import FilterSheet from '../components/catalog/FilterSheet.jsx'
@@ -153,7 +154,6 @@ export default function Catalog() {
       {/* Named, and its text fixed for the page, so sorting or opening an event never redraws it. */}
       <div style={{ viewTransitionName: 'page-title-catalog', viewTransitionClass: 'page-title' }}>
         <h1>Catalog</h1>
-        <p className="subtitle">Every upcoming event around campus.</p>
       </div>
     </div>
   )
@@ -161,7 +161,6 @@ export default function Catalog() {
   const bar = (
     <FilterBar
       filters={filters}
-      sort={sort}
       view={view}
       personalized={personalized}
       counts={loaded ? counts : null}
@@ -185,8 +184,7 @@ export default function Catalog() {
         )}
       </p>
       {!narrow && <ResetButton filters={filters} onReset={() => reset({ animate })} label="Reset filters" />}
-      {!narrow && <ViewSwitch view={view} update={update} />}
-      {narrow && view === 'list' && (
+      {view === 'list' && (
         <label className="cat-sort-select">
           <span>Sort:</span>
           <select value={sort} onChange={(e) => update({ sort: e.target.value })}>

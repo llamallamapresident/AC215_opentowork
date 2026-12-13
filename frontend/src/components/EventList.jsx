@@ -31,6 +31,7 @@ export default function EventList({ events, byDate, byTier = false, activeId, on
       surface={surface}
       position={positions.get(event.id)}
       showMatch={showMatch}
+      grouped={kind === 'day'}
     />
   )
 
@@ -48,7 +49,8 @@ export default function EventList({ events, byDate, byTier = false, activeId, on
   )
 }
 
-/** A section's sticky header: a day's (id day-<key>, where Jump to day lands) or a tier's. */
+/** A section's sticky header: a day's (id day-<key>, where Jump to day lands) or a tier's.
+ *  No count: the rows under it say how many at a glance. */
 function DayHeader({ kind, group }) {
   const ref = useRef(null)
   const near = useNearViewport(ref) // named only near the screen, like tiles (motion.js)
@@ -57,9 +59,6 @@ function DayHeader({ kind, group }) {
     <header ref={ref} id={name} className="day-header" style={near ? { viewTransitionName: name } : undefined}>
       <h2>{group.title}</h2>
       {group.subtitle && <span className="day-subtitle">{group.subtitle}</span>}
-      <span className="day-count">
-        {group.events.length} {group.events.length === 1 ? 'event' : 'events'}
-      </span>
     </header>
   )
 }
