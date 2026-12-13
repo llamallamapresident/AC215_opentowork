@@ -191,18 +191,23 @@ describe('Layout', () => {
     expect(document.documentElement.hasAttribute('data-typing')).toBe(false)
   })
 
-  it('opens Settings with the handle, the theme, Profile, the recap, the quiz and Sign out, and Admin only for admins', async () => {
+  it('opens Settings from the avatar with the handle, the theme, Profile, Notifications and Sign out, and Admin only for admins', async () => {
     screen(false)
     const { container } = await renderShell('/')
+    // The button is the account's avatar, the same on every page.
+    expect(container.querySelector('.topbar-settings .avatar')).not.toBeNull()
+    expect(container.querySelector('.topbar-settings').getAttribute('aria-label')).toBe('Settings')
     await act(async () => container.querySelector('.topbar-settings').click())
     const menu = container.querySelector('.settings-menu')
     // The avatar's initial, then the handle.
     expect(text(menu.querySelector('.menu-account'))).toBe('R@russ')
     expect(menu.querySelector('.menu-account').getAttribute('title')).toBe('russ@college.edu')
     expect(menu.querySelector('[role="radiogroup"][aria-label="Theme"]')).not.toBeNull()
-    expect([...menu.querySelectorAll('.menu-item')].map(text)).toEqual(['Profile', 'Your recap', 'Retake the quiz', 'Sign out'])
-    expect(menu.querySelector('a[href="/welcome"]')).not.toBeNull()
-    expect(menu.querySelector('a[href="/recap"]')).not.toBeNull()
+    expect([...menu.querySelectorAll('.menu-item')].map(text)).toEqual(['Profile & preferences', 'Notifications', 'Sign out'])
+    expect(menu.querySelector('a[href="/profile#notifications"]')).not.toBeNull()
+    // The recap lives on Saved and the quiz on Profile, each in one place.
+    expect(menu.querySelector('a[href="/recap"]')).toBeNull()
+    expect(menu.querySelector('a[href="/welcome"]')).toBeNull()
   })
 
   it('sends a new account to the quiz with the address it was headed for', async () => {
@@ -234,7 +239,7 @@ describe('Layout', () => {
     const { container } = await renderShell('/manage')
     expect(container.querySelector('.topbar-settings-current')).not.toBeNull()
     await act(async () => container.querySelector('.topbar-settings').click())
-    expect([...container.querySelectorAll('.settings-menu .menu-item')].map(text)).toEqual(['Profile', 'Your recap', 'Retake the quiz', 'Admin', 'Sign out'])
+    expect([...container.querySelectorAll('.settings-menu .menu-item')].map(text)).toEqual(['Profile & preferences', 'Notifications', 'Admin', 'Sign out'])
     // No badge for no requests.
     expect(container.querySelector('.shell-badge')).toBeNull()
   })

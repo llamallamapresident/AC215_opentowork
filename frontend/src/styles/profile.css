@@ -289,10 +289,39 @@
 .prof-pref-title { margin: 0 0 4px; font-size: 16px; }
 .prof-pref > .prof-pref-title + :not(.prof-note) { margin-top: 12px; }
 .prof-pref > .prof-note { margin-bottom: 16px; }
-.prof-twin { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
+.prof-twin { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .prof-twin > .prof-block + .prof-block { margin-top: 0; }
-/* The More of | Less of switch is for narrow screens only (below); wide ones show both. */
-.seg.prof-twin-switch { display: none; }
+/* The More of | Less of switch on every screen: one list at a time, so each kind's
+   choices are on the page once, not twice side by side. */
+.seg.prof-twin-switch { display: grid; width: 100%; max-width: 360px; margin: 4px 0 16px; }
+.prof-twin > .prof-block > .prof-subhead:first-child { display: none; }
+.prof-twin[data-side="more"] > .prof-twin-less,
+.prof-twin[data-side="less"] > .prof-twin-more { display: none; }
+
+/* The page's sections: a short menu beside the open one (a row above it on phones). */
+.prof-layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 28px; align-items: start; }
+.prof-tabs { position: sticky; top: calc(var(--topbar-h) + 16px); display: flex; flex-direction: column; gap: 2px; }
+.prof-tab {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px;
+  color: var(--muted); font-weight: 500; transition: background-color var(--quick) ease, color var(--quick) ease;
+}
+.prof-tab:hover { color: var(--text); background: var(--surface-hover); }
+.prof-tab.on { color: var(--text); background: var(--pill); font-weight: 600; }
+.prof-tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--crimson); }
+.prof-panes { min-width: 0; }
+/* Beside the menu the taste area is narrower than the page: its cards one under the other. */
+.prof-panes .prof-taste { grid-template-columns: minmax(0, 1fr); }
+.prof-pane > .prof-card-section:first-child, .prof-pane > .prof-taste:first-child { margin-top: 0; }
+.prof-panes .prof-account { margin-top: 0; }
+@media (max-width: 760px) {
+  .prof-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .prof-tabs {
+    position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none;
+    margin: 0 -16px; padding: 0 16px;
+  }
+  .prof-tabs::-webkit-scrollbar { display: none; }
+  .prof-tab { flex: none; min-height: var(--touch); }
+}
 .chip.prof-other { gap: 8px; padding-left: 4px; }
 .chip.prof-other svg { color: var(--muted); }
 .chip.prof-other:hover svg { color: var(--text); }
@@ -352,13 +381,9 @@
   .prof-taste { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Narrow: the More of and Less of lists one at a time, behind the switch. */
+/* Narrow: the switch as wide as the screen. */
 @media (max-width: 760px) {
-  .prof-twin { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .seg.prof-twin-switch { display: grid; width: 100%; margin: 4px 0 16px; }
-  .prof-twin > .prof-block > .prof-subhead:first-child { display: none; }
-  .prof-twin[data-side="more"] > .prof-twin-less,
-  .prof-twin[data-side="less"] > .prof-twin-more { display: none; }
+  .seg.prof-twin-switch { max-width: none; }
 }
 
 @media (max-width: 600px) {

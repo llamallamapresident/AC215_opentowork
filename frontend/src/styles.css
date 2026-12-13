@@ -1375,10 +1375,13 @@ code { font-size: 0.9em; background: var(--surface); border: 1px solid var(--bor
   .deck-details, .deck-why { animation: none; }
 }
 
-/* The settings menu (Layout.jsx SettingsMenu): who is signed in, the theme, the profile,
-   the admin pages for admins, sign out. Under 720px the button is the gear alone. Lit
+/* The settings menu (Layout.jsx SettingsMenu), behind the account's avatar and a small
+   chevron: who is signed in, the theme, the profile, its notifications, the admin pages
+   for admins, sign out. The same button on every page and width. Lit
    while the page shown is one it leads to (the profile, the admin pages), since no tab is. */
-.topbar-settings { gap: 6px; }
+.topbar-settings { gap: 4px; padding: 0 6px 0 4px; border-radius: 999px; }
+.topbar-settings .avatar { box-shadow: 0 0 0 2px var(--bg); }
+.topbar-settings > svg { color: var(--muted); }
 .dropdown-open > .topbar-settings, .topbar-settings-current { color: var(--text); }
 .topbar-settings-current { background: var(--pill); }
 .settings-menu { width: 260px; padding: 6px; }
