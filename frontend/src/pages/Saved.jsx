@@ -489,7 +489,6 @@ export default function Saved() {
         {/* Named, and its text fixed for the page, so changing pages slides titles cleanly. */}
         <div style={{ viewTransitionName: 'page-title-saved', viewTransitionClass: 'page-title' }}>
           <h1>Saved</h1>
-          <p className="subtitle">Your plans, and the events you ♥.</p>
         </div>
         <RecapLink />
       </div>
