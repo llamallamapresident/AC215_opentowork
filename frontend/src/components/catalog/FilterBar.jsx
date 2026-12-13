@@ -1,14 +1,14 @@
 // Catalog's controls, above the list and the map.
 //
-// Wide screens, two rows: Search · When · Filters (n) · Sort (Date | For you, the list
-// only); then the quick chips and the chips of other active filters. Phones, two rows:
+// Wide screens, two rows: Search · When · Filters (n) · List | Map; then the quick chips
+// and the chips of other active filters. Sort is a small menu on the results line below
+// (Catalog.jsx), as on phones. Phones, two rows:
 // Search and a Filters button with its count; then one sideways scrolling row of chips:
 // the date window, Reset (whenever something differs from the defaults: second, so it is
 // always in sight however many chips are on), the active quick chips and other active
-// filters, then the other quick chips. On wide screens Reset and the view (List | Map)
-// sit on the results line below (Catalog.jsx), in the same place whatever is on, so
-// neither wraps onto a row of its own; phones have the floating Map / List pill and Sort
-// on that line instead.
+// filters, then the other quick chips. On wide screens Reset sits on the results line
+// below (Catalog.jsx), in the same place whatever is on, so it never wraps onto a row of
+// its own; phones have the floating Map / List pill instead of the switch.
 //
 // Every change is one URL update (useFilters). The map does not animate filter changes:
 // a view transition would cross-fade the whole map for each tap.
@@ -25,7 +25,7 @@ export const SORT_OPTIONS = [
   { value: 'match', label: 'For you' },
 ]
 
-/** List | Map, for the results line on wide screens. */
+/** List | Map, at the end of the toolbar's first row on wide screens. */
 export function ViewSwitch({ view, update }) {
   return (
     <Segmented
@@ -42,7 +42,7 @@ export function ViewSwitch({ view, update }) {
   )
 }
 
-export default function FilterBar({ filters, sort, view, personalized, counts, dayCounts, update, reset, onOpenFilters, narrow }) {
+export default function FilterBar({ filters, view, personalized, counts, dayCounts, update, reset, onOpenFilters, narrow }) {
   const n = filterCount(filters)
   const animate = view !== 'map'
   const change = (changes) => update(changes, { animate })
@@ -97,9 +97,7 @@ export default function FilterBar({ filters, sort, view, personalized, counts, d
             </span>
           )}
         </button>
-        {view === 'list' && (
-          <Segmented ariaLabel="Sort" size="sm" value={sort} onChange={(value) => update({ sort: value })} options={SORT_OPTIONS} className="cat-seg" />
-        )}
+        <ViewSwitch view={view} update={update} />
       </div>
       <div className="cat-chips" role="group" aria-label="Quick filters">
         <QuickChips {...chipProps} />

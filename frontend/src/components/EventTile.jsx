@@ -1,14 +1,15 @@
-// One row in Catalog's list: thumbnail left (with a corner icon when the user has said
-// they are going, a check, or Maybe, a star), then the date line (with its end, or the
-// date range of a multi-day event; "Started 25 min ago · until 8 PM" once it is under
-// way, format.js underWay), title, organizer and place (the place alone when it names
-// the organizer; on phones each on its own line, so the place is never cut to "Harvard
-// A…"), the friends going, as many of its tags as fit on one line (Recurring first for
-// a series of sessions, format.js isRecurring), and a footer: its match badge (Top pick,
-// Good match: only once the recommender has tiers for the user, `showMatch`), its
-// category, Multi-day, and the decisions in the words of format.js
-// DECISION_LABELS: Maybe (when set, a button that takes it back), the ♥ Interested heart
-// and I'll go (styles.css .btn-go, the one look of I'll go everywhere).
+// One row in Catalog's list, laid out left to right: thumbnail (with a corner icon when
+// the user has said they are going, a check, or Maybe, a star), then the date line (the
+// time alone under a day header, tileWhen; the date range of a multi-day event; "Started
+// 25 min ago · until 8 PM" once it is under way, format.js underWay) with its match
+// badge (Top pick, Good match: only once the recommender has tiers for the user,
+// `showMatch`), title, organizer and place (the place alone when it names the organizer;
+// on phones each on its own line, so the place is never cut to "Harvard A…"), then one
+// line of the friends going, the category, Multi-day and as many of its tags as fit
+// (Recurring first for a series of sessions, format.js isRecurring). The decisions sit at
+// the row's right end (under it on phones), in the words of format.js DECISION_LABELS:
+// Maybe (when set, a button that takes it back), the ♥ Interested heart and I'll go
+// (styles.css .btn-go, the one look of I'll go everywhere).
 //
 // Each decision reports the event's new state through onChange: the updated card. The
 // heart flips at once and back if the call fails, and a failure is worded as the
@@ -80,7 +81,18 @@ function tileTags(event, place, recurring) {
   return [...first, ...own.map((tag) => ({ key: tag, label: prettyTag(tag) }))]
 }
 
-export default function EventTile({ event, onChange, active = false, surface = 'catalog', position, showMatch = false }) {
+/** The tile's date line. Under a day header (`grouped`, Catalog's Date sort) the header
+ *  already names the day, so a one-day event says only its time ("4–5 PM", "All day");
+ *  a multi-day event or a series keeps its whole line, which says more than the day. */
+export function tileWhen(event, grouped = false, now = new Date()) {
+  const full = formatWhen(event, now)
+  const span = eventSpan(event)
+  if (!grouped || span.multiDay || span.series) return full
+  const cut = full.indexOf(' · ')
+  return cut > 0 ? full.slice(cut + 3) : full
+}
+
+export default function EventTile({ event, onChange, active = false, surface = 'catalog', position, showMatch = false, grouped = false }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const location = useLocation()
@@ -139,7 +151,7 @@ export default function EventTile({ event, onChange, active = false, surface = '
       style={near ? { viewTransitionName: tileTransitionName(event.id), viewTransitionClass: 'tile' } : undefined}
     >
       <div className="tile-media">
-        <Thumbnail event={event} />
+        <Thumbnail event={event} size={64} />
         <StatusIcon status={event.rsvp_status} />
       </div>
       <div className="tile-body">
@@ -150,7 +162,13 @@ export default function EventTile({ event, onChange, active = false, surface = '
               {span.allDay && ' · All day'}
             </>
           ) : (
-            formatWhen(event)
+            tileWhen(event, grouped)
+          )}
+          {tier && (
+            <span className={`cat-tier cat-tier-${event.match}`} title={TIER_TITLES[event.match]}>
+              {event.match === 'top' && <SparkleIcon size={11} />}
+              {tier}
+            </span>
           )}
         </p>
         <h3 className="tile-title">
@@ -174,27 +192,22 @@ export default function EventTile({ event, onChange, active = false, surface = '
             place && <span className="tile-place-text">{place.name}</span>
           )}
         </p>
-        <FriendsGoing event={event} compact className="cat-tile-friends" />
-        {tags.length > 0 && (
-          // One line; chips that do not fit are hidden by the overflow (styles.css .tile-tags).
+        {/* One line: the friends going, then the category and the tags, as many as fit. */}
+        <div className="tile-meta">
+          <FriendsGoing event={event} compact className="cat-tile-friends" />
           <ul className="tile-tags" aria-label="Tags">
+            <li className={`badge badge-${category} cat-badge-type`}>{categoryLabel(category)}</li>
+            {span.multiDay && <li className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</li>}
             {tags.map((tag) => (
               <li key={tag.key} className={`tag${tag.key === 'recurring' ? ' tag-recurring' : ''}`}>
                 {tag.label}
               </li>
             ))}
           </ul>
-        )}
-        <div className="tile-foot">
-          {tier && (
-            <span className={`cat-tier cat-tier-${event.match}`} title={TIER_TITLES[event.match]}>
-              {event.match === 'top' && <SparkleIcon size={11} />}
-              {tier}
-            </span>
-          )}
-          <span className={`badge badge-${category} cat-badge-type`}>{categoryLabel(category)}</span>
-          {span.multiDay && <span className="badge badge-multiday">Multi-day · {formatDuration(span.days)}</span>}
-          {error && <span className="error small">{error}</span>}
+        </div>
+        {error && <p className="error small tile-error">{error}</p>}
+      </div>
+      <div className="tile-foot">
           {/* Marked Not for me: dimmed, and Undo instead of the actions, until the user
               leaves the page (useEventList.js). */}
           {event.dismissed ? (
@@ -246,7 +259,6 @@ export default function EventTile({ event, onChange, active = false, surface = '
               </button>
             </span>
           )}
-        </div>
       </div>
     </article>
   )
