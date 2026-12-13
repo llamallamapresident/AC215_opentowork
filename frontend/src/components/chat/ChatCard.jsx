@@ -1,7 +1,11 @@
 // One event in a chat answer, in three sizes:
 //   hero     the only pick: art beside the text on wide screens, above it on phones
-//   card     two to six picks: art on top (a row, a grid, a carousel on phones)
-//   compact  a row in a More row: a small square of art, the title, when, and where
+//   card     two to six picks: a row each, one under the other: a date tile in the
+//            category's colors, the words, and I'll go with the heart at the row's end
+//            (under the words on phones). The whole row opens the details.
+//   compact  a row in a More row: a small date tile, the title, when, and where
+// No icons stand in for words: when and where are one plain line, and the category and
+// where the pick came from are one small line over the title.
 // Each shows where the pick came from, in words fit for the answer's plan (chat.viaChip:
 // "Coming up" when the student asked to leave their taste out, "Popular" on a popularity
 // search), its category (with the one an answer's category filter matched, when that is
@@ -18,10 +22,11 @@
 import { useId, useState } from 'react'
 import EventArt from '../EventArt.jsx'
 import FriendsGoing from '../FriendsGoing.jsx'
-import { CheckIcon, ChevronRightIcon, ClockIcon, ExternalLinkIcon, HeartIcon, InfoIcon, PinIcon } from '../icons.jsx'
+import { CheckIcon, ChevronRightIcon, ExternalLinkIcon, HeartIcon } from '../icons.jsx'
+import { artCategory } from '../../art.js'
 import { celebrate } from '../../celebrate.js'
 import { mustGo, toggleInterest, undoMustGo, undoNotForMe } from '../../decisions.js'
-import { DECISION_LABELS, categoryLabel, decisionState, eventPlace, underWay, whenShort } from '../../format.js'
+import { DECISION_LABELS, categoryLabel, decisionState, eventPlace, monthDay, underWay, whenShort } from '../../format.js'
 import { cardCategories, pickWhy, viaChip } from '../../chat.js'
 
 const L = DECISION_LABELS
@@ -68,15 +73,32 @@ function useDecide(event, onLocal) {
   return { busy, error, decide, heart }
 }
 
-/** The small mark on the art once the user decided: Going, Maybe, Not for me (the heart
- *  shows itself on its button). */
-function StatePill({ event }) {
+/** The small mark once the user decided: Going, Maybe, Not for me (the heart shows
+ *  itself on its button). On the hero's art, or in a row's line over the title. */
+function StatePill({ event, className = 'chat-card-state' }) {
   const state = decisionState(event)
   if (!state || state === 'liked') return null
   return (
-    <span className={`state-pill state-pill-${state} chat-card-state`}>
+    <span className={`state-pill state-pill-${state} ${className}`}>
       {state === 'going' && <CheckIcon size={11} />}
       {L[state].state}
+    </span>
+  )
+}
+
+/** The day as a calendar tile, "DEC / 19", in the event's category colors: what a row
+ *  shows where a big card showed its art. Decorative: the line under the title says it. */
+function DateTile({ event, className = '' }) {
+  const { month, day } = monthDay(event.start_time)
+  const cat = artCategory(event)
+  return (
+    <span
+      className={`chat-date ${className}`}
+      style={{ '--date-c': `var(--cat-${cat})`, '--date-bg': `var(--cat-${cat}-bg)` }}
+      aria-hidden="true"
+    >
+      <span className="chat-date-month">{month}</span>
+      <span className="chat-date-day">{day}</span>
     </span>
   )
 }
@@ -102,7 +124,7 @@ export default function ChatCard({ pick, plan = null, codeWhy = false, variant =
     const shownWhy = rowWhy && why && !SAID_BY_THE_ROW.has(why) ? why : ''
     return (
       <li className={`chat-mini${dismissed ? ' chat-mini-dismissed' : ''}`}>
-        <EventArt key={event.id} event={event} fit="cover" className="chat-mini-art" />
+        <DateTile event={event} className="chat-mini-art" />
         <div className="chat-mini-body">
           <button type="button" className="chat-mini-title" onClick={open}>
             {event.title}
@@ -112,7 +134,6 @@ export default function ChatCard({ pick, plan = null, codeWhy = false, variant =
           <p className={`chat-mini-meta${live ? ' chat-live' : ''}`}>{when}</p>
           {place && (
             <p className="chat-mini-place">
-              <PinIcon size={12} />
               <span>{place.name}</span>
             </p>
           )}
@@ -144,87 +165,98 @@ export default function ChatCard({ pick, plan = null, codeWhy = false, variant =
     )
   }
 
+  const hero = variant === 'hero'
+  const eyebrow = (categories.length > 0 || chip || !hero) && (
+    <p className="chat-card-eyebrow">
+      {categories.length > 0 && (
+        <span className="chat-card-cat" style={{ color: `var(--cat-${categories[0]}, var(--muted))` }}>
+          {categories.map(categoryLabel).join(' · ')}
+        </span>
+      )}
+      {chip && (
+        <span className={`chat-via chat-via-${via}`} title={chip.hint}>
+          {chip.label}
+        </span>
+      )}
+      {/* Maybe has no button of its own on a row: I'll go says Going, Undo says hidden. */}
+      {!hero && decisionState(event) === 'interested' && <StatePill event={event} className="chat-card-state-inline" />}
+    </p>
+  )
+  const decisions = dismissed ? (
+    <>
+      <span className="chat-card-hidden">Hidden from your feed</span>
+      <button type="button" className="btn btn-small" disabled={busy} onClick={() => decide(() => undoNotForMe(event))}>
+        Undo
+      </button>
+    </>
+  ) : (
+    <>
+      <button
+        type="button"
+        className={`btn btn-go chat-go${going ? ' on' : ''}`}
+        aria-pressed={going}
+        title={going ? 'Press again to undo' : event.rsvp_url ? 'Also opens the sign-up page' : undefined}
+        disabled={busy}
+        onClick={(e) => (going ? decide(() => undoMustGo(event)) : decide(() => mustGo(event), e.currentTarget, 'going'))}
+      >
+        {going ? <CheckIcon size={13} /> : null}
+        {going ? L.going.state : L.going.action}
+        {!going && event.rsvp_url && <ExternalLinkIcon size={12} />}
+      </button>
+      <button
+        type="button"
+        className={`btn chat-heart${liked ? ' on' : ''}${hero ? '' : ' chat-heart-icon'}`}
+        aria-pressed={liked}
+        aria-label={L.liked.action}
+        title={L.liked.action}
+        onClick={heart}
+      >
+        <HeartIcon filled={liked} size={15} />
+        {hero && <span className="chat-heart-label">{L.liked.action}</span>}
+      </button>
+    </>
+  )
+
   return (
     <article className={`chat-card chat-card-${variant}${dismissed ? ' chat-card-dismissed' : ''}`} aria-labelledby={titleId}>
-      <EventArt key={event.id} event={event} className="chat-card-art">
-        <StatePill event={event} />
-      </EventArt>
+      {hero ? (
+        <EventArt key={event.id} event={event} className="chat-card-art">
+          <StatePill event={event} />
+        </EventArt>
+      ) : (
+        <DateTile event={event} className="chat-card-date" />
+      )}
       <div className="chat-card-body">
-        <p className="chat-card-meta">
-          {categories.length > 0 && (
-            <span className={`badge badge-${categories[0]}`}>
-              {categories.map(categoryLabel).join(' · ')}
-            </span>
-          )}
-          {chip && (
-            <span className={`chat-via chat-via-${via}`} title={chip.hint}>
-              {chip.label}
-            </span>
-          )}
-        </p>
+        {eyebrow}
         <h3 className="chat-card-title" id={titleId}>
-          <button type="button" onClick={open}>
+          {/* On a row the title's button covers the whole card (::after), so a tap
+              anywhere but the buttons opens the details. */}
+          <button type="button" className="chat-card-open" onClick={open}>
             {event.title}
           </button>
         </h3>
-        <p className={`chat-card-fact${live ? ' chat-live' : ''}`}>
-          <ClockIcon size={14} />
-          <span>{when}</span>
+        <p className="chat-card-line">
+          <span className={live ? 'chat-live' : undefined}>{when}</span>
+          {place && <span className="chat-card-place">{` · ${place.name}`}</span>}
         </p>
-        {place && (
-          <p className="chat-card-fact">
-            <PinIcon size={14} />
-            <span>{place.name}</span>
-          </p>
-        )}
-        <FriendsGoing event={event} compact={variant !== 'hero'} className="chat-card-friends" />
+        <FriendsGoing event={event} compact={!hero} className="chat-card-friends" />
         {why && <p className="chat-card-why">{why}</p>}
-        <div className="chat-card-actions">
-          {dismissed ? (
-            <>
-              <span className="chat-card-hidden">Hidden from your feed</span>
-              <button type="button" className="btn btn-small" disabled={busy} onClick={() => decide(() => undoNotForMe(event))}>
-                Undo
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className={`btn btn-go chat-go${going ? ' on' : ''}`}
-                aria-pressed={going}
-                title={going ? 'Press again to undo' : event.rsvp_url ? 'Also opens the sign-up page' : undefined}
-                disabled={busy}
-                onClick={(e) => (going ? decide(() => undoMustGo(event)) : decide(() => mustGo(event), e.currentTarget, 'going'))}
-              >
-                {going ? <CheckIcon size={13} /> : null}
-                {going ? L.going.state : L.going.action}
-                {!going && event.rsvp_url && <ExternalLinkIcon size={12} />}
-              </button>
-              <button
-                type="button"
-                className={`btn chat-heart${liked ? ' on' : ''}`}
-                aria-pressed={liked}
-                aria-label={L.liked.action}
-                title={L.liked.action}
-                onClick={heart}
-              >
-                <HeartIcon filled={liked} size={15} />
-                <span className="chat-heart-label">{L.liked.action}</span>
-              </button>
-            </>
-          )}
-          <button type="button" className="btn btn-ghost chat-details" onClick={open} aria-label={`Details: ${event.title}`}>
-            <InfoIcon size={15} />
-            <span className="chat-details-label">Details</span>
-          </button>
-        </div>
+        {hero && (
+          <div className="chat-card-actions">
+            {decisions}
+            <button type="button" className="btn btn-ghost chat-details" onClick={open} aria-label={`Details: ${event.title}`}>
+              Details
+              <ChevronRightIcon size={14} />
+            </button>
+          </div>
+        )}
         {error && (
           <p className="chat-card-error" role="alert">
             {error}
           </p>
         )}
       </div>
+      {!hero && <div className="chat-card-actions">{decisions}</div>}
     </article>
   )
 }
