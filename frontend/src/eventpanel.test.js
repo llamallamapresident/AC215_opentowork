@@ -89,4 +89,42 @@ describe("the panel's decisions", () => {
     expect(bar.className).toContain('panel-quick-away')
     expect(bar.getAttribute('aria-hidden')).toBe('true')
   })
+
+  it('puts every decision in one row: I\'ll go, Maybe, the heart, and Not for me as a quiet link', async () => {
+    await renderAt('/social?event=7', event)
+    const row = document.querySelector('.decision-buttons')
+    const names = [...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim())
+    expect(names).toEqual(["I'll go", 'Maybe', 'Interested', 'Not for me'])
+    expect(row.querySelector('.not-for-me-link').title).toBe('Hide it and see fewer like it')
+  })
+
+  it('reads top down: the decisions before About, and About before who is going', async () => {
+    const full = { ...event, description: 'Bach and Buxtehude.', going_count: 3, source_url: 'https://example.edu/organ' }
+    await renderAt('/social?event=7', full)
+    const content = document.querySelector('.panel-content')
+    const at = (el) => [...content.querySelectorAll('*')].indexOf(el)
+    const about = [...content.querySelectorAll('h3')].find((h3) => h3.textContent === 'About')
+    const going = [...content.querySelectorAll('.fact-main')].find((el) => el.textContent.includes('going'))
+    expect(at(content.querySelector('.decision-box'))).toBeLessThan(at(about))
+    expect(at(about)).toBeLessThan(at(going))
+    // No banner over the title, and the listing is one line, not a card.
+    expect(content.querySelector('.art-banner')).toBeNull()
+    expect(text(content.querySelector('.panel-source'))).toContain('Listed by')
+  })
+
+  it("keeps Copy link and the three calendars in the bar's ⋯ menu, beside Event page", async () => {
+    await renderAt('/social?event=7', { ...event, source_url: 'https://example.edu/organ' })
+    const bar = document.querySelector('.panel-bar')
+    expect([...bar.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Event page ↗'])
+    expect(document.body.textContent).not.toContain('Add to calendar')
+    await act(async () => bar.querySelector('button[aria-label="Share or add to calendar"]').click())
+    const menu = document.querySelector('.panel-menu')
+    // (The Google Calendar icon draws its "31" as text, so compare on what each item ends with.)
+    const items = [...menu.querySelectorAll('.menu-item')].map(text)
+    const words = ['Copy link', 'Google Calendar', 'Outlook', 'Apple / iOS (.ics)']
+    expect(items).toHaveLength(words.length)
+    words.forEach((word, i) => expect(items[i].endsWith(word)).toBe(true))
+  })
 })
+
+const text = (el) => el.textContent.replace(/\s+/g, ' ').trim()
