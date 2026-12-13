@@ -793,7 +793,7 @@ def pick_body(pick: dict, now: datetime) -> str:
                                "location_address": card.get("location_address"),
                                "tags_json": [{"slug": s} for s in card.get("general_tags") or []]})
     lines = [f"*{cut(card['title'], 200)}*", f"{when} · {place}" if place else when]
-    friends = [f"@{n}" for n in card.get("friends_going") or []]
+    friends = [f"@{n}" for n in notify.friend_names(card)]
     if friends:
         lines.append(f"{', '.join(friends[:3])} {'is' if len(friends) == 1 else 'are'} going")
     if pick.get("why"):

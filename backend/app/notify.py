@@ -62,6 +62,17 @@ def event_url(event_id: int) -> str:
     return f"{APP_URL}/?event={int(event_id)}"
 
 
+def friend_names(card: dict) -> list[str]:
+    """The usernames in a card's friends_going. Each entry is a Friend ({id, username}, the
+    contract's shape); a bare username is accepted too."""
+    names = []
+    for f in card.get("friends_going") or []:
+        name = f.get("username") if isinstance(f, dict) else f
+        if isinstance(name, str) and name:
+            names.append(name)
+    return names
+
+
 def make_link_token(user_id: int, action: str, event_id: int | None = None, *, now: datetime | None = None) -> str:
     """A signed token for one email link: who, what (an action in LINK_ACTIONS or
     "unsubscribe") and on which event."""

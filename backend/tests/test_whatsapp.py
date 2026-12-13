@@ -422,3 +422,17 @@ def test_the_command_line_needs_the_configuration(monkeypatch, capsys):
     monkeypatch.setattr(whatsapp, "WHATSAPP_TOKEN", "")
     assert whatsapp.main(["--webhook"]) == 2
     assert "not configured" in capsys.readouterr().err
+
+
+def test_a_pick_names_friends_going_by_username():
+    """friends_going holds Friend objects ({id, username}); the message names them, never the dicts."""
+    ny = timezone(timedelta(hours=-5))
+    now = datetime(2026, 12, 12, 12, 0, tzinfo=ny)
+    card = {"id": 7, "title": "Gallery Night", "start_time": "2026-12-12T19:00:00-05:00",
+            "end_time": "2026-12-12T21:00:00-05:00", "location_name": "Harvard Art Museums",
+            "friends_going": [{"id": 1, "username": "maya"}, {"id": 2, "username": "sam"}]}
+    body = whatsapp.pick_body({"event": card, "why": "You like arts events"}, now)
+    assert "@maya, @sam are going" in body
+    assert "{" not in body and "'id'" not in body
+    one = whatsapp.pick_body({"event": {**card, "friends_going": [{"id": 1, "username": "maya"}]}}, now)
+    assert "@maya is going" in one

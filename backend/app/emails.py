@@ -131,7 +131,7 @@ def _cut(text: str, limit: int) -> str:
 
 def friends_line(card: dict) -> str:
     """'@maya is going', '@maya and @sam are going', '@maya and 2 friends are going'."""
-    names = [f"@{n}" for n in card.get("friends_going") or [] if isinstance(n, str)]
+    names = [f"@{n}" for n in notify.friend_names(card)]
     if not names:
         return ""
     if len(names) == 1:
