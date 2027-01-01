@@ -1,0 +1,88 @@
+{
+  "action": "add",
+  "generated_at": "2027-01-01T18:43:06+00:00",
+  "git_commit": "ff19eae",
+  "target": {
+    "source_id": "harvard_hillel",
+    "url": "https://hillel.harvard.edu/",
+    "kind": "html",
+    "geo_hint": null,
+    "discovered_at": "2027-01-01T18:42:59Z",
+    "name": "Events for week of December 27, 2026 – Harvard Hillel",
+    "fetch": "httpx",
+    "parse": "tribe",
+    "timezone": "America/New_York"
+  },
+  "detection": {
+    "parse": "tribe",
+    "url": "https://hillel.harvard.edu/",
+    "fetch": "httpx",
+    "evidence": [
+      "Tribe markers; API at https://hillel.harvard.edu/: yes"
+    ]
+  },
+  "profile": {
+    "used_model": false,
+    "is_event_listing": null,
+    "reason": null,
+    "name": "Events for week of December 27, 2026 – Harvard Hillel",
+    "category": null,
+    "timezone": null,
+    "events_on_page": null,
+    "note": "llm-service is in stub mode; the page was not checked by a model",
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "trial": {
+    "status": "dry-run",
+    "method": "tribe",
+    "detail": "",
+    "found": 116,
+    "accepted": 6,
+    "rejected": 1,
+    "llm_tokens": 0,
+    "limits": {
+      "listing_pages": 1,
+      "event_pages": 0
+    },
+    "sample": [
+      {
+        "title": "Orthodox Weekday Shacharis",
+        "start_time": "2027-01-01T07:25:00-05:00",
+        "source_url": "https://hillel.harvard.edu/event/orthodox-weekday-shacharis-twf/2027-01-01/"
+      },
+      {
+        "title": "Friday Night Services",
+        "start_time": "2027-01-01T16:00:00-05:00",
+        "source_url": "https://hillel.harvard.edu/event/friday-night-services-2-4/"
+      },
+      {
+        "title": "Orthodox Shabbos Shacharis",
+        "start_time": "2027-01-02T09:15:00-05:00",
+        "source_url": "https://hillel.harvard.edu/event/orthodox-shabbos-shacharis-2/2027-01-02/"
+      },
+      {
+        "title": "Orthodox Sunday Shacharis",
+        "start_time": "2027-01-03T08:30:00-05:00",
+        "source_url": "https://hillel.harvard.edu/event/orthodox-sunday-shacharis-sun/2027-01-03/"
+      },
+      {
+        "title": "Israeli and Jewish Community Lunch",
+        "start_time": "2027-01-27T12:00:00-05:00",
+        "source_url": "https://hillel.harvard.edu/event/israeli-and-jewish-community-lunches/2027-01-27/"
+      }
+    ],
+    "rejection_reasons": {
+      "repeat of a recurring series; kept the next date (Fri Jan 1)": 76,
+      "repeat of a recurring series; kept the next date (Sun Jan 3)": 12,
+      "repeat of a recurring series; kept the next date (Sat Jan 2)": 9,
+      "repeat of a recurring series; kept the next date (Wed Jan 27)": 9,
+      "repeat of a recurring series; kept the next date (Sat Feb 6)": 3
+    },
+    "report": "/home/runner/work/AC215_opentowork/AC215_opentowork/extractor/.cache/trials/harvard_hillel-709ebe60/runs/20270101T184303Z"
+  },
+  "warnings": [],
+  "notes": [],
+  "review": "Check the trial's sample events against the site. To accept: put `target` in contracts/fixtures/targets.json, add or update its row in extractor/SOURCES.md, and delete this file: python main.py --accept <source_id> does all three. To reject: python main.py --reject <source_id> --reason \"...\".",
+  "crawled_url": "https://hillel.harvard.edu/calendar/"
+}
